@@ -142,6 +142,16 @@ Rescheduling just changes `scheduled_date` (no new status). Missed visits are ca
 - Roles (`owner`, `staff`, `technician`) are enforced on the server by `require_role`.
 - `sessions` has no `business_id` and no row-level security, the same deliberate exception as `users`: it is looked up before the business is known. A 256-bit random token cannot be guessed.
 
+### How accounts are created ✅
+There is **no self-signup in v1** (out of scope, and no public "create account" door to abuse).
+1. An administrator (you) creates the business and its owner with `python -m app.create_owner`.
+2. The owner adds staff and technicians with `POST /users` (role `staff` or `technician` only, never `owner`) and tells them their first password.
+3. When someone leaves, the owner calls `POST /users/{id}/deactivate`. Their sessions end at once. `reactivate` brings them back and also clears a lockout.
+4. Owners cannot deactivate themselves or another owner, so a business can't lock itself out by accident.
+
+Because `users` has no row-level security, every query in `app/users.py` filters by the owner's business in the SQL, and tests prove it.
+**Not built yet:** password change, owner-initiated password reset for a team member, and real self-signup (Phase C, needs phone verification).
+
 **Why not JWT?** We started with a signed token (JWT), but a JWT can't be cancelled before it expires, so logout was weak. Current guidance favours server-side sessions for a first-party web app. We moved on 2026-12-17. The cost is one extra database lookup per request, which a single indexed query makes negligible here.
 
 **Known gaps** (tracked in [security.md](security.md)): no per-IP rate limit, no 2FA, no password reset, and no "active devices" screen yet.

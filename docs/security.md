@@ -25,9 +25,13 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] `.env` is git-ignored. `.env.example` has fake values. Secret scanning (gitleaks) runs as a pre-commit hook.
 - [x] `business_id` is never taken from the request. It comes from the user's row in the database (`tenant_db` in `app/auth.py`). Tested: sending another business's id in the URL or a header changes nothing.
 - [x] Passwords hashed with argon2id. Minimum length 10 (enforced when an account is created). Passwords are never logged or returned.
-- [x] All queries use bound parameters. **No SQL built with string formatting.**
+- [x] All queries use bound parameters. **No SQL built with string formatting**, and a test (`tests/test_code_rules.py`) now fails if anyone writes an f-string, `%`, or `.format()` inside a SQL call. Bandit's static scan is clean.
+- [x] **Every text field that reaches the database uses `SafeText`** (`app/validation.py`). Postgres can't store a NUL (0x00) character, and without this a hidden NUL in a name or phone caused a 500. Found by the end-to-end probe. **New customer names, addresses and notes must use it.** A safety net in `main.py` also turns any database "bad value" error into a clean 422 with no details.
 - [~] Inputs validated with Pydantic. Done for login; every new endpoint must do the same.
 - [~] Roles enforced on the server (`require_role`, tested). Each new endpoint must use it. Still to build: a technician sees only their own jobs.
+- [x] **`users` isolation is tested.** The table has no row-level security, so every query in `app/users.py` filters by the owner's business in the SQL itself. Tests prove an owner can't list, deactivate, or reactivate another business's people, and that probing ids gives the same 404 as a missing id.
+- [x] Team management: owner-only, owners are never created through the API, people can't deactivate themselves or an owner, and deactivating ends every session at once. This matters twice: it also stops old sessions from coming back to life if the person is reactivated.
+- [~] Creating a team member with a phone number that exists anywhere in the system returns 409, which tells the owner that *some* business uses that number. Accepted for now because only logged-in owners can reach it. Revisit before self-signup.
 - [x] `SET LOCAL app.business_id` is set in one place, the `tenant_db` dependency. Every endpoint touching business data must use it.
 - [~] **Tenant isolation tests**: done for the database and the `tenant_db` dependency. Each new endpoint still needs its own test (user from business A requests business B's record by id, expects 404).
 - [x] CORS allows only our own frontend origin. No `*`. Foreign `Origin` on login/logout is refused.
@@ -39,7 +43,7 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] Sessions live on the server (`sessions` table). Only a SHA-256 hash of the token is stored, so a database leak doesn't expose live sessions.
 - [x] Account lockout: 5 wrong passwords lock the account for 15 minutes. Same generic error for every failure, so phone numbers can't be probed. Failed and successful logins go to `audit_log`.
 - [ ] Rate limit by IP on login and any public endpoint. Lockout alone doesn't stop one attacker trying one password on many accounts.
-- [ ] **Lockout can be abused.** Anyone who knows the owner's phone number can lock them out by guessing wrong 5 times, repeating every 15 minutes. Fixes: rate limit by IP first, notify the owner when an account locks, and give a way to unlock that doesn't depend on logging in.
+- [ ] **Lockout can be abused.** Anyone who knows the owner's phone number can lock them out by guessing wrong 5 times, repeating every 15 minutes. Fixes: rate limit by IP first, notify the owner when an account locks, and give a way to unlock that doesn't depend on logging in. (Partly done: an owner can unlock a team member with `POST /users/{id}/reactivate`. Nobody can unlock the owner yet.)
 - [ ] **Set `CORS_ORIGINS` in production** to the real frontend address (e.g. `["https://app.example.com"]`). The `Origin` check refuses anything not listed, so an unset value makes every login return 403. Verified: it does.
 - [x] Real logout: logout deletes the session on the server, so a copied cookie stops working at once (tested). `revoke_all_sessions` logs a user out of every device. **Call it when a password is changed or reset.**
 - [ ] Photos: allow only JPEG/PNG/WebP, max size 5 MB, re-encode and strip location data (EXIF), random storage key, **private bucket**, short-lived signed links.
@@ -47,7 +51,9 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [ ] Database not open to the internet, TLS on the connection, `app_user` for the app and a separate owner role only for migrations.
 - [ ] Daily automatic backup, and **restore it once to prove it works**.
 - [ ] Log security events to `audit_log` (failed logins, marking paid, deleting a customer). Logs never contain passwords, tokens, or full phone numbers.
-- [ ] Dependency checks: `pip-audit`, `npm audit`, Dependabot on.
+- [~] Dependency checks: `pip-audit` was run on 2026-12-17 and found nothing. It is **not automated yet**. Run `pip install pip-audit && pip-audit -r requirements.txt` regularly, and turn on Dependabot and `npm audit` for the frontend.
+- [ ] **Limit request size.** There is no maximum body size: a 2 MB request is read in full before being rejected. Set a limit (about 1 MB) at the reverse proxy, e.g. nginx `client_max_body_size`, or in the app.
+- [ ] Hide the `server: uvicorn` header (minor information leak).
 - [ ] Production uses a paid database. No real data on a free tier that expires.
 
 ### Phase C: before a second business signs up
