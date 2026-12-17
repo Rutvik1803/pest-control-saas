@@ -10,17 +10,25 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | POST | `/auth/login` | Log in | no | auth | 200, 401, 403, 422 |
 | POST | `/auth/logout` | Log out | no | auth | 200, 403 |
 | GET | `/auth/me` | Who am I? | yes | auth | 200, 401 |
+| GET | `/business` | Show my business details | yes | business | 200, 401, 403 |
+| PATCH | `/business` | Change my business details | yes | business | 200, 401, 403, 422 |
 | GET | `/customers` | Search customers | yes | customers | 200, 401, 403, 422 |
 | POST | `/customers` | Add a customer | yes | customers | 201, 401, 403, 422 |
 | GET | `/customers/{customer_id}` | Get one customer | yes | customers | 200, 401, 403, 404, 422 |
 | PATCH | `/customers/{customer_id}` | Edit a customer | yes | customers | 200, 401, 403, 404, 422 |
 | GET | `/health` | Is the server alive? | no | system | 200 |
+| GET | `/invoices` | List invoices | yes | invoices | 200, 401, 403, 422 |
+| GET | `/invoices/{invoice_id}` | Get one invoice | yes | invoices | 200, 401, 403, 404, 422 |
+| GET | `/invoices/{invoice_id}/bill` | The printable bill | yes | invoices | 200, 401, 403, 404, 422 |
+| POST | `/invoices/{invoice_id}/pay` | Record a payment | yes | invoices | 200, 401, 403, 404, 409, 422 |
+| POST | `/invoices/{invoice_id}/undo-payment` | Undo a payment recorded by mistake | yes | invoices | 200, 401, 403, 404, 409, 422 |
 | GET | `/jobs` | List jobs | yes | jobs | 200, 401, 403, 422 |
 | POST | `/jobs` | Create a job from a quote | yes | jobs | 201, 401, 403, 404, 422 |
 | GET | `/jobs/{job_id}` | Get one job | yes | jobs | 200, 401, 403, 404, 422 |
 | PATCH | `/jobs/{job_id}` | Schedule, reschedule, or reassign a job | yes | jobs | 200, 401, 403, 404, 409, 422 |
 | POST | `/jobs/{job_id}/cancel` | Cancel a job | yes | jobs | 200, 401, 403, 404, 409, 422 |
 | POST | `/jobs/{job_id}/complete` | Mark a job done (office) | yes | jobs | 200, 401, 403, 404, 409, 422 |
+| POST | `/jobs/{job_id}/invoice` | Make the bill for a completed job | yes | invoices | 201, 401, 403, 404, 409, 422 |
 | GET | `/my/jobs` | My jobs for a day | yes | my jobs (technician) | 200, 401, 403, 422 |
 | GET | `/my/jobs/{job_id}` | One of my jobs | yes | my jobs (technician) | 200, 401, 403, 404, 422 |
 | POST | `/my/jobs/{job_id}/complete` | I finished this job | yes | my jobs (technician) | 200, 401, 403, 404, 409, 422 |

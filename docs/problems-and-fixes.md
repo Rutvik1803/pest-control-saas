@@ -29,6 +29,8 @@ All entries so far are from 2026-12-17.
 | 17 | A "no leak" test matched a number inside an id | Fragile test | Low |
 | 18 | A deliberate-bug experiment silently never ran | Test method | Low, but it would have given false comfort |
 | 19 | A test expected the wrong answer, and the code was better | Wrong expectation | Low |
+| 20 | A refactoring script silently skipped one step | Tooling slip | Low |
+| 21 | The real-server script crashed while counting its results | Test tooling | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -166,6 +168,18 @@ These came out of testing and are tracked in [security.md](security.md):
 **How we fixed it.** Kept the code and corrected the test, then added the clear-reason message to the test. Recorded the rule: say why for your own job, say nothing for someone else's.
 **Lesson.** When a test and the code disagree, decide which one is right before changing either.
 
+## 20. A refactoring script silently skipped one step
+**What we saw.** After moving the shared test setup into its own file, everything still passed, but a `grep` I ran to confirm the move showed the new `completed_job` helper was missing.
+**Why.** The script was meant to insert the helper, but its condition was written backwards (`... is False`), so the insert never happened and nothing complained. Tests passed only because nothing used the helper yet.
+**How we fixed it.** Added the helper directly and ran an import check.
+**Lesson.** This is the same lesson as entries 9 and 18: after an automated edit, check that the change is really there before moving on. "No error" is not proof.
+
+## 21. The real-server script crashed while counting its results
+**What we saw.** Every check printed PASS, then the script died on the very last line with `unsupported operand type(s) for +: 'int' and 'str'`.
+**Why.** One check ended with the payment timestamp, so it returned a text value instead of true or false, and the tally tried to add text to a number.
+**How we fixed it.** The checker now turns every result into a real true or false. A check that computes a value is judged on whether it is truthy.
+**Lesson.** A test harness is code and can have bugs too. It crashed *after* the checks, which is exactly why a crash at the end must not be read as "mostly fine". I re-ran it fully and got the clean tally.
+
 ---
 
 ## Patterns across all of these
@@ -176,7 +190,8 @@ These came out of testing and are tracked in [security.md](security.md):
 4. **Say the weakness out loud.** Problems 8 and 10 were found by explaining the design, before any damage.
 5. **Backtrack early and record why.** Problems 1 and 8 changed the plan. Both cost far less now than after launch.
 6. **Test structure, not text, and prove the experiment ran.** Problems 17 and 18: assert the exact fields a response may contain, and make every "break it on purpose" run print that it executed.
-7. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
+7. **After an automated edit, check the edit happened.** Problems 9, 18, and 20 were all "no error, but nothing changed". Look for the change itself.
+8. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
 
 ## Short stories for interviews
 

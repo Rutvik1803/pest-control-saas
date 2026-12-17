@@ -182,6 +182,15 @@ stateDiagram-v2
     cancelled --> [*]
 ```
 
+### Business details and invoices (the bill) ✅
+- **Business details (`/business`):** the owner sets the business name, phone, address, UPI id, and warranty terms once. Staff can read them. They appear on every bill. There is no business id in the URL: you can only ever read or change the business you are logged in to.
+- **An invoice per completed job (`POST /jobs/{id}/invoice`):** only a completed job can be invoiced, and a job gets one invoice. The amount is the job's total, and the services, rates, and warranty dates on the bill come from the job, which can no longer change once completed. A later price change never alters a bill.
+- **Numbering (`INV-00001`, `INV-00002`, ...):** per business, never repeating and never skipping, even when ten invoices are made at the same instant. The counter is a column on the business row, bumped inside the same transaction as the invoice. The row lock makes parallel requests take turns, and a failed attempt rolls the counter back too.
+- **Payment:** `POST /invoices/{id}/pay` records cash, UPI, or other. It is one atomic statement, so only one of twelve simultaneous presses is recorded. A payment recorded by mistake can be undone by the **owner only**, and every payment and undo is audited. Invoices can be listed by status ("who still owes me") and searched by number or customer name.
+- **The printable bill (`GET /invoices/{id}/bill`):** a clean page for the customer: business details, customer, services with area, rate and amount, the total in Indian digit grouping (₹1,23,456.00), paid or unpaid (with the UPI id when unpaid), a **warranty table with end dates**, and the owner's terms. Open it in a browser and use Print, then Save as PDF. It never shows the technician or their pay. Dates use the business time zone.
+- **A real PDF file is the next step,** not this one. Server-side PDFs need bundled fonts and text shaping so Gujarati and Hindi names print correctly, which deserves its own careful step. The bill page already holds all the content.
+- **Data:** `invoices` (already in the schema) gained database rules (paid means a payment time and method; unpaid carries none), and `businesses` gained `invoice_seq`.
+
 ### When a change is saved ✅
 Each request that changes data runs in one database transaction. The transaction **commits before the response is sent** (`scope="function"` on the `TenantDb` dependency). If the commit fails, the client gets an error, never a false "saved". This is easy to get wrong in FastAPI and invisible to its test client, so a test runs a real server to check it.
 
@@ -203,7 +212,7 @@ Because `users` has no row-level security, every query in `app/users.py` filters
 
 - **Technician view:** built (see "Jobs"): own jobs for a day, mark done with a note. Still to build: photos and the phone-friendly frontend (PWA, online only in v1).
 - **Photos:** upload to private storage under a random key. Check type and size, re-encode, strip location data. Show via short-lived signed links. The database stores only the key.
-- **Bill PDF:** server-side, from the job, its lines, and the business settings (name, UPI id, warranty text). User text is escaped.
+- **Bill PDF file:** the bill page is built (see "Business details and invoices"). The PDF file comes next, with bundled fonts so Indian-language names print.
 - **Reminders:** a daily job creates `pending` reminders (day-before confirmation, follow-up, warranty expiry). A person taps a `wa.me` link with a pre-filled message. Free, and a human sends it.
 - **Technician cut:** `technician_cut` is a fixed amount per job, with `technician_paid_at` to track payout.
 - **AI (phase 2):** enquiry understanding, technician notes to customer report. A human approves any AI-written message before it reaches a customer, minimal data goes to the model, and inputs, outputs, and cost are logged. Compare at least two models on a small test set first.
@@ -225,6 +234,9 @@ We don't build any of that until real usage shows it's needed.
 - Per-business invoice numbering and GST: not confirmed with him yet.
 - **Technician pay model (assumed, confirm with the customer):** we read "technicians are paid differently" as each technician having their own *fixed amount per job*, matching his earlier answer. If pay also depends on the area or the service, add a rate per technician per service.
 - Should staff be allowed to give a discount or type a custom price on a quote? (Not in v1; the calculator uses the price list only.)
+- **GST:** is he GST-registered? If so the bill needs a GSTIN, tax lines, and often a financial-year invoice number such as 2026-27/0001. The bill has none of that yet. Ask him before real use.
+- **Payments:** only whole payments for now (no partial payments, no due dates). Is that enough?
+- **Technician payout:** the technician's pay is stored on each job, but there is no screen yet for "I have paid Ramesh for these jobs".
 - **Double-booking:** nothing stops a technician being given two jobs at the same time. The list filter shows a technician's day. Add a warning if it becomes a problem.
 - **Customer notes for the technician:** the owner's private notes on a customer are hidden from technicians. If a note like "dog at home" is needed on site, put it in the job's instructions.
 - Does the technician need offline mode? (Out of scope for v1.)

@@ -81,15 +81,21 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **Cost:** one indexed database lookup per request.
 
 ### Security checks we run
-- **Unit and integration tests** (286): pytest against the real local Postgres, as the limited `app_user` role.
-- **End-to-end probe** (`backend/scripts/e2e_check.py`, 171 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
+- **Unit and integration tests** (367): pytest against the real local Postgres, as the limited `app_user` role.
+- **End-to-end probe** (`backend/scripts/e2e_check.py`, 202 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
 - **Bandit** (static scan for insecure code patterns) and **pip-audit** (known-vulnerable dependencies): both clean on 2026-12-17. Neither is installed through `requirements.txt` or run automatically yet.
 - **Rule tests** (`tests/test_code_rules.py`): fail if anyone builds SQL with string formatting, or uses the unsafe `Depends(tenant_db)` instead of `TenantDb`.
 - **Live-server test** (`tests/test_commit_before_response.py`): starts a real server and checks the database the instant each response arrives.
 
 ### Test layout: shared helpers and conftest
 - `tests/helpers.py` builds businesses and users straight in the database (as the table owner) and logs in. `tests/conftest.py` provides the `owner`, `world`, and `client` fixtures. New test files reuse them instead of copying.
-- Every test cleans up the rows it created. 286 tests run in about 50 seconds against the real local Postgres.
+- Every test cleans up the rows it created. 367 tests run in about 65 seconds against the real local Postgres.
+
+### The bill page (`app/invoices.py`, `app/templates/bill.html`)
+- **Jinja2, autoescape on:** every `{{ value }}` is HTML-escaped. The template has no `|safe` anywhere. Money uses a small `inr` filter for Indian digit grouping (`123456.7` becomes `₹1,23,456.70`).
+- **Content-Security-Policy `default-src 'none'`:** the page needs no scripts, images, fonts, or forms, so none are allowed. `style-src 'unsafe-inline'` is the only exception, for the page's own small stylesheet.
+- **Print-friendly:** a `@media print` style removes the grey background so Print, then Save as PDF, looks like a proper A4 bill.
+- **Unicode:** the page is UTF-8 and the font list includes Noto Sans Gujarati and Devanagari, so customer names in those scripts display in the browser.
 
 ### Dates and time zones (`app/timeutil.py`)
 - Every "today" (the technician's day, the earliest booking date, when a warranty starts) is **today in the business's time zone**, from the `business_timezone` setting (an IANA name such as `Asia/Kolkata`). A server's clock is UTC, which is a day behind for the first hours of an Indian morning.
@@ -150,6 +156,11 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-17 | Docker for the test database, port 5436 | Keep the Mac's own Postgres untouched |
 | 2026-12-17 | Phone number as the login id, globally unique | Login must find the business from it |
 | 2026-12-17 | First version: signed JWT in a cookie, re-checked in the DB each request | Quick to build, but logout couldn't cancel a copied cookie |
+| 2026-12-17 | The bill is a print-ready web page first; a PDF file comes later | Correct content today. PDFs need bundled fonts and text shaping for Gujarati and Hindi, which deserves its own step |
+| 2026-12-17 | Jinja2 with autoescape for the bill, plus a strict `default-src 'none'` content policy | Customer text is untrusted. Escaping is the first defence and the policy is the second |
+| 2026-12-17 | Invoice numbers come from a counter on the business row, bumped in the invoice's own transaction | Race-safe (the row lock) and gap-free (a rollback undoes the increment), with no extra table |
+| 2026-12-17 | One invoice per job, amount copied from the job; payment is one atomic update; only the owner can undo | A bill can't change after the fact, and corrections are deliberate and audited |
+| 2026-12-17 | Business details live on the business (`name` column plus a `settings` document), edited through `/business` with no id in the URL | Nothing to tamper with; the owner sets them once |
 | 2026-12-17 | Jobs: a quote becomes a job that copies rate, warranty, and technician pay; status `quoted` becomes `scheduled` becomes `completed` (or `cancelled`) | A later price change must never rewrite a past job or bill |
 | 2026-12-17 | Separate technician endpoints (`/my/jobs`) with their own response shape, not the office one with fields hidden | A forgotten field can't leak: the safe shape has no money fields at all |
 | 2026-12-17 | "Today" uses the business time zone (`business_timezone`, default Asia/Kolkata) and `tzdata` is a dependency | Servers run on UTC. Without it warranties start a day early overnight |

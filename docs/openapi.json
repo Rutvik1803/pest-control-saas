@@ -1,6 +1,196 @@
 {
   "components": {
     "schemas": {
+      "BillItem": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "area_sqft": {
+            "title": "Area Sqft",
+            "type": "string"
+          },
+          "rate_per_sqft": {
+            "title": "Rate Per Sqft",
+            "type": "string"
+          },
+          "service_id": {
+            "title": "Service Id",
+            "type": "integer"
+          },
+          "service_name": {
+            "title": "Service Name",
+            "type": "string"
+          },
+          "warranty_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Ends On"
+          },
+          "warranty_months": {
+            "title": "Warranty Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service_id",
+          "service_name",
+          "area_sqft",
+          "rate_per_sqft",
+          "amount",
+          "warranty_months",
+          "warranty_ends_on"
+        ],
+        "title": "BillItem",
+        "type": "object"
+      },
+      "BusinessOut": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "upi_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upi Id"
+          },
+          "warranty_terms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Terms"
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "address",
+          "upi_id",
+          "warranty_terms"
+        ],
+        "title": "BusinessOut",
+        "type": "object"
+      },
+      "BusinessUpdate": {
+        "description": "Send only what changes. Send null for phone, address, upi_id, or warranty_terms to clear them.",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Shah Pest Control"
+            ],
+            "title": "Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "9876543210"
+            ],
+            "title": "Phone"
+          },
+          "upi_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Printed on the bill so customers can pay by UPI.",
+            "examples": [
+              "shahpest@okaxis"
+            ],
+            "title": "Upi Id"
+          },
+          "warranty_terms": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Printed on every bill, for example what the warranty does and doesn't cover.",
+            "title": "Warranty Terms"
+          }
+        },
+        "title": "BusinessUpdate",
+        "type": "object"
+      },
       "CompleteIn": {
         "properties": {
           "notes": {
@@ -123,6 +313,53 @@
           "phone"
         ],
         "title": "CustomerIn",
+        "type": "object"
+      },
+      "CustomerOnBill": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "address",
+          "area"
+        ],
+        "title": "CustomerOnBill",
         "type": "object"
       },
       "CustomerOut": {
@@ -281,6 +518,186 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InvoiceOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "business": {
+            "$ref": "#/components/schemas/BusinessOut"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerOnBill"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_number": {
+            "title": "Invoice Number",
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "title": "Issued At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BillItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cash",
+                  "upi",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "service_completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Completed At"
+          },
+          "status": {
+            "enum": [
+              "unpaid",
+              "paid"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_number",
+          "status",
+          "amount",
+          "issued_at",
+          "paid_at",
+          "payment_method",
+          "job_id",
+          "service_completed_at",
+          "customer",
+          "items",
+          "business"
+        ],
+        "title": "InvoiceOut",
+        "type": "object"
+      },
+      "InvoiceSummary": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_number": {
+            "title": "Invoice Number",
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "title": "Issued At",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cash",
+                  "upi",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "status": {
+            "enum": [
+              "unpaid",
+              "paid"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_number",
+          "status",
+          "amount",
+          "issued_at",
+          "paid_at",
+          "payment_method",
+          "job_id",
+          "customer_name"
+        ],
+        "title": "InvoiceSummary",
         "type": "object"
       },
       "JobChange": {
@@ -894,6 +1311,25 @@
           "role"
         ],
         "title": "NewMemberIn",
+        "type": "object"
+      },
+      "PayIn": {
+        "properties": {
+          "payment_method": {
+            "description": "How the customer paid.",
+            "enum": [
+              "cash",
+              "upi",
+              "other"
+            ],
+            "title": "Payment Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_method"
+        ],
+        "title": "PayIn",
         "type": "object"
       },
       "PayUpdate": {
@@ -1542,6 +1978,118 @@
         ]
       }
     },
+    "/business": {
+      "get": {
+        "description": "Owner or staff. These are printed on every bill.",
+        "operationId": "get_business_business_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Technicians cannot see this."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Show my business details",
+        "tags": [
+          "business"
+        ]
+      },
+      "patch": {
+        "description": "Owner only. Send only the fields to change. Bills made from now on use the new details.",
+        "operationId": "update_business_business_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner can change these."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Change my business details",
+        "tags": [
+          "business"
+        ]
+      }
+    },
     "/customers": {
       "get": {
         "description": "Owner or staff. Without `q`, lists customers A to Z. With `q`, finds customers whose name or area contains the text, or whose phone contains the digits (so the last 4 digits work). Ignores upper/lower case. Use `limit` and `offset` to page through results.",
@@ -1901,6 +2449,510 @@
         "summary": "Is the server alive?",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/invoices": {
+      "get": {
+        "description": "Owner or staff. Newest first. Filter by status (find who still owes money), by customer, or search the invoice number or customer name.",
+        "operationId": "list_invoices_invoices_get",
+        "parameters": [
+          {
+            "description": "unpaid or paid",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "unpaid",
+                    "paid"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "unpaid or paid",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Id"
+            }
+          },
+          {
+            "description": "Part of an invoice number or customer name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of an invoice number or customer name",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceSummary"
+                  },
+                  "title": "Response List Invoices Invoices Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff can use invoices."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "List invoices",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/invoices/{invoice_id}": {
+      "get": {
+        "description": "Owner or staff. Includes the customer, the services with their warranty end dates, and your business details.",
+        "operationId": "get_invoice_invoices__invoice_id__get",
+        "parameters": [
+          {
+            "description": "Invoice id",
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "description": "Invoice id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff can use invoices."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such invoice (or job) in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Get one invoice",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/invoices/{invoice_id}/bill": {
+      "get": {
+        "description": "Owner or staff. A clean page for the customer: your details, the customer, the services with area, rate and amount, the total, paid or unpaid, a warranty table with end dates, and your terms. Open it in a browser and use Print, then Save as PDF. It never shows the technician or their pay.",
+        "operationId": "bill_invoices__invoice_id__bill_get",
+        "parameters": [
+          {
+            "description": "Invoice id",
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "description": "Invoice id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The bill as a web page."
+          },
+          "401": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff can use invoices."
+          },
+          "404": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such invoice (or job) in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "The printable bill",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/invoices/{invoice_id}/pay": {
+      "post": {
+        "description": "Owner or staff. Marks the invoice paid by cash, UPI, or other. Pressing it twice is safe: the second press is refused.",
+        "operationId": "pay_invoices__invoice_id__pay_post",
+        "parameters": [
+          {
+            "description": "Invoice id",
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "description": "Invoice id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff can use invoices."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such invoice (or job) in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The invoice or job is not in a state that allows this."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Record a payment",
+        "tags": [
+          "invoices"
+        ]
+      }
+    },
+    "/invoices/{invoice_id}/undo-payment": {
+      "post": {
+        "description": "Owner only. Puts the invoice back to unpaid. The undo is recorded in the audit log.",
+        "operationId": "undo_payment_invoices__invoice_id__undo_payment_post",
+        "parameters": [
+          {
+            "description": "Invoice id",
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "description": "Invoice id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner can do this."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such invoice (or job) in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The invoice or job is not in a state that allows this."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Undo a payment recorded by mistake",
+        "tags": [
+          "invoices"
         ]
       }
     },
@@ -2537,6 +3589,98 @@
         "summary": "Mark a job done (office)",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/jobs/{job_id}/invoice": {
+      "post": {
+        "description": "Owner or staff. The job must be completed, and a job gets one invoice. The invoice takes the next number in your sequence (INV-00001, INV-00002, ...) and is unpaid until you record a payment.",
+        "operationId": "create_invoice_jobs__job_id__invoice_post",
+        "parameters": [
+          {
+            "description": "Job id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "Job id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff can use invoices."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such invoice (or job) in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The invoice or job is not in a state that allows this."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Make the bill for a completed job",
+        "tags": [
+          "invoices"
         ]
       }
     },
@@ -3554,6 +4698,14 @@
     {
       "description": "A technician's own jobs for the day, with no prices and no pay.",
       "name": "my jobs (technician)"
+    },
+    {
+      "description": "The bill for a completed job: numbering, payment, and a printable page with the warranty.",
+      "name": "invoices"
+    },
+    {
+      "description": "Your business's name, phone, address, UPI id, and terms, printed on every bill.",
+      "name": "business"
     },
     {
       "description": "Health checks for monitoring.",
