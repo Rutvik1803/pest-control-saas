@@ -81,15 +81,21 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **Cost:** one indexed database lookup per request.
 
 ### Security checks we run
-- **Unit and integration tests** (219): pytest against the real local Postgres, as the limited `app_user` role.
-- **End-to-end probe** (`backend/scripts/e2e_check.py`, 139 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
+- **Unit and integration tests** (286): pytest against the real local Postgres, as the limited `app_user` role.
+- **End-to-end probe** (`backend/scripts/e2e_check.py`, 171 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
 - **Bandit** (static scan for insecure code patterns) and **pip-audit** (known-vulnerable dependencies): both clean on 2026-12-17. Neither is installed through `requirements.txt` or run automatically yet.
 - **Rule tests** (`tests/test_code_rules.py`): fail if anyone builds SQL with string formatting, or uses the unsafe `Depends(tenant_db)` instead of `TenantDb`.
 - **Live-server test** (`tests/test_commit_before_response.py`): starts a real server and checks the database the instant each response arrives.
 
 ### Test layout: shared helpers and conftest
 - `tests/helpers.py` builds businesses and users straight in the database (as the table owner) and logs in. `tests/conftest.py` provides the `owner`, `world`, and `client` fixtures. New test files reuse them instead of copying.
-- Every test cleans up the rows it created. 219 tests run in about 35 seconds against the real local Postgres.
+- Every test cleans up the rows it created. 286 tests run in about 50 seconds against the real local Postgres.
+
+### Dates and time zones (`app/timeutil.py`)
+- Every "today" (the technician's day, the earliest booking date, when a warranty starts) is **today in the business's time zone**, from the `business_timezone` setting (an IANA name such as `Asia/Kolkata`). A server's clock is UTC, which is a day behind for the first hours of an Indian morning.
+- `tzdata` is in `requirements.txt` so the time-zone database comes with the app and doesn't depend on the host (slim containers often have none).
+- A test sets two zones 25 hours apart and checks the date differs, proving the setting is used.
+- Warranty end = completion date + the service's months, using calendar months (31 Jan + 1 month = 28 or 29 Feb), done in PostgreSQL.
 
 ### Money handling (`app/money.py`)
 - **Decimal, not float:** `0.1 + 0.2` is `0.30000000000000004` as floats and exactly `0.30` as decimals. Prices, rates, areas, and pay are `Decimal` in Python and `numeric(10,2)` in Postgres.
@@ -144,6 +150,12 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-17 | Docker for the test database, port 5436 | Keep the Mac's own Postgres untouched |
 | 2026-12-17 | Phone number as the login id, globally unique | Login must find the business from it |
 | 2026-12-17 | First version: signed JWT in a cookie, re-checked in the DB each request | Quick to build, but logout couldn't cancel a copied cookie |
+| 2026-12-17 | Jobs: a quote becomes a job that copies rate, warranty, and technician pay; status `quoted` becomes `scheduled` becomes `completed` (or `cancelled`) | A later price change must never rewrite a past job or bill |
+| 2026-12-17 | Separate technician endpoints (`/my/jobs`) with their own response shape, not the office one with fields hidden | A forgotten field can't leak: the safe shape has no money fields at all |
+| 2026-12-17 | "Today" uses the business time zone (`business_timezone`, default Asia/Kolkata) and `tzdata` is a dependency | Servers run on UTC. Without it warranties start a day early overnight |
+| 2026-12-17 | Completion is one atomic `UPDATE ... WHERE status = 'scheduled'` | Safe against double-taps and parallel requests, with no locks to manage |
+| 2026-12-17 | Job pricing lives in one function (`price_lines`) used by the calculator and by job creation | A job can never disagree with the quote the owner saw |
+| 2026-12-17 | Database CHECKs for job consistency (migration 0004) | A scheduled job always has a date and technician; completed means a completion time |
 | 2026-12-17 | Prices are data: a price list the owner edits (rate per sq ft per service), a calculator endpoint, and a pay amount per technician | Prices fluctuate and technicians are paid differently; the owner should not need a calculator |
 | 2026-12-17 | Money is `Decimal`, sent as text, rounded half-up per line, total = sum of rounded lines | No floating-point error, and a bill always adds up |
 | 2026-12-17 | Technician pay = fixed amount per job, per technician (`users.job_cut`), copied onto jobs later | Matches the customer's earlier answer; **assumption to confirm** |

@@ -118,7 +118,7 @@ Design decisions worth explaining:
 - **`users.job_cut`** holds each technician's own fixed pay per job (0 for everyone else). It is a default that a job copies when assigned.
 - **`audit_log` is append-only.** The app role can insert and read but not update or delete.
 
-## 6. Job lifecycle 🔜 (statuses exist in the schema)
+## 6. Job lifecycle ✅ (built; see "Jobs" above for the current diagram)
 
 ```mermaid
 stateDiagram-v2
@@ -161,6 +161,27 @@ The owner no longer needs a calculator. Prices change, so rates are **data the o
 - **Rate changes are recorded** with the old and new rate. A change affects only quotes made from now on. When jobs are built, a quote will **copy** the rate (`job_items`), so old quotes and bills never change.
 - **Technician pay:** each technician has their own fixed pay per job (`users.job_cut`), set when they are added or changed later (`PATCH /users/{id}/pay`). When jobs arrive it becomes the default `jobs.technician_cut` (copied, so later changes don't rewrite old jobs). Only the owner can see or change it. The owner can add a technician to a calculation to see the technician's pay and **what the business keeps**.
 
+### Jobs ✅
+A **job** is a quote that became real work: a customer, one or more services with the area, a technician, and a date.
+- **Office (`/jobs`, owner and staff):** create a job from a quote, list jobs (filter by status, date range, technician, customer, so "who is free on Tuesday" and "what is overdue" are one call), open one, schedule or reschedule it, reassign the technician, cancel it, or mark it done when a technician can't.
+- **Technician (`/my/jobs`):** sees **only their own** jobs, for one day (today by default). For each job: the customer's name, phone, address and area, the services with the area, and the office's instructions. **No prices and no pay.** They mark a job done with a note. A job that belongs to someone else, or to another business, looks exactly like a job that doesn't exist.
+- **Everything is copied at creation:** the rate, the warranty months, and the technician's pay go into the job, so later changes to the price list or to a technician's pay never rewrite it (`job_items` snapshot). The job total always equals the calculator, because both use one shared pricing function.
+- **"Today" is the business's today**, in its own time zone (`business_timezone`, default Asia/Kolkata), not the server's. A server runs on UTC; at 1 a.m. in Ahmedabad it is still yesterday there.
+- **Completing starts the warranty:** each service's `warranty_ends_on` is today plus that service's own months (none if it has no warranty). Completing is one atomic step, so pressing the button twice, or 12 phones at once, completes it exactly once.
+- **Rules that keep a job honest** (in the API and as database CHECKs): a scheduled job always has a date and a technician; a job is completed exactly when it has a completion time; dates must be from today up to a year ahead; a job can't be completed before its day.
+
+```mermaid
+stateDiagram-v2
+    [*] --> quoted: POST /jobs
+    quoted --> scheduled: technician + date set
+    scheduled --> scheduled: reschedule / reassign
+    scheduled --> completed: technician (or office) marks done, on or after the day
+    quoted --> cancelled
+    scheduled --> cancelled
+    completed --> [*]
+    cancelled --> [*]
+```
+
 ### When a change is saved ✅
 Each request that changes data runs in one database transaction. The transaction **commits before the response is sent** (`scope="function"` on the `TenantDb` dependency). If the commit fails, the client gets an error, never a false "saved". This is easy to get wrong in FastAPI and invisible to its test client, so a test runs a real server to check it.
 
@@ -180,7 +201,7 @@ Because `users` has no row-level security, every query in `app/users.py` filters
 
 ## 8. Planned features and how they'll work 🔜
 
-- **Technician view:** a technician sees only jobs where `technician_id` is theirs and `scheduled_date` is today. Mark done with notes and photos. Works on a phone browser (PWA), online only in v1.
+- **Technician view:** built (see "Jobs"): own jobs for a day, mark done with a note. Still to build: photos and the phone-friendly frontend (PWA, online only in v1).
 - **Photos:** upload to private storage under a random key. Check type and size, re-encode, strip location data. Show via short-lived signed links. The database stores only the key.
 - **Bill PDF:** server-side, from the job, its lines, and the business settings (name, UPI id, warranty text). User text is escaped.
 - **Reminders:** a daily job creates `pending` reminders (day-before confirmation, follow-up, warranty expiry). A person taps a `wa.me` link with a pre-filled message. Free, and a human sends it.
@@ -204,6 +225,8 @@ We don't build any of that until real usage shows it's needed.
 - Per-business invoice numbering and GST: not confirmed with him yet.
 - **Technician pay model (assumed, confirm with the customer):** we read "technicians are paid differently" as each technician having their own *fixed amount per job*, matching his earlier answer. If pay also depends on the area or the service, add a rate per technician per service.
 - Should staff be allowed to give a discount or type a custom price on a quote? (Not in v1; the calculator uses the price list only.)
+- **Double-booking:** nothing stops a technician being given two jobs at the same time. The list filter shows a technician's day. Add a warning if it becomes a problem.
+- **Customer notes for the technician:** the owner's private notes on a customer are hidden from technicians. If a note like "dog at home" is needed on site, put it in the job's instructions.
 - Does the technician need offline mode? (Out of scope for v1.)
 
 ## 11. Short answers for interviews

@@ -26,6 +26,9 @@ All entries so far are from 2026-12-17.
 | 14 | The API said "saved" before it saved | **Correctness, invisible to unit tests** | **High** |
 | 15 | Gaps found but not fixed yet | Known risks | Various |
 | 16 | New tests failed in bulk because the test clean-up forgot a table | Test tooling | Low (but noisy) |
+| 17 | A "no leak" test matched a number inside an id | Fragile test | Low |
+| 18 | A deliberate-bug experiment silently never ran | Test method | Low, but it would have given false comfort |
+| 19 | A test expected the wrong answer, and the code was better | Wrong expectation | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -145,6 +148,24 @@ These came out of testing and are tracked in [security.md](security.md):
 **What stops it coming back.** `test_test_cleanup_knows_every_table_that_has_a_business_id` reads the real database and fails, naming the missing table, whenever a new business table appears that the helper doesn't know.
 **Lesson.** When many tests fail with the same error, look for the shared cause before touching any test. Keep a list like that in one place, and add a test that checks it against reality. Only delete data you can prove you created.
 
+## 17. A "no leak" test matched a number inside an id
+**What we saw.** A test that said "staff must never see the technician's pay" failed. The response showed the pay field was correctly `null`.
+**Why.** The test searched the raw response text for `"650"` (the pay). A technician's *id* happened to be `5650`, which contains it. No leak, only a fragile check. It had passed earlier by luck, and would have failed at random.
+**How we fixed it.** Checked the exact set of fields the response may contain, and the actual pay value. The technician-view test now asserts the exact field list too, so adding a money field by accident fails it, and ids can't collide.
+**Lesson.** Don't test for the absence of data by searching for numbers in text. Test the structure. A flaky test is as bad as a flaky feature.
+
+## 18. A deliberate-bug experiment silently never ran
+**What we saw.** While proving the jobs tests could fail (breaking a rule on purpose and watching a test fail), one experiment printed a `SyntaxError` and then nothing, with no pass or fail line.
+**Why.** My regex edit produced invalid Python, so the app didn't even load. The test step was skipped, and "no failure shown" could have been misread as "the tests didn't care".
+**How we fixed it.** Noticed the missing result, did not count it as proven, and redid the experiment with a small mutation that loads. Added a line to every experiment that prints "mutated code loads fine". Then ran a second variant (warranty counted from the wrong date).
+**Lesson.** Absence of a failure is not a pass. Make an experiment prove it actually ran.
+
+## 19. A test expected the wrong answer, and the code was better
+**What we saw.** A technician pressing "done" on their own job that the office had cancelled got a clear `409 "This job was cancelled."`. My test expected a 404.
+**Why.** My expectation assumed a cancelled job would simply vanish from their list. But it is their own job, so a clear reason helps and reveals nothing sensitive. A job that is *not* theirs still returns the identical 404.
+**How we fixed it.** Kept the code and corrected the test, then added the clear-reason message to the test. Recorded the rule: say why for your own job, say nothing for someone else's.
+**Lesson.** When a test and the code disagree, decide which one is right before changing either.
+
 ---
 
 ## Patterns across all of these
@@ -154,7 +175,8 @@ These came out of testing and are tracked in [security.md](security.md):
 3. **A flaky result is a clue.** Problem 14 was 1 failure in 3 runs. Chasing it found the most serious bug.
 4. **Say the weakness out loud.** Problems 8 and 10 were found by explaining the design, before any damage.
 5. **Backtrack early and record why.** Problems 1 and 8 changed the plan. Both cost far less now than after launch.
-6. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
+6. **Test structure, not text, and prove the experiment ran.** Problems 17 and 18: assert the exact fields a response may contain, and make every "break it on purpose" run print that it executed.
+7. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
 
 ## Short stories for interviews
 
