@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     # Migrations connect as the table owner. Used only by Alembic, never by the running app.
     migration_database_url: str | None = None
 
+    # 'Today' for jobs and warranties is today in this time zone (an IANA name).
+    business_timezone: str = "Asia/Kolkata"
+
     # A login session lasts this long, then the person must log in again.
     session_hours: int = 12
     # After this many wrong passwords in a row the account locks for lockout_minutes.

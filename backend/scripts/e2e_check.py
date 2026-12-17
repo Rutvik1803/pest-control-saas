@@ -15,6 +15,7 @@ import psycopg  # noqa: E402
 
 from app.config import settings  # noqa: E402
 from app.security import hash_password  # noqa: E402
+from app.timeutil import today_local  # noqa: E402
 
 DEV, PROD = "http://127.0.0.1:8765", "http://127.0.0.1:8766"
 FRONTEND = "http://localhost:5173"
@@ -95,10 +96,12 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 13 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+        check("openapi lists all 20 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
                                                     "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
                                                     "/customers", "/customers/{customer_id}", "/services", "/services/{service_id}",
-                                                    "/quotes/calculate", "/users/{user_id}/pay"}, str(paths))
+                                                    "/quotes/calculate", "/users/{user_id}/pay", "/jobs", "/jobs/{job_id}",
+                                                    "/jobs/{job_id}/cancel", "/jobs/{job_id}/complete", "/my/jobs",
+                                                    "/my/jobs/{job_id}", "/my/jobs/{job_id}/complete"}, str(paths))
         if "server" in r.headers:
             note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
 
@@ -355,6 +358,118 @@ def main():
         check("rate change is audited with old and new rate",
               db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND action='service_rate_changed' AND detail ? 'from' AND detail ? 'to'", (A["b"],)).fetchone()[0] >= 1)
 
+        section("7d. Jobs, the technician's view, and completing")
+        import datetime as _dt
+        today = today_local().isoformat()
+        tomorrow = (today_local() + _dt.timedelta(days=1)).isoformat()
+        tmain, tother = techs["main"], techs["timing"]
+        main_c = client(); login(main_c, tmain["phone"], tmain["pw"])
+        other_c = client(); login(other_c, tother["phone"], tother["pw"])
+        line = [{"service_id": svc, "area_sqft": "1200"}]
+
+        def new_job(c, **extra):
+            return c.post("/jobs", json={"customer_id": cust["id"], "lines": line, **extra})
+        r = new_job(boss)
+        check("a quote becomes a job (quoted), price copied", r.status_code == 201 and j(r)["status"] == "quoted" and j(r)["total_amount"] == "3000.00", r.text[:150])
+        r = new_job(boss, technician_id=tmain["id"], scheduled_date=tomorrow)
+        later_job = j(r)["id"]
+        check("technician + date -> scheduled, technician's pay copied", r.status_code == 201 and j(r)["status"] == "scheduled" and j(r)["technician_cut"] == "650.50")
+        r = new_job(stf3, technician_id=tmain["id"], scheduled_date=today)
+        todays = j(r)
+        check("staff can schedule, but sees no technician pay", r.status_code == 201 and todays["technician_cut"] is None and "650.50" not in r.text)
+        check("technician cannot use office job endpoints (403)", tech3.get("/jobs").status_code == 403 and main_c.post("/jobs", json={}).status_code == 403)
+        check("anonymous cannot use job endpoints (401)", client().get("/jobs").status_code == 401 and client().get("/my/jobs").status_code == 401)
+
+        mine = j(main_c.get("/my/jobs"))
+        check("technician sees today's own job", [m["id"] for m in mine] == [todays["id"]], str([m["id"] for m in mine]))
+        fields_ok = bool(mine) and set(mine[0]) == {"id", "status", "scheduled_date", "customer", "items", "notes", "completion_notes", "completed_at"} \
+            and set(mine[0]["customer"]) == {"name", "phone", "address", "area"} and all(set(i) == {"service_name", "area_sqft", "warranty_months"} for i in mine[0]["items"])
+        check("technician view has exactly the safe fields: no prices, no pay", fields_ok)
+        check("technician does not see another technician's jobs", j(other_c.get("/my/jobs")) == [])
+        r_real, r_none = other_c.get(f"/my/jobs/{todays['id']}"), other_c.get("/my/jobs/999999999")
+        check("another technician opening this job -> 404, same as missing", r_real.status_code == 404 and j(r_real) == j(r_none))
+        check("another technician cannot complete it (404)", other_c.post(f"/my/jobs/{todays['id']}/complete", json={}).status_code == 404)
+        check("office staff cannot use /my/jobs (403)", stf3.get("/my/jobs").status_code == 403 and boss.get("/my/jobs").status_code == 403)
+        check("cannot complete a job before its day (409)", main_c.post(f"/my/jobs/{later_job}/complete", json={}).status_code == 409)
+
+        # the race: 12 phones press "complete" at the same moment, with 12 separate logins
+        def press(n):
+            with client() as pc:
+                login(pc, tmain["phone"], tmain["pw"])
+                return pc.post(f"/my/jobs/{todays['id']}/complete", json={"notes": f"note-{n}"}).status_code
+        with cf.ThreadPoolExecutor(12) as ex:
+            codes = list(ex.map(press, range(12)))
+        check("12 simultaneous completes: exactly one wins (200), the rest get 409", sorted(codes) == [200] + [409] * 11, str(sorted(codes)))
+        done = j(boss.get(f"/jobs/{todays['id']}"))
+        winner_note = db.execute("SELECT completion_notes FROM jobs WHERE id=%s", (todays["id"],)).fetchone()[0]
+        check("the job is completed once, with the winner's note", done["status"] == "completed" and winner_note and winner_note.startswith("note-"))
+        def add_months(day, months):
+            idx = day.month - 1 + months
+            year, month = day.year + idx // 12, idx % 12 + 1
+            for last in (31, 30, 29, 28):
+                try:
+                    return _dt.date(year, month, min(day.day, last))
+                except ValueError:
+                    continue
+        wend = done["items"][0]["warranty_ends_on"]
+        check("warranty clock started: exactly 24 months from today", wend == add_months(today_local(), 24).isoformat(), str(wend))
+        check("completing again -> 409", main_c.post(f"/my/jobs/{todays['id']}/complete", json={}).status_code == 409)
+        check("a finished job cannot be cancelled or changed (409)", boss.post(f"/jobs/{todays['id']}/cancel").status_code == 409
+              and boss.patch(f"/jobs/{todays['id']}", json={"notes": "x"}).status_code == 409)
+
+        lost = []
+        for i in range(15):
+            rr = new_job(boss)
+            n = db.execute("SELECT (SELECT count(*) FROM jobs WHERE id=%s), (SELECT count(*) FROM job_items WHERE job_id=%s)", (j(rr)["id"], j(rr)["id"])).fetchone()
+            if rr.status_code != 201 or n != (1, 1):
+                lost.append(i)
+        check("a created job (and its lines) is already saved when the response arrives (15 times)", lost == [], str(lost))
+        rs = new_job(boss, technician_id=tmain["id"], scheduled_date=today)
+        rc = main_c.post(f"/my/jobs/{j(rs)['id']}/complete", json={})
+        check("a completion is already saved when the response arrives",
+              rc.status_code == 200 and db.execute("SELECT status FROM jobs WHERE id=%s", (j(rs)["id"],)).fetchone()[0] == "completed")
+
+        check("office lists jobs with filters", len(j(boss.get("/jobs", params={"status": "scheduled"}))) >= 1 and j(boss.get("/jobs", params={"technician_id": 999999999})) == [])
+        check("cancel works on a scheduled job", boss.post(f"/jobs/{later_job}/cancel").status_code == 200)
+
+        hostile_bodies = {
+            "date in the past": {"customer_id": cust["id"], "lines": line, "scheduled_date": "2020-01-01"},
+            "date far away": {"customer_id": cust["id"], "lines": line, "scheduled_date": "2099-01-01"},
+            "not a date": {"customer_id": cust["id"], "lines": line, "scheduled_date": "2026-13-45"},
+            "NUL in notes": {"customer_id": cust["id"], "lines": line, "notes": "a\u0000b"},
+            "huge notes": {"customer_id": cust["id"], "lines": line, "notes": "n" * 100000},
+            "huge customer id": {"customer_id": 10 ** 30, "lines": line},
+            "zero customer id": {"customer_id": 0, "lines": line},
+            "NaN area": {"customer_id": cust["id"], "lines": [{"service_id": svc, "area_sqft": "NaN"}]},
+            "no lines": {"customer_id": cust["id"], "lines": []},
+            "SQL in notes": {"customer_id": cust["id"], "lines": line, "notes": "'; DROP TABLE jobs;--"},
+        }
+        codes = {k: boss.post("/jobs", json=v).status_code for k, v in hostile_bodies.items()}
+        check("hostile job input never causes a 5xx", all(c < 500 for c in codes.values()), str(codes))
+        check("...and is refused (422) except harmless text", all(codes[k] == 422 for k in codes if k != "SQL in notes") and codes["SQL in notes"] == 201, str(codes))
+        check("jobs table survived the SQL text", boss.get("/jobs").status_code == 200)
+        bad_get = [boss.get(f"/jobs/{x}").status_code for x in ("abc", "0", "-1", "99999999999999999999")]
+        check("bad job ids -> 422, not a crash", all(c == 422 for c in bad_get), str(bad_get))
+        check("completion note too long / with NUL -> 422", main_c.post(f"/my/jobs/{later_job}/complete", json={"notes": "n" * 2001}).status_code == 422
+              and main_c.post(f"/my/jobs/{later_job}/complete", json={"notes": "a\u0000b"}).status_code == 422)
+
+        bcust = j(bboss.post("/customers", json={"name": "B's customer", "phone": "9000000099"}))["id"]
+        check("B listing jobs sees none of A's", j(bboss.get("/jobs")) == [])
+        r_real, r_none = bboss.get(f"/jobs/{todays['id']}"), bboss.get("/jobs/999999999")
+        check("B opening A's job -> 404, same as missing", r_real.status_code == 404 and j(r_real) == j(r_none))
+        check("B cancelling / changing / completing A's job -> 404", bboss.post(f"/jobs/{todays['id']}/cancel").status_code == 404
+              and bboss.patch(f"/jobs/{todays['id']}", json={"notes": "x"}).status_code == 404 and bboss.post(f"/jobs/{todays['id']}/complete", json={}).status_code == 404)
+        check("B cannot make a job for A's customer, service, or technician (404)",
+              bboss.post("/jobs", json={"customer_id": cust["id"], "lines": line}).status_code == 404
+              and bboss.post("/jobs", json={"customer_id": bcust, "lines": line}).status_code == 404
+              and bboss.post("/jobs", json={"customer_id": bcust, "lines": [{"service_id": 1, "area_sqft": "1"}], "technician_id": tmain["id"]}).status_code == 404)
+
+        evil_codes = [boss.post("/jobs", json={"customer_id": cust["id"], "lines": line}, headers={"Origin": EVIL}).status_code,
+                      boss.post(f"/jobs/{later_job}/cancel", headers={"Origin": EVIL}).status_code,
+                      main_c.post(f"/my/jobs/{later_job}/complete", json={}, headers={"Origin": EVIL}).status_code]
+        check("job changes from an evil origin -> 403", evil_codes == [403, 403, 403], str(evil_codes))
+        check("job actions are audited", db.execute("SELECT count(DISTINCT action) FROM audit_log WHERE business_id=%s AND action IN ('job_created','job_completed','job_cancelled')", (A["b"],)).fetchone()[0] == 3)
+
         section("8. CSRF and CORS")
         for path, body in (("/auth/login", {"phone": A["phone"], "password": A["pw"]}), ("/auth/logout", None),
                            ("/users", {"name": "n", "phone": rand_phone(), "password": "a-long-password", "role": "staff"})):
@@ -374,7 +489,7 @@ def main():
         actions = dict(rows)
         check("audit has login_success, login_failed, user_created, user_deactivated, user_reactivated",
               all(a in actions for a in ("login_success", "login_failed", "user_created", "user_deactivated", "user_reactivated")), str(actions))
-        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed')", (A["b"],)).fetchone()[0]
+        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated')", (A["b"],)).fetchone()[0]
         check("audit rows carry no free-form personal data", leaks == 0)
         check("no plaintext password anywhere in users table",
               db.execute("SELECT count(*) FROM users WHERE business_id=ANY(%s) AND password_hash NOT LIKE '$argon2%%'", ([A["b"], B["b"]],)).fetchone()[0] == 0)

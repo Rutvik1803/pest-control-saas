@@ -50,6 +50,35 @@ class QuoteOut(BaseModel):
     owner_keeps: Decimal | None = Field(default=None, description="Owner only: total minus the technician's pay.")
 
 
+def price_lines(conn: Connection, business_id: int, quote_lines: list[QuoteLineIn]) -> tuple[list[dict], Decimal]:
+    """Price each line from the CURRENT price list. The single source of price maths: the calculator
+    uses it, and so does creating a job, so a job can never disagree with the quote the owner saw."""
+    wanted = sorted({line.service_id for line in quote_lines})
+    found = {
+        row["id"]: row
+        for row in conn.execute(
+            text("SELECT id, name, rate_per_sqft, warranty_months FROM services "
+                 "WHERE business_id = :b AND is_active AND id = ANY(:ids)"),
+            {"b": business_id, "ids": wanted},
+        ).mappings()
+    }
+
+    lines, total = [], Decimal("0")
+    for number, line in enumerate(quote_lines, start=1):
+        service = found.get(line.service_id)
+        if service is None:
+            raise HTTPException(status_code=404, detail=f"Service not found (line {number}).")
+        amount = money(line.area_sqft * service["rate_per_sqft"])
+        total += amount
+        lines.append({"service_id": service["id"], "service_name": service["name"],
+                      "area_sqft": money(line.area_sqft), "rate_per_sqft": service["rate_per_sqft"],
+                      "amount": amount, "warranty_months": service["warranty_months"]})
+
+    if total > MAX_TOTAL:
+        raise HTTPException(status_code=422, detail="The total is too large.")
+    return lines, total
+
+
 @router.post(
     "/calculate",
     response_model=QuoteOut,
@@ -71,29 +100,7 @@ def calculate(body: QuoteIn, me: CurrentUser = Depends(office), conn: Connection
     if body.technician_id is not None and me.role != "owner":
         raise HTTPException(status_code=403, detail="Only the owner can see technician pay.")
 
-    wanted = sorted({line.service_id for line in body.lines})
-    found = {
-        row["id"]: row
-        for row in conn.execute(
-            text("SELECT id, name, rate_per_sqft, warranty_months FROM services "
-                 "WHERE business_id = :b AND is_active AND id = ANY(:ids)"),
-            {"b": me.business_id, "ids": wanted},
-        ).mappings()
-    }
-
-    lines, total = [], Decimal("0")
-    for number, line in enumerate(body.lines, start=1):
-        service = found.get(line.service_id)
-        if service is None:
-            raise HTTPException(status_code=404, detail=f"Service not found (line {number}).")
-        amount = money(line.area_sqft * service["rate_per_sqft"])
-        total += amount
-        lines.append({"service_id": service["id"], "service_name": service["name"],
-                      "area_sqft": money(line.area_sqft), "rate_per_sqft": service["rate_per_sqft"],
-                      "amount": amount, "warranty_months": service["warranty_months"]})
-
-    if total > MAX_TOTAL:
-        raise HTTPException(status_code=422, detail="The total is too large.")
+    lines, total = price_lines(conn, me.business_id, body.lines)
 
     result = {"lines": lines, "total": total, "technician_cut": None, "owner_keeps": None}
     if body.technician_id is not None:
