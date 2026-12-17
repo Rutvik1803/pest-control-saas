@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Invoice {{ invoice.invoice_number }}</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Gujarati", "Noto Sans Devanagari", Arial, sans-serif; color: #111; margin: 0; background: #f4f4f4; }
+  .page { max-width: 780px; margin: 16px auto; background: #fff; padding: 32px 36px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #111; padding-bottom: 12px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #555; margin: 22px 0 6px; }
+  .muted { color: #555; font-size: 13px; }
+  .right { text-align: right; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid #ddd; text-align: left; font-size: 14px; }
+  th { background: #f0f0f0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .total td { font-weight: 700; font-size: 16px; border-top: 2px solid #111; border-bottom: none; }
+  .status { display: inline-block; padding: 3px 10px; border: 2px solid; border-radius: 4px; font-weight: 700; letter-spacing: .05em; }
+  .paid { color: #1a7f37; border-color: #1a7f37; }
+  .unpaid { color: #b42318; border-color: #b42318; }
+  .terms { white-space: pre-line; font-size: 13px; }
+  footer { margin-top: 28px; padding-top: 10px; border-top: 1px solid #ddd; font-size: 12px; color: #777; text-align: center; }
+  @media print { body { background: #fff; } .page { box-shadow: none; margin: 0; max-width: none; padding: 0; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1>{{ business.name }}</h1>
+      {% if business.address %}<div class="muted">{{ business.address }}</div>{% endif %}
+      {% if business.phone %}<div class="muted">Phone: {{ business.phone }}</div>{% endif %}
+    </div>
+    <div class="right">
+      <h1>INVOICE</h1>
+      <div><strong>{{ invoice.invoice_number }}</strong></div>
+      <div class="muted">Date: {{ issued_on }}</div>
+      {% if service_date %}<div class="muted">Service date: {{ service_date }}</div>{% endif %}
+    </div>
+  </header>
+
+  <h2>Billed to</h2>
+  <div><strong>{{ customer.name }}</strong></div>
+  {% if customer.address %}<div class="muted">{{ customer.address }}</div>{% endif %}
+  {% if customer.area %}<div class="muted">{{ customer.area }}</div>{% endif %}
+  <div class="muted">Phone: {{ customer.phone }}</div>
+
+  <h2>Services</h2>
+  <table>
+    <thead><tr><th>Service</th><th class="num">Area (sq ft)</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+    {% for item in items %}
+      <tr><td>{{ item.service_name }}</td><td class="num">{{ item.area_sqft }}</td><td class="num">{{ item.rate_per_sqft | inr }}</td><td class="num">{{ item.amount | inr }}</td></tr>
+    {% endfor %}
+      <tr class="total"><td colspan="3">Total</td><td class="num">{{ invoice.amount | inr }}</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Payment</h2>
+  {% if invoice.status == "paid" %}
+    <span class="status paid">PAID</span>
+    <span class="muted">&nbsp;{{ method_label }}{% if paid_on %} on {{ paid_on }}{% endif %}</span>
+  {% else %}
+    <span class="status unpaid">UNPAID</span>
+    {% if business.upi_id %}<span class="muted">&nbsp;Pay by UPI: <strong>{{ business.upi_id }}</strong></span>{% endif %}
+  {% endif %}
+
+  {% if warranties %}
+  <h2>Warranty</h2>
+  <table>
+    <thead><tr><th>Service</th><th class="num">Valid until</th></tr></thead>
+    <tbody>
+    {% for w in warranties %}
+      <tr><td>{{ w.service_name }} ({{ w.warranty_months }} months)</td><td class="num">{{ w.ends_on }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if business.warranty_terms %}
+  <h2>Terms</h2>
+  <div class="terms">{{ business.warranty_terms }}</div>
+  {% endif %}
+
+  <footer>Thank you for your business.</footer>
+</div>
+</body>
+</html>

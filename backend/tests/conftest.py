@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.main import app
 from tests.helpers import World, dsn
+from tests.shop import Shop
 
 
 @pytest.fixture
@@ -26,3 +27,8 @@ def world(owner):
 @pytest.fixture
 def client():
     return TestClient(app)
+
+
+@pytest.fixture
+def shop(world):
+    return Shop(world)

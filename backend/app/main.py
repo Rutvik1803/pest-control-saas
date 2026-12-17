@@ -4,8 +4,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
 
 from app.auth import router as auth_router
+from app.business import router as business_router
 from app.config import settings
 from app.customers import router as customers_router
+from app.invoices import job_invoice_router
+from app.invoices import router as invoices_router
 from app.jobs import my_router as my_jobs_router
 from app.jobs import router as jobs_router
 from app.quotes import router as quotes_router
@@ -42,6 +45,8 @@ app = FastAPI(
         {"name": "quotes", "description": "Type the square feet, see the final price. Nothing is saved."},
         {"name": "jobs", "description": "Turn a quote into a job, schedule it for a technician, and track it."},
         {"name": "my jobs (technician)", "description": "A technician's own jobs for the day, with no prices and no pay."},
+        {"name": "invoices", "description": "The bill for a completed job: numbering, payment, and a printable page with the warranty."},
+        {"name": "business", "description": "Your business's name, phone, address, UPI id, and terms, printed on every bill."},
         {"name": "system", "description": "Health checks for monitoring."},
     ],
     # The interactive API docs help in development but should not be public in production.
@@ -84,6 +89,9 @@ app.include_router(services_router)
 app.include_router(quotes_router)
 app.include_router(jobs_router)
 app.include_router(my_jobs_router)
+app.include_router(job_invoice_router)
+app.include_router(invoices_router)
+app.include_router(business_router)
 
 
 @app.get("/health", tags=["system"], summary="Is the server alive?")

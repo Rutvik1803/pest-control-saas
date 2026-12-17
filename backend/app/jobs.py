@@ -172,7 +172,7 @@ def _summary(row, role: str) -> dict:
     }
 
 
-def _items_for(conn: Connection, business_id: int, job_id: int) -> list[dict]:
+def items_for(conn: Connection, business_id: int, job_id: int) -> list[dict]:
     return [dict(r) for r in conn.execute(
         text("SELECT i.service_id, s.name AS service_name, i.area_sqft, i.rate_per_sqft, i.amount, "
              "i.warranty_months, i.warranty_ends_on "
@@ -197,7 +197,7 @@ def load_job(conn: Connection, me: CurrentUser, job_id: int) -> dict:
     if row is None:
         raise HTTPException(status_code=404, detail="Job not found.")
     job = _summary(row, me.role)
-    job["items"] = _items_for(conn, me.business_id, job_id)
+    job["items"] = items_for(conn, me.business_id, job_id)
     return job
 
 

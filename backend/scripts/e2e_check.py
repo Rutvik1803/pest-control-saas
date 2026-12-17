@@ -25,6 +25,7 @@ dsn = settings.migration_database_url.replace("postgresql+psycopg", "postgresql"
 
 
 def check(name, ok, detail=""):
+    ok = bool(ok)  # a check may compute a value (such as a timestamp); only its truthiness matters
     results.append(ok)
     print(("PASS  " if ok else "FAIL  ") + name + (f"   [{detail}]" if (detail and not ok) else ""))
 
@@ -96,12 +97,15 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 20 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+        check("openapi lists all 27 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
                                                     "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
                                                     "/customers", "/customers/{customer_id}", "/services", "/services/{service_id}",
                                                     "/quotes/calculate", "/users/{user_id}/pay", "/jobs", "/jobs/{job_id}",
                                                     "/jobs/{job_id}/cancel", "/jobs/{job_id}/complete", "/my/jobs",
-                                                    "/my/jobs/{job_id}", "/my/jobs/{job_id}/complete"}, str(paths))
+                                                    "/my/jobs/{job_id}", "/my/jobs/{job_id}/complete", "/business", "/invoices",
+                                                    "/invoices/{invoice_id}", "/invoices/{invoice_id}/bill",
+                                                    "/invoices/{invoice_id}/pay", "/invoices/{invoice_id}/undo-payment",
+                                                    "/jobs/{job_id}/invoice"}, str(paths))
         if "server" in r.headers:
             note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
 
@@ -470,6 +474,105 @@ def main():
         check("job changes from an evil origin -> 403", evil_codes == [403, 403, 403], str(evil_codes))
         check("job actions are audited", db.execute("SELECT count(DISTINCT action) FROM audit_log WHERE business_id=%s AND action IN ('job_created','job_completed','job_cancelled')", (A["b"],)).fetchone()[0] == 3)
 
+        section("7e. Business details, invoices, payment, and the printable bill")
+        import re as _re
+        r = boss.patch("/business", json={"name": "<b>Shah</b> & Sons", "phone": "98765 43210", "address": "Satellite, Ahmedabad",
+                                          "upi_id": "shahpest@okaxis", "warranty_terms": "<script>alert('terms')</script>"})
+        check("owner sets the business details (phone cleaned)", r.status_code == 200 and j(r)["phone"] == "9876543210")
+        check("staff can read, but not change, the details", stf3.get("/business").status_code == 200 and stf3.patch("/business", json={"name": "x"}).status_code == 403)
+        check("technician cannot see business details (403)", tech3.get("/business").status_code == 403)
+        check("bad UPI id / NUL / empty body -> 422", boss.patch("/business", json={"upi_id": "nope"}).status_code == 422
+              and boss.patch("/business", json={"name": "a\u0000b"}).status_code == 422 and boss.patch("/business", json={}).status_code == 422)
+        check("B's business details are untouched", j(bboss.get("/business"))["name"] == "e2e-temp" and j(bboss.patch("/business", json={"phone": "9000000055"}))["name"] == "e2e-temp")
+
+        def completed_today():
+            jr = boss.post("/jobs", json={"customer_id": cust["id"], "lines": line, "technician_id": tmain["id"], "scheduled_date": today})
+            jid = j(jr)["id"]
+            assert main_c.post(f"/my/jobs/{jid}/complete", json={}).status_code == 200
+            return jid
+        jobs10 = [completed_today() for _ in range(10)]
+
+        def make_invoice(jid):
+            with client() as oc:
+                login(oc, A["phone"], A["pw"])
+                rr = oc.post(f"/jobs/{jid}/invoice")
+                return rr.status_code, (j(rr) or {}).get("invoice_number")
+        with cf.ThreadPoolExecutor(10) as ex:
+            made = list(ex.map(make_invoice, jobs10))
+        numbers = sorted(n for code, n in made if code == 201)
+        check("10 invoices created at the same instant: all 201", all(code == 201 for code, _ in made), str(made))
+        check("...numbered 1 to 10 with no repeat and no gap", numbers == [f"INV-{i:05d}" for i in range(1, 11)], str(numbers))
+
+        one_job = completed_today()
+        def race_create(_):
+            with client() as oc:
+                login(oc, A["phone"], A["pw"])
+                return oc.post(f"/jobs/{one_job}/invoice").status_code
+        with cf.ThreadPoolExecutor(8) as ex:
+            codes = list(ex.map(race_create, range(8)))
+        check("8 simultaneous invoices for the SAME job: exactly one wins (201), the rest 409", sorted(codes) == [201] + [409] * 7, str(sorted(codes)))
+        nxt = boss.post(f"/jobs/{completed_today()}/invoice")
+        check("...and the next number is 12: the failed attempts used no numbers", j(nxt)["invoice_number"] == "INV-00012", str(j(nxt)))
+        check("a job that is not completed cannot be invoiced (409)", boss.post(f"/jobs/{later_job}/invoice").status_code == 409)
+
+        inv = j(nxt)
+        check("invoice has the amount, customer, services, warranty, and business", inv["amount"] == "3000.00" and inv["customer"]["name"] == "Mehul Shah"
+              and inv["items"][0]["warranty_ends_on"] is not None and inv["business"]["upi_id"] == "shahpest@okaxis")
+        check("technician pay and name are nowhere on the invoice", "650" not in nxt.text and "technician" not in nxt.text.lower())
+
+        def pay(n):
+            with client() as oc:
+                login(oc, A["phone"], A["pw"])
+                return oc.post(f"/invoices/{inv['id']}/pay", json={"payment_method": ["cash", "upi", "other"][n % 3]}).status_code
+        with cf.ThreadPoolExecutor(12) as ex:
+            codes = list(ex.map(pay, range(12)))
+        check("12 simultaneous payments: exactly one is recorded (200), the rest 409", sorted(codes) == [200] + [409] * 11, str(sorted(codes)))
+        paid = j(boss.get(f"/invoices/{inv['id']}"))
+        check("the invoice is paid once, with a method and a time", paid["status"] == "paid" and paid["payment_method"] in ("cash", "upi", "other") and paid["paid_at"])
+        check("staff cannot undo a payment (403)", stf3.post(f"/invoices/{inv['id']}/undo-payment").status_code == 403)
+        check("owner can undo it, then it is unpaid again", j(boss.post(f"/invoices/{inv['id']}/undo-payment"))["status"] == "unpaid")
+
+        missed = []
+        for jid_ in jobs10[:6]:
+            lst = j(boss.get("/invoices", params={"q": "INV"}))
+            target = next(i for i in lst if i["job_id"] == jid_)
+            rp = boss.post(f"/invoices/{target['id']}/pay", json={"payment_method": "cash"})
+            stored = db.execute("SELECT status FROM invoices WHERE id=%s", (target["id"],)).fetchone()[0]
+            if rp.status_code != 200 or stored != "paid":
+                missed.append(target["id"])
+        check("a payment is already saved when the response arrives (6 times)", missed == [], str(missed))
+
+        bill = boss.get(f"/invoices/{inv['id']}/bill")
+        page = bill.text
+        check("bill page: HTML, no-store, and a policy that forbids scripts", bill.status_code == 200 and bill.headers["content-type"].startswith("text/html")
+              and "default-src 'none'" in bill.headers.get("content-security-policy", "") and bill.headers.get("cache-control") == "no-store")
+        check("bill escapes hostile business text (no raw <script> or <b>)", "<script>" not in page and "<b>Shah" not in page and "&lt;b&gt;Shah&lt;/b&gt; &amp; Sons" in page)
+        check("bill has number, customer, rupees in Indian format, UPI id, and UNPAID", all(x in page for x in ("INV-00012", "Mehul Shah", "₹3,000.00", "shahpest@okaxis", "UNPAID")))
+        check("bill never mentions the technician or pay", "echnician" not in page and "650.50" not in page)
+        check("staff can open the bill; technician cannot (403)", stf3.get(f"/invoices/{inv['id']}/bill").status_code == 200 and tech3.get(f"/invoices/{inv['id']}/bill").status_code == 403)
+
+        check("filters: unpaid list, search by number", all(i["status"] == "unpaid" for i in j(boss.get("/invoices", params={"status": "unpaid"})))
+              and [i["invoice_number"] for i in j(boss.get("/invoices", params={"q": "INV-00012"}))] == ["INV-00012"])
+        hostile_inv = {"bad id": boss.get("/invoices/abc"), "zero id": boss.get("/invoices/0"), "huge id": boss.get("/invoices/99999999999999999999"),
+                       "NUL search": boss.get("/invoices", params={"q": "a\u0000b"}), "bad method": boss.post(f"/invoices/{inv['id']}/pay", json={"payment_method": "card"}),
+                       "bad status": boss.get("/invoices", params={"status": "owing"}), "limit": boss.get("/invoices", params={"limit": 101})}
+        check("hostile invoice input -> 422, never a 5xx", all(rr.status_code == 422 for rr in hostile_inv.values()), str({k: v.status_code for k, v in hostile_inv.items()}))
+
+        r_real, r_none = bboss.get(f"/invoices/{inv['id']}"), bboss.get("/invoices/999999999")
+        check("B opening A's invoice -> 404, same as missing", r_real.status_code == 404 and j(r_real) == j(r_none))
+        check("B cannot see the bill, pay, undo, or invoice A's job (404)", all(c == 404 for c in (
+            bboss.get(f"/invoices/{inv['id']}/bill").status_code, bboss.post(f"/invoices/{inv['id']}/pay", json={"payment_method": "cash"}).status_code,
+            bboss.post(f"/invoices/{inv['id']}/undo-payment").status_code, bboss.post(f"/jobs/{jobs10[0]}/invoice").status_code)))
+        check("B's invoice list does not contain A's", j(bboss.get("/invoices")) == [])
+        check("technician cannot use invoices (403)", all(c == 403 for c in (tech3.get("/invoices").status_code, tech3.post(f"/jobs/{jobs10[0]}/invoice").status_code)))
+        check("anonymous cannot use invoices (401)", client().get("/invoices").status_code == 401)
+        ev = [boss.post(f"/jobs/{completed_today()}/invoice", headers={"Origin": EVIL}).status_code,
+              boss.post(f"/invoices/{inv['id']}/pay", json={"payment_method": "cash"}, headers={"Origin": EVIL}).status_code,
+              boss.post(f"/invoices/{inv['id']}/undo-payment", headers={"Origin": EVIL}).status_code,
+              boss.patch("/business", json={"name": "Evil"}, headers={"Origin": EVIL}).status_code]
+        check("invoice and business changes from an evil origin -> 403", ev == [403] * 4, str(ev))
+        check("invoice actions are audited", db.execute("SELECT count(DISTINCT action) FROM audit_log WHERE business_id=%s AND action IN ('invoice_created','invoice_paid','invoice_payment_undone','business_updated')", (A["b"],)).fetchone()[0] == 4)
+
         section("8. CSRF and CORS")
         for path, body in (("/auth/login", {"phone": A["phone"], "password": A["pw"]}), ("/auth/logout", None),
                            ("/users", {"name": "n", "phone": rand_phone(), "password": "a-long-password", "role": "staff"})):
@@ -489,7 +592,7 @@ def main():
         actions = dict(rows)
         check("audit has login_success, login_failed, user_created, user_deactivated, user_reactivated",
               all(a in actions for a in ("login_success", "login_failed", "user_created", "user_deactivated", "user_reactivated")), str(actions))
-        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated')", (A["b"],)).fetchone()[0]
+        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated','invoice_created','invoice_paid','business_updated')", (A["b"],)).fetchone()[0]
         check("audit rows carry no free-form personal data", leaks == 0)
         check("no plaintext password anywhere in users table",
               db.execute("SELECT count(*) FROM users WHERE business_id=ANY(%s) AND password_hash NOT LIKE '$argon2%%'", ([A["b"], B["b"]],)).fetchone()[0] == 0)
