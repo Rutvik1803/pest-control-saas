@@ -5,6 +5,8 @@ import secrets
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
+MIN_PASSWORD_LENGTH = 10  # applies whenever a password is created
+
 _hasher = PasswordHasher()  # argon2id with sensible defaults
 # Verifying against this when a user does not exist keeps response time similar, so an attacker
 # cannot find out which phone numbers have accounts by timing the login.

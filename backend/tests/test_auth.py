@@ -1,8 +1,4 @@
 """Login, sessions, lockout, and the tenant-scoped database connection."""
-import random
-import uuid
-
-import psycopg
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
@@ -12,84 +8,12 @@ from app.auth import COOKIE_NAME, LOGIN_ERROR, require_role, revoke_all_sessions
 from app.config import settings
 from app.db import get_engine
 from app.main import app
-from app.security import hash_password
+from tests.helpers import login, session_count
 
 pytestmark = pytest.mark.skipif(
     not (settings.database_url and settings.migration_database_url),
     reason="database is not configured (see backend/.env.example)",
 )
-
-PASSWORD = "correct horse battery"
-
-
-def _dsn(url: str) -> str:
-    return url.replace("postgresql+psycopg", "postgresql", 1)
-
-
-@pytest.fixture
-def owner():
-    """A connection as the table owner (bypasses row-level security). Used to set up and inspect."""
-    with psycopg.connect(_dsn(settings.migration_database_url), autocommit=True) as conn:
-        yield conn
-
-
-class World:
-    """Businesses and users created for one test, deleted afterwards."""
-
-    def __init__(self, owner_conn):
-        self.owner = owner_conn
-        self.business_ids = []
-
-    def business(self):
-        business_id = self.owner.execute(
-            "INSERT INTO businesses (name) VALUES (%s) RETURNING id", (f"test-{uuid.uuid4().hex[:8]}",)
-        ).fetchone()[0]
-        self.business_ids.append(business_id)
-        return business_id
-
-    def user(self, business_id, role="owner", password=PASSWORD, active=True):
-        phone = "9" + "".join(random.choices("0123456789", k=9))
-        user_id = self.owner.execute(
-            "INSERT INTO users (business_id, name, phone, password_hash, role, is_active) "
-            "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-            (business_id, f"User {phone[-4:]}", phone, hash_password(password), role, active),
-        ).fetchone()[0]
-        return {"id": user_id, "phone": phone, "business_id": business_id}
-
-    def customer(self, business_id, name):
-        self.owner.execute(
-            "INSERT INTO customers (business_id, name, phone) VALUES (%s, %s, '0000000000')",
-            (business_id, name),
-        )
-
-    def cleanup(self):
-        # Deleting users also deletes their sessions (ON DELETE CASCADE).
-        for table in ("audit_log", "customers", "users"):
-            self.owner.execute(f"DELETE FROM {table} WHERE business_id = ANY(%s)", (self.business_ids,))
-        self.owner.execute("DELETE FROM businesses WHERE id = ANY(%s)", (self.business_ids,))
-
-
-@pytest.fixture
-def world(owner):
-    w = World(owner)
-    try:
-        yield w
-    finally:
-        w.cleanup()
-
-
-@pytest.fixture
-def client():
-    return TestClient(app)
-
-
-def login(client, user, password=PASSWORD, **kwargs):
-    return client.post("/auth/login", json={"phone": user["phone"], "password": password}, **kwargs)
-
-
-def session_count(owner, user):
-    return owner.execute("SELECT count(*) FROM sessions WHERE user_id = %s", (user["id"],)).fetchone()[0]
-
 
 # --- logging in ---------------------------------------------------------------------------------
 
@@ -304,3 +228,28 @@ def test_roles_are_enforced_on_the_server(world):
     login(tech_client, tech)
     assert boss_client.get("/owner-only").status_code == 200
     assert tech_client.get("/owner-only").status_code == 403
+
+
+# --- hostile input: must be refused cleanly, never a 500 -------------------------------------------
+
+def test_a_nul_character_in_the_phone_is_a_clean_422(client):
+    response = client.post("/auth/login", json={"phone": "12345\u000067890", "password": "whatever-123"})
+    assert response.status_code == 422
+
+
+def test_a_nul_character_in_the_password_is_just_a_wrong_password(client, world):
+    user = world.user(world.business())
+    assert login(client, user, password="abc\u0000def-ghijk").status_code == 401
+
+
+def test_a_database_data_error_becomes_a_clean_422_not_a_500():
+    """The safety net in main.py: whatever the database refuses must not surface as a 500 or leak details."""
+    import asyncio
+
+    from sqlalchemy.exc import DataError
+
+    from app.main import database_rejected_the_value
+
+    response = asyncio.run(database_rejected_the_value(None, DataError("stmt", {}, Exception("secret detail"))))
+    assert response.status_code == 422
+    assert b"secret" not in response.body and b"stmt" not in response.body

@@ -12,9 +12,7 @@ from getpass import getpass
 import psycopg
 
 from app.config import settings
-from app.security import hash_password
-
-MIN_PASSWORD_LENGTH = 10
+from app.security import MIN_PASSWORD_LENGTH, hash_password
 
 
 def main() -> int:

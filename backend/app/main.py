@@ -1,8 +1,11 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from app.auth import router as auth_router
 from app.config import settings
+from app.users import router as users_router
 
 is_production = settings.environment == "production"
 
@@ -28,6 +31,7 @@ app = FastAPI(
     description=API_DESCRIPTION,
     openapi_tags=[
         {"name": "auth", "description": "Log in, log out, and find out who is logged in."},
+        {"name": "team", "description": "The owner adds staff and technicians and switches their access on or off."},
         {"name": "system", "description": "Health checks for monitoring."},
     ],
     # The interactive API docs help in development but should not be public in production.
@@ -47,6 +51,13 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(DataError)
+async def database_rejected_the_value(request: Request, exc: DataError):
+    """Safety net: if some value still gets past validation and the database refuses it (bad
+    characters, a number out of range), answer 422 instead of a 500. Never echo the database's message."""
+    return JSONResponse(status_code=422, content={"detail": "One of the values is not acceptable."})
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -57,6 +68,7 @@ async def security_headers(request: Request, call_next):
 
 
 app.include_router(auth_router)
+app.include_router(users_router)
 
 
 @app.get("/health", tags=["system"], summary="Is the server alive?")

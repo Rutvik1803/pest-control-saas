@@ -12,6 +12,7 @@ from sqlalchemy import Connection, text
 from app.config import settings
 from app.db import get_engine
 from app.security import burn_time, hash_token, new_session_token, verify_password
+from app.validation import SafeText
 
 IS_PRODUCTION = settings.environment == "production"
 # "__Host-" is a browser rule: the cookie must be Secure, have no Domain, and Path=/. It stops
@@ -46,7 +47,7 @@ router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(require_
 
 
 class LoginIn(BaseModel):
-    phone: str = Field(min_length=5, max_length=20, examples=["9876543210"])
+    phone: SafeText = Field(min_length=5, max_length=20, examples=["9876543210"])
     password: str = Field(min_length=1, max_length=200, examples=["your-password"])
 
 
@@ -76,7 +77,7 @@ class CurrentUser:
     role: str
 
 
-def _client_ip(request: Request) -> str | None:
+def client_ip(request: Request) -> str | None:
     host = request.client.host if request.client else None
     try:
         return str(ipaddress.ip_address(host)) if host else None
@@ -90,12 +91,14 @@ def _set_business(conn: Connection, business_id: int) -> None:
     conn.execute(text("SELECT set_config('app.business_id', :b, true)"), {"b": str(business_id)})
 
 
-def _audit(conn: Connection, business_id: int, user_id: int, action: str, ip: str | None) -> None:
+def audit(conn: Connection, business_id: int, user_id: int, action: str, ip: str | None,
+          entity: str | None = None, entity_id: int | None = None) -> None:
+    """Record who did what. Never pass passwords, tokens, or personal details."""
     _set_business(conn, business_id)
     conn.execute(
-        text("INSERT INTO audit_log (business_id, user_id, action, ip) "
-             "VALUES (:b, :u, :a, CAST(:ip AS inet))"),
-        {"b": business_id, "u": user_id, "a": action, "ip": ip},
+        text("INSERT INTO audit_log (business_id, user_id, action, entity, entity_id, ip) "
+             "VALUES (:b, :u, :a, :e, :eid, CAST(:ip AS inet))"),
+        {"b": business_id, "u": user_id, "a": action, "e": entity, "eid": entity_id, "ip": ip},
     )
 
 
@@ -133,7 +136,7 @@ def _create_session(conn: Connection, user_id: int, now: datetime) -> str:
 )
 def login(body: LoginIn, request: Request, response: Response):
     now = datetime.now(timezone.utc)
-    ip = _client_ip(request)
+    ip = client_ip(request)
     user = None
     token = None
 
@@ -156,7 +159,7 @@ def login(body: LoginIn, request: Request, response: Response):
                 text("UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = :id"),
                 {"id": user["id"]},
             )
-            _audit(conn, user["business_id"], user["id"], "login_success", ip)
+            audit(conn, user["business_id"], user["id"], "login_success", ip)
             token = _create_session(conn, user["id"], now)
         else:
             # One atomic statement, so parallel guesses cannot slip past the counter.
@@ -169,7 +172,7 @@ def login(body: LoginIn, request: Request, response: Response):
                 {"max": settings.max_failed_logins,
                  "until": now + timedelta(minutes=settings.lockout_minutes), "id": user["id"]},
             )
-            _audit(conn, user["business_id"], user["id"], "login_failed", ip)
+            audit(conn, user["business_id"], user["id"], "login_failed", ip)
 
     if token is None:
         raise HTTPException(status_code=401, detail=LOGIN_ERROR)

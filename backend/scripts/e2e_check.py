@@ -1,0 +1,308 @@
+"""Throwaway end-to-end + security probe. Starts its OWN dev and production servers, uses temporary
+businesses, and always cleans up. Run from backend/ with the venv active:  python scripts/e2e_check.py   (needs the Docker database up)"""
+import concurrent.futures as cf
+import json
+import os
+import secrets
+import statistics
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.getcwd())
+import httpx  # noqa: E402
+import psycopg  # noqa: E402
+
+from app.config import settings  # noqa: E402
+from app.security import hash_password  # noqa: E402
+
+DEV, PROD = "http://127.0.0.1:8765", "http://127.0.0.1:8766"
+FRONTEND = "http://localhost:5173"
+EVIL = "https://evil.example"
+results, findings = [], []
+dsn = settings.migration_database_url.replace("postgresql+psycopg", "postgresql", 1)
+
+
+def check(name, ok, detail=""):
+    results.append(ok)
+    print(("PASS  " if ok else "FAIL  ") + name + (f"   [{detail}]" if (detail and not ok) else ""))
+
+
+def note(text):
+    findings.append(text)
+    print("NOTE  " + text)
+
+
+def section(title):
+    print(f"\n=== {title} ===")
+
+
+def client(base=DEV, **kw):
+    return httpx.Client(base_url=base, timeout=20, **kw)
+
+
+def j(r):
+    try:
+        return r.json()
+    except Exception:
+        return None
+
+
+def start_server(port, extra_env=None):
+    env = {**os.environ, **(extra_env or {})}
+    p = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port)],
+                         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(40):
+        try:
+            if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1).status_code == 200:
+                return p
+        except Exception:
+            time.sleep(0.25)
+    p.terminate()
+    raise RuntimeError("server did not start")
+
+
+def make_business(db):
+    pw = secrets.token_hex(10)
+    b = db.execute("INSERT INTO businesses (name) VALUES ('e2e-temp') RETURNING id").fetchone()[0]
+    phone = "8" + "".join(str(secrets.randbelow(10)) for _ in range(9))
+    u = db.execute("INSERT INTO users (business_id,name,phone,password_hash,role) VALUES (%s,'Boss',%s,%s,'owner') RETURNING id",
+                   (b, phone, hash_password(pw))).fetchone()[0]
+    return {"b": b, "u": u, "phone": phone, "pw": pw}
+
+
+def login(c, phone, pw, **kw):
+    return c.post("/auth/login", json={"phone": phone, "password": pw}, **kw)
+
+
+def rand_phone():
+    return "6" + "".join(str(secrets.randbelow(10)) for _ in range(9))
+
+
+def main():
+    db = psycopg.connect(dsn, autocommit=True)
+    A = make_business(db)
+    B = make_business(db)
+    dev = prod = None
+    try:
+        dev = start_server(8765)
+
+        section("1. Health, docs, headers")
+        c = client()
+        r = c.get("/health")
+        check("GET /health -> 200 ok", r.status_code == 200 and j(r) == {"status": "ok"})
+        check("security headers present", r.headers.get("x-content-type-options") == "nosniff"
+              and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
+        check("dev: /docs reachable", c.get("/docs").status_code == 200)
+        paths = set(j(c.get("/openapi.json"))["paths"])
+        check("openapi lists all 7 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+                                                    "/users/{user_id}/deactivate", "/users/{user_id}/reactivate"}, str(paths))
+        if "server" in r.headers:
+            note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
+
+        section("2. Login, sessions, logout (A's owner)")
+        owner = client()
+        r = login(owner, A["phone"], "wrong-wrong-wrong")
+        r2 = login(client(), "0000011111", "whatever-12345")
+        check("wrong password -> 401", r.status_code == 401)
+        check("unknown phone -> same 401 and same body", r2.status_code == 401 and j(r) == j(r2), f"{j(r)} vs {j(r2)}")
+        r = login(owner, A["phone"], A["pw"])
+        sc = r.headers.get("set-cookie", "").lower()
+        check("login -> 200 with user, no hash/password in body", r.status_code == 200 and "pass" not in r.text.lower()
+              and "hash" not in r.text.lower() and j(r)["role"] == "owner")
+        check("cookie is HttpOnly + SameSite=lax", "httponly" in sc and "samesite=lax" in sc)
+        check("GET /me with cookie -> 200", owner.get("/auth/me").status_code == 200)
+        check("GET /me without cookie -> 401", client().get("/auth/me").status_code == 401)
+        bad = client(); bad.cookies.set("session", "x" * 43)
+        check("GET /me with garbage cookie -> 401", bad.get("/auth/me").status_code == 401)
+        tok1 = owner.cookies.get("session")
+        second = client(); login(second, A["phone"], A["pw"])
+        check("every login issues a NEW token (no session fixation)", tok1 != second.cookies.get("session"))
+        stolen = client(); stolen.cookies.set("session", tok1)
+        check("copied cookie works while logged in", stolen.get("/auth/me").status_code == 200)
+        check("POST /logout -> 200", owner.post("/auth/logout").status_code == 200)
+        check("copied cookie is DEAD after logout", stolen.get("/auth/me").status_code == 401)
+        check("other device still logged in", second.get("/auth/me").status_code == 200)
+        check("logout with no session is harmless", client().post("/auth/logout").status_code == 200)
+
+        section("3. Team management (A's owner)")
+        boss = client(); login(boss, A["phone"], A["pw"])
+        techs = {}
+        for key in ("main", "lock", "brute", "timing"):
+            ph, pw = rand_phone(), secrets.token_hex(8)
+            r = boss.post("/users", json={"name": f"Tech {key}", "phone": ph, "password": pw, "role": "technician"})
+            check(f"POST /users creates technician '{key}' -> 201", r.status_code == 201 and "password" not in r.text.lower())
+            techs[key] = {"id": j(r)["id"], "phone": ph, "pw": pw}
+        r = boss.get("/users")
+        check("GET /users lists owner + 4 technicians", r.status_code == 200 and len(j(r)) == 5, r.text[:200])
+        check("duplicate phone -> 409", boss.post("/users", json={"name": "Dup", "phone": techs["main"]["phone"],
+              "password": "a-long-password", "role": "staff"}).status_code == 409)
+        r = boss.post("/users", json={"name": "Staff", "phone": rand_phone(), "password": "a-long-password", "role": "staff"})
+        staff_id = j(r)["id"]
+        staff_phone = db.execute("SELECT phone FROM users WHERE id=%s", (staff_id,)).fetchone()[0]
+
+        tech = client(); check("technician logs in", login(tech, techs["main"]["phone"], techs["main"]["pw"]).status_code == 200)
+        check("technician cannot list team (403)", tech.get("/users").status_code == 403)
+        check("technician cannot add users (403)", tech.post("/users", json={"name": "x", "phone": rand_phone(),
+              "password": "a-long-password", "role": "staff"}).status_code == 403)
+        check("technician cannot deactivate anyone (403)", tech.post(f"/users/{staff_id}/deactivate").status_code == 403)
+        stf = client(); login(stf, staff_phone, "a-long-password")
+        check("staff cannot manage team (403)", stf.get("/users").status_code == 403)
+
+        check("owner can't deactivate themself (400)", boss.post(f"/users/{A['u']}/deactivate").status_code == 400)
+        check("deactivate technician -> 200", boss.post(f"/users/{techs['main']['id']}/deactivate").status_code == 200)
+        check("their live session dies at once (401)", tech.get("/auth/me").status_code == 401)
+        check("they can no longer log in (401)", login(client(), techs["main"]["phone"], techs["main"]["pw"]).status_code == 401)
+        check("reactivate -> 200", boss.post(f"/users/{techs['main']['id']}/reactivate").status_code == 200)
+        check("they can log in again", login(client(), techs["main"]["phone"], techs["main"]["pw"]).status_code == 200)
+
+        section("4. Lockout and brute force")
+        lc = client()
+        codes = [login(lc, techs["lock"]["phone"], "wrong-wrong-wrong").status_code for _ in range(5)]
+        check("5 wrong passwords -> all 401", codes == [401] * 5, str(codes))
+        r = login(lc, techs["lock"]["phone"], techs["lock"]["pw"])
+        check("locked: CORRECT password refused, same message", r.status_code == 401 and j(r)["detail"] == "Invalid phone or password.")
+        boss.post(f"/users/{techs['lock']['id']}/reactivate")
+        check("owner unlocks via reactivate -> login works", login(client(), techs["lock"]["phone"], techs["lock"]["pw"]).status_code == 200)
+
+        def guess(_):
+            with client() as cc:
+                return login(cc, techs["brute"]["phone"], "guess-" + secrets.token_hex(4)).status_code
+        with cf.ThreadPoolExecutor(30) as ex:
+            codes = list(ex.map(guess, range(30)))
+        check("30 PARALLEL wrong guesses: all 401, none 500", set(codes) == {401}, str(sorted(set(codes))))
+        check("...and the account is locked afterwards",
+              login(client(), techs["brute"]["phone"], techs["brute"]["pw"]).status_code == 401)
+
+        section("5. Timing (account enumeration)")
+        def timed(ph):
+            t = time.perf_counter(); login(client(), ph, "wrong-wrong-wrong"); return time.perf_counter() - t
+        unknown = statistics.median(timed("0000022222") for _ in range(4))
+        known = statistics.median(timed(techs["timing"]["phone"]) for _ in range(4))
+        ratio = max(unknown, known) / min(unknown, known)
+        check(f"unknown vs known phone take similar time (ratio {ratio:.2f})", ratio < 2.5, f"{unknown:.3f}s vs {known:.3f}s")
+
+        section("6. Hostile input (must never cause a 500)")
+        def post(path, body=None, **kw):
+            return boss.post(path, json=body, **kw) if body is not None else boss.post(path, **kw)
+        probes = {
+            "SQL injection in login phone": lambda: client().post("/auth/login", json={"phone": "' OR '1'='1' --", "password": "x"}),
+            "SQL injection in login password": lambda: client().post("/auth/login", json={"phone": "9999999999", "password": "'; DROP TABLE users;--"}),
+            "NUL byte in login phone": lambda: client().post("/auth/login", json={"phone": "12345\u000067890", "password": "x"}),
+            "NUL byte in team member name": lambda: post("/users", {"name": "a\u0000b", "phone": rand_phone(), "password": "a-long-password", "role": "staff"}),
+            "NUL byte in team member password": lambda: post("/users", {"name": "ok", "phone": rand_phone(), "password": "a-long\u0000-password", "role": "staff"}),
+            "emoji / unicode name": lambda: post("/users", {"name": "रमेश 🐜 O'Brien", "phone": rand_phone(), "password": "a-long-password", "role": "staff"}),
+            "huge int in URL": lambda: boss.post("/users/99999999999999999999/deactivate"),
+            "negative int in URL": lambda: boss.post("/users/-5/deactivate"),
+            "non-numeric id in URL": lambda: boss.post("/users/abc/deactivate"),
+            "invalid JSON body": lambda: client().post("/auth/login", content=b"{not json", headers={"content-type": "application/json"}),
+            "wrong content type": lambda: client().post("/auth/login", content=b"phone=1&password=2", headers={"content-type": "text/plain"}),
+            "JSON array instead of object": lambda: client().post("/auth/login", json=[1, 2, 3]),
+            "numbers instead of strings": lambda: client().post("/auth/login", json={"phone": 12345678, "password": 5}),
+            "null values": lambda: client().post("/auth/login", json={"phone": None, "password": None}),
+            "200+ char password": lambda: client().post("/auth/login", json={"phone": "9999999999", "password": "p" * 5000}),
+            "2 MB request body": lambda: client().post("/auth/login", json={"phone": "9999999999", "password": "p" * 2_000_000}),
+        }
+        for name, fn in probes.items():
+            try:
+                r = fn()
+                check(f"{name} -> {r.status_code} (not 5xx)", r.status_code < 500, r.text[:120])
+                if name == "2 MB request body" and r.status_code not in (413, 422):
+                    note(f"2 MB body answered {r.status_code}: there is no request size limit yet")
+                if r.status_code >= 500 and "Traceback" in r.text:
+                    note("a 500 leaked a stack trace")
+            except Exception as e:
+                check(f"{name} -> request failed", False, repr(e)[:120])
+
+        r = post("/users", {"name": "<script>alert(1)</script>", "phone": rand_phone(), "password": "a-long-password", "role": "staff"})
+        check("script tag in name is stored as plain data, served as JSON",
+              r.status_code == 201 and r.headers["content-type"].startswith("application/json")
+              and r.headers.get("x-content-type-options") == "nosniff")
+        mass = {"name": "Mass", "phone": rand_phone(), "password": "a-long-password", "role": "technician",
+                "business_id": B["b"], "is_active": False, "id": 1, "password_hash": "x", "failed_login_count": 99}
+        r = post("/users", mass)
+        row = db.execute("SELECT business_id, is_active, failed_login_count, password_hash FROM users WHERE id=%s", (j(r).get("id", -1),)).fetchone() or (None, None, None, "")
+        check("mass assignment ignored (own business, active, clean counters, real hash)",
+              r.status_code == 201 and row[0] == A["b"] and row[1] is True and row[2] == 0 and row[3].startswith("$argon2"), str(row[:3]))
+        check("role 'owner' via API -> 422", post("/users", {**mass, "phone": rand_phone(), "role": "owner"}).status_code == 422)
+        check("DELETE /users -> 405", boss.delete("/users").status_code == 405)
+        check("GET /auth/login -> 405", client().get("/auth/login").status_code == 405)
+        check("unknown path -> 404", client().get("/nope").status_code == 404)
+
+        section("7. Another business (B) must not touch A")
+        bboss = client(); login(bboss, B["phone"], B["pw"])
+        ids_b = {m["id"] for m in j(bboss.get("/users"))}
+        check("B's team list contains none of A's people", not (ids_b & {A["u"], staff_id, *[t["id"] for t in techs.values()]}))
+        ids_a = {m["id"] for m in j(boss.get("/users"))}
+        check("A's team list contains none of B's people", B["u"] not in ids_a)
+        victim = techs["timing"]["id"]
+        r_real = bboss.post(f"/users/{victim}/deactivate")
+        r_none = bboss.post("/users/999999999/deactivate")
+        check("B deactivating A's person -> 404, same as a missing id", r_real.status_code == 404 and j(r_real) == j(r_none))
+        check("A's person is untouched", db.execute("SELECT is_active FROM users WHERE id=%s", (victim,)).fetchone()[0] is True)
+        check("B cannot reactivate A's person -> 404", bboss.post(f"/users/{techs['lock']['id']}/reactivate").status_code == 404)
+        check("B cannot take A's phone number (409)", bboss.post("/users", json={"name": "t", "phone": techs["main"]["phone"],
+              "password": "a-long-password", "role": "staff"}).status_code == 409)
+        check("A's cookie never reveals B (/me shows A)", j(boss.get("/auth/me"))["business_id"] == A["b"])
+
+        section("8. CSRF and CORS")
+        for path, body in (("/auth/login", {"phone": A["phone"], "password": A["pw"]}), ("/auth/logout", None),
+                           ("/users", {"name": "n", "phone": rand_phone(), "password": "a-long-password", "role": "staff"})):
+            r = boss.post(path, json=body, headers={"Origin": EVIL}) if body else boss.post(path, headers={"Origin": EVIL})
+            check(f"POST {path} from evil origin -> 403", r.status_code == 403)
+        check("evil-origin request did NOT log the owner out", boss.get("/auth/me").status_code == 200)
+        pre = client().options("/users", headers={"Origin": EVIL, "Access-Control-Request-Method": "POST"})
+        check("CORS preflight from evil origin gets no permission", "access-control-allow-origin" not in pre.headers)
+        pre = client().options("/users", headers={"Origin": FRONTEND, "Access-Control-Request-Method": "POST",
+                                                  "Access-Control-Request-Headers": "content-type"})
+        check("CORS preflight from our frontend is allowed (with credentials)",
+              pre.headers.get("access-control-allow-origin") == FRONTEND and pre.headers.get("access-control-allow-credentials") == "true")
+        check("our frontend origin can log in", login(client(), A["phone"], A["pw"], headers={"Origin": FRONTEND}).status_code == 200)
+
+        section("9. Audit log")
+        rows = db.execute("SELECT action, count(*) FROM audit_log WHERE business_id=%s GROUP BY action", (A["b"],)).fetchall()
+        actions = dict(rows)
+        check("audit has login_success, login_failed, user_created, user_deactivated, user_reactivated",
+              all(a in actions for a in ("login_success", "login_failed", "user_created", "user_deactivated", "user_reactivated")), str(actions))
+        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}'", (A["b"],)).fetchone()[0]
+        check("audit rows carry no free-form personal data", leaks == 0)
+        check("no plaintext password anywhere in users table",
+              db.execute("SELECT count(*) FROM users WHERE business_id=ANY(%s) AND password_hash NOT LIKE '$argon2%%'", ([A["b"], B["b"]],)).fetchone()[0] == 0)
+        check("sessions store only hashes (no raw 43-char token matches)",
+              db.execute("SELECT count(*) FROM sessions WHERE token_hash = %s", (tok1,)).fetchone()[0] == 0)
+
+        dev.terminate(); dev.wait(); dev = None
+
+        section("10. Production mode")
+        prod = start_server(8766, {"ENVIRONMENT": "production", "CORS_ORIGINS": '["https://app.example.com"]'})
+        pc = client(PROD)
+        check("/docs hidden (404)", pc.get("/docs").status_code == 404)
+        check("/openapi.json hidden (404)", pc.get("/openapi.json").status_code == 404)
+        r = login(pc, A["phone"], A["pw"], headers={"Origin": "https://app.example.com"})
+        sc = r.headers.get("set-cookie", "")
+        check("login from the configured frontend works", r.status_code == 200)
+        check("cookie is __Host-session, Secure, HttpOnly, Path=/, no Domain",
+              sc.startswith("__Host-session=") and "Secure" in sc and "HttpOnly" in sc and "Path=/" in sc and "Domain" not in sc, sc[:60])
+        check("login from an unlisted origin -> 403", login(client(PROD), A["phone"], A["pw"], headers={"Origin": "http://localhost:5173"}).status_code == 403)
+        check("API's own address is NOT trusted in production",
+              login(client(PROD), A["phone"], A["pw"], headers={"Origin": PROD}).status_code == 403)
+        r = client(PROD).post("/auth/logout")
+        check("logout clears the cookie with matching Secure flag", "Max-Age=0" in r.headers.get("set-cookie", "") and "Secure" in r.headers.get("set-cookie", ""))
+        prod.terminate(); prod.wait(); prod = None
+    finally:
+        for p in (dev, prod):
+            if p:
+                p.terminate()
+        for biz in (A, B):
+            for t in ("audit_log", "users"):
+                db.execute(f"DELETE FROM {t} WHERE business_id=%s", (biz["b"],))
+            db.execute("DELETE FROM businesses WHERE id=%s", (biz["b"],))
+        left = db.execute("SELECT (SELECT count(*) FROM businesses),(SELECT count(*) FROM users),(SELECT count(*) FROM sessions)").fetchone()
+        print(f"\nCLEANUP rows left (businesses, users, sessions): {left}")
+        db.close()
+    print(f"\nRESULT: {sum(results)}/{len(results)} checks passed, {len(findings)} notes")
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
