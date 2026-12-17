@@ -1,5 +1,6 @@
 """Login, logout, the current user, and the tenant-scoped database connection."""
 import ipaddress
+import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -92,13 +93,15 @@ def _set_business(conn: Connection, business_id: int) -> None:
 
 
 def audit(conn: Connection, business_id: int, user_id: int, action: str, ip: str | None,
-          entity: str | None = None, entity_id: int | None = None) -> None:
-    """Record who did what. Never pass passwords, tokens, or personal details."""
+          entity: str | None = None, entity_id: int | None = None, detail: dict | None = None) -> None:
+    """Record who did what. `detail` is for small non-personal facts such as a price change
+    ({"from": "2.50", "to": "3.00"}). Never pass passwords, tokens, or customer details."""
     _set_business(conn, business_id)
     conn.execute(
-        text("INSERT INTO audit_log (business_id, user_id, action, entity, entity_id, ip) "
-             "VALUES (:b, :u, :a, :e, :eid, CAST(:ip AS inet))"),
-        {"b": business_id, "u": user_id, "a": action, "e": entity, "eid": entity_id, "ip": ip},
+        text("INSERT INTO audit_log (business_id, user_id, action, entity, entity_id, detail, ip) "
+             "VALUES (:b, :u, :a, :e, :eid, CAST(:detail AS jsonb), CAST(:ip AS inet))"),
+        {"b": business_id, "u": user_id, "a": action, "e": entity, "eid": entity_id,
+         "detail": json.dumps(detail or {}), "ip": ip},
     )
 
 

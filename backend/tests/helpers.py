@@ -44,9 +44,13 @@ class World:
             (business_id, name),
         )
 
+    # Every table with a business_id, children before parents. Add new tables here as they are created.
+    BUSINESS_TABLES = ("reminders", "invoices", "job_photos", "job_items", "jobs", "services", "customers",
+                       "audit_log", "users")
+
     def cleanup(self):
         # Deleting users also deletes their sessions (ON DELETE CASCADE).
-        for table in ("audit_log", "customers", "users"):
+        for table in self.BUSINESS_TABLES:
             self.owner.execute(f"DELETE FROM {table} WHERE business_id = ANY(%s)", (self.business_ids,))
         self.owner.execute("DELETE FROM businesses WHERE id = ANY(%s)", (self.business_ids,))
 

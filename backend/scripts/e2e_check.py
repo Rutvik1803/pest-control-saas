@@ -95,9 +95,10 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 9 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+        check("openapi lists all 13 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
                                                     "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
-                                                    "/customers", "/customers/{customer_id}"}, str(paths))
+                                                    "/customers", "/customers/{customer_id}", "/services", "/services/{service_id}",
+                                                    "/quotes/calculate", "/users/{user_id}/pay"}, str(paths))
         if "server" in r.headers:
             note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
 
@@ -281,6 +282,79 @@ def main():
         r = boss.post("/customers", json={"name": "Evil", "phone": "9000000000"}, headers={"Origin": EVIL})
         check("customer change from an evil origin -> 403", r.status_code == 403)
 
+        section("7c. Price list, quote calculator, technician pay")
+        r = boss.post("/services", json={"name": "Drilling", "pest_type": "cockroach", "rate_per_sqft": "2.50", "warranty_months": 24})
+        svc = j(r)["id"] if r.status_code == 201 else -1
+        check("owner adds a service -> 201, rate comes back as exact text", r.status_code == 201 and j(r)["rate_per_sqft"] == "2.50", r.text[:120])
+        stf3 = client(); login(stf3, staff_phone, "a-long-password")
+        tech3 = client(); login(tech3, techs["main"]["phone"], techs["main"]["pw"])
+        check("staff can see the price list", stf3.get("/services").status_code == 200)
+        check("staff cannot add or change prices (403)", stf3.post("/services", json={"name": "X", "pest_type": "other", "rate_per_sqft": "1"}).status_code == 403
+              and stf3.patch(f"/services/{svc}", json={"rate_per_sqft": "0"}).status_code == 403)
+        check("technician cannot see prices or calculate (403)", tech3.get("/services").status_code == 403
+              and tech3.post("/quotes/calculate", json={"lines": [{"service_id": svc, "area_sqft": "100"}]}).status_code == 403)
+        check("anonymous cannot see prices (401)", client().get("/services").status_code == 401)
+
+        def calc(c, area, **extra):
+            return c.post("/quotes/calculate", json={"lines": [{"service_id": svc, "area_sqft": area}], **extra})
+        check("1200 sq ft x 2.50 = 3000.00", j(calc(boss, "1200"))["total"] == "3000.00")
+        check("staff can calculate too", j(calc(stf3, "400"))["total"] == "1000.00")
+        r = boss.patch(f"/services/{svc}", json={"rate_per_sqft": "0.25"})
+        check("owner changes the rate -> 200", r.status_code == 200 and j(r)["rate_per_sqft"] == "0.25")
+        check("rounding is half-up: 10.10 x 0.25 = 2.53", j(calc(boss, "10.10"))["total"] == "2.53")
+
+        missed = []
+        for i in range(15):
+            rate = f"{i + 1}.00"
+            pr = boss.patch(f"/services/{svc}", json={"rate_per_sqft": rate})
+            stored = db.execute("SELECT rate_per_sqft FROM services WHERE id=%s", (svc,)).fetchone()[0]
+            if pr.status_code != 200 or str(stored) != rate:
+                missed.append(i)
+        check("a price change is already saved when the response arrives (15 times)", missed == [], str(missed))
+        boss.patch(f"/services/{svc}", json={"rate_per_sqft": "2.50"})
+
+        hostile = {"NaN": "NaN", "Infinity": "Infinity", "1e999": "1e999", "1e308 number": 1e308, "negative": "-5", "zero": 0,
+                   "3 decimals": "1.234", "text": "abc", "null": None, "huge string": "9" * 5000, "NUL": "1\u00002", "array": [1], "object": {"a": 1}}
+        bad = {k: calc(boss, v).status_code for k, v in hostile.items()}
+        check("hostile areas never cause a 5xx, all refused (422)", all(code == 422 for code in bad.values()), str(bad))
+        badrate = {k: boss.patch(f"/services/{svc}", json={"rate_per_sqft": v}).status_code for k, v in hostile.items() if k != "zero"}
+        check("hostile rates never cause a 5xx, all refused (422)", all(code == 422 for code in badrate.values()), str(badrate))
+        check("NUL in service name -> 422", boss.post("/services", json={"name": "a\u0000b", "pest_type": "other", "rate_per_sqft": "1"}).status_code == 422)
+        check("SQL in service name is just text", boss.post("/services", json={"name": "'; DROP TABLE services;--", "pest_type": "other", "rate_per_sqft": "1"}).status_code == 201
+              and boss.get("/services").status_code == 200)
+        big = boss.post("/quotes/calculate", json={"lines": [{"service_id": svc, "area_sqft": "50000"}] * 20})
+        check("20 lines of 50,000 sq ft -> clean answer, not a crash", big.status_code in (200, 422), str(big.status_code))
+        check("too many lines -> 422", boss.post("/quotes/calculate", json={"lines": [{"service_id": svc, "area_sqft": "1"}] * 21}).status_code == 422)
+
+        t_id = techs["main"]["id"]
+        r = boss.patch(f"/users/{t_id}/pay", json={"job_cut": "650.50"})
+        check("owner sets a technician's pay", r.status_code == 200 and j(r)["job_cut"] == "650.50")
+        q = j(calc(boss, "1200", technician_id=t_id))
+        check("owner sees total, technician pay, and what the business keeps",
+              (q["total"], q["technician_cut"], q["owner_keeps"]) == ("3000.00", "650.50", "2349.50"), str(q))
+        check("staff asking for technician pay -> 403, nothing leaked", (lambda rr: rr.status_code == 403 and "650" not in rr.text)(calc(stf3, "100", technician_id=t_id)))
+        check("staff cannot change pay (403)", stf3.patch(f"/users/{t_id}/pay", json={"job_cut": "1"}).status_code == 403)
+        check("pay for a staff member -> 400", boss.patch(f"/users/{staff_id}/pay", json={"job_cut": "100"}).status_code == 400)
+        check("technician cannot see the team list or pay (403)", tech3.get("/users").status_code == 403)
+        check("technician pay is never in /auth/me", "cut" not in tech3.get("/auth/me").text.lower())
+
+        r_real = bboss.patch(f"/services/{svc}", json={"rate_per_sqft": "0.01"})
+        r_none = bboss.patch("/services/999999999", json={"rate_per_sqft": "0.01"})
+        check("B changing A's price -> 404, same as a missing id", r_real.status_code == 404 and j(r_real) == j(r_none))
+        check("A's price is untouched", str(db.execute("SELECT rate_per_sqft FROM services WHERE id=%s", (svc,)).fetchone()[0]) == "2.50")
+        check("B's price list does not contain A's services", j(bboss.get("/services", params={"include_inactive": True})) == [])
+        rq = bboss.post("/quotes/calculate", json={"lines": [{"service_id": svc, "area_sqft": "100"}]})
+        check("B quoting with A's service -> 404, rate not leaked", rq.status_code == 404 and "2.5" not in rq.text)
+        rt = bboss.patch(f"/users/{t_id}/pay", json={"job_cut": "1"})
+        check("B changing A's technician pay -> 404, unchanged",
+              rt.status_code == 404 and str(db.execute("SELECT job_cut FROM users WHERE id=%s", (t_id,)).fetchone()[0]) == "650.50")
+        rb = bboss.post("/quotes/calculate", json={"lines": [{"service_id": svc, "area_sqft": "100"}], "technician_id": t_id})
+        check("B using A's technician in a quote -> 404", rb.status_code == 404)
+        check("price change from an evil origin -> 403", boss.patch(f"/services/{svc}", json={"rate_per_sqft": "0"}, headers={"Origin": EVIL}).status_code == 403)
+        check("quote from an evil origin -> 403", boss.post("/quotes/calculate", json={"lines": [{"service_id": svc, "area_sqft": "1"}]}, headers={"Origin": EVIL}).status_code == 403)
+        check("rate change is audited with old and new rate",
+              db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND action='service_rate_changed' AND detail ? 'from' AND detail ? 'to'", (A["b"],)).fetchone()[0] >= 1)
+
         section("8. CSRF and CORS")
         for path, body in (("/auth/login", {"phone": A["phone"], "password": A["pw"]}), ("/auth/logout", None),
                            ("/users", {"name": "n", "phone": rand_phone(), "password": "a-long-password", "role": "staff"})):
@@ -300,7 +374,7 @@ def main():
         actions = dict(rows)
         check("audit has login_success, login_failed, user_created, user_deactivated, user_reactivated",
               all(a in actions for a in ("login_success", "login_failed", "user_created", "user_deactivated", "user_reactivated")), str(actions))
-        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}'", (A["b"],)).fetchone()[0]
+        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed')", (A["b"],)).fetchone()[0]
         check("audit rows carry no free-form personal data", leaks == 0)
         check("no plaintext password anywhere in users table",
               db.execute("SELECT count(*) FROM users WHERE business_id=ANY(%s) AND password_hash NOT LIKE '$argon2%%'", ([A["b"], B["b"]],)).fetchone()[0] == 0)
@@ -330,7 +404,7 @@ def main():
             if p:
                 p.terminate()
         for biz in (A, B):
-            for t in ("audit_log", "customers", "users"):
+            for t in ("reminders", "invoices", "job_photos", "job_items", "jobs", "services", "customers", "audit_log", "users"):
                 db.execute(f"DELETE FROM {t} WHERE business_id=%s", (biz["b"],))
             db.execute("DELETE FROM businesses WHERE id=%s", (biz["b"],))
         left = db.execute("SELECT (SELECT count(*) FROM businesses),(SELECT count(*) FROM users),(SELECT count(*) FROM sessions)").fetchone()

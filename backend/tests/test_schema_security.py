@@ -171,3 +171,22 @@ def test_every_table_with_business_id_has_forced_row_level_security():
             """
         ).fetchall()
     assert unprotected == []
+
+
+def test_test_cleanup_knows_every_table_that_has_a_business_id():
+    """If a new business table is added and the test cleanup doesn't know it, every test would start
+    failing at tear-down and leave junk behind. Fail loudly, with the fix, instead."""
+    from tests.helpers import World
+
+    with psycopg.connect(_dsn(settings.migration_database_url)) as owner:
+        tables = {r[0] for r in owner.execute(
+            """
+            SELECT c.relname
+            FROM pg_class c
+            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'business_id' AND NOT a.attisdropped
+            WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace
+            """
+        ).fetchall()}
+    assert tables == set(World.BUSINESS_TABLES), (
+        f"Update World.BUSINESS_TABLES in tests/helpers.py (children before parents). "
+        f"Missing: {tables - set(World.BUSINESS_TABLES)}; extra: {set(World.BUSINESS_TABLES) - tables}")

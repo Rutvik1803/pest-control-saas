@@ -216,3 +216,78 @@ def test_switching_access_on_and_off_is_audited(world, owner):
         "SELECT action FROM audit_log WHERE business_id = %s AND entity_id = %s ORDER BY id", (business, member)
     ).fetchall()]
     assert actions == ["user_created", "user_deactivated", "user_reactivated"]
+
+
+# --- each technician's own pay per job -----------------------------------------------------------------
+
+def test_each_technician_can_have_a_different_pay_per_job(world, owner):
+    boss, _, _ = logged_in(world)
+    a = boss.post("/users", json=new_member(job_cut="400.00")).json()
+    b = boss.post("/users", json=new_member(job_cut="650.50")).json()
+    c = boss.post("/users", json=new_member()).json()  # not set: starts at zero
+    assert (a["job_cut"], b["job_cut"], c["job_cut"]) == ("400.00", "650.50", "0.00")
+    listed = {m["id"]: m["job_cut"] for m in boss.get("/users").json()}
+    assert listed[a["id"]] == "400.00" and listed[b["id"]] == "650.50" and listed[c["id"]] == "0.00"
+    stored = owner.execute("SELECT job_cut FROM users WHERE id = %s", (b["id"],)).fetchone()[0]
+    assert str(stored) == "650.50"
+
+
+def test_only_technicians_have_a_pay(world):
+    boss, _, _ = logged_in(world)
+    assert boss.post("/users", json=new_member(role="staff", job_cut="100")).status_code == 422
+    assert boss.post("/users", json=new_member(role="staff", job_cut="0")).status_code == 201
+    assert boss.post("/users", json=new_member(role="staff")).status_code == 201
+
+
+@pytest.mark.parametrize("bad", ["-1", "1000000.01", "1.234", "NaN", "abc", None, 1e308])
+def test_bad_pay_amounts_are_rejected(world, bad):
+    boss, _, _ = logged_in(world)
+    assert boss.post("/users", json=new_member(job_cut=bad)).status_code == 422
+    tech = boss.post("/users", json=new_member(job_cut="100")).json()["id"]
+    assert boss.patch(f"/users/{tech}/pay", json={"job_cut": bad}).status_code == 422
+    assert boss.get("/users").json()[-1]["job_cut"] in ("100.00", "0.00")  # unchanged
+
+
+def test_the_owner_can_change_a_technicians_pay_and_it_is_recorded(world, owner):
+    boss, _, business = logged_in(world)
+    tech = boss.post("/users", json=new_member(job_cut="400.00")).json()["id"]
+    response = boss.patch(f"/users/{tech}/pay", json={"job_cut": "575.25"})
+    assert response.status_code == 200 and response.json()["job_cut"] == "575.25"
+    detail = owner.execute("SELECT detail FROM audit_log WHERE business_id = %s AND action = 'technician_pay_changed'",
+                           (business,)).fetchone()[0]
+    assert detail == {"from": "400.00", "to": "575.25"}
+
+
+def test_pay_can_only_be_set_for_technicians(world):
+    boss, me, _ = logged_in(world)
+    staff = boss.post("/users", json=new_member(role="staff")).json()["id"]
+    assert boss.patch(f"/users/{staff}/pay", json={"job_cut": "100"}).status_code == 400
+    assert boss.patch(f"/users/{me['id']}/pay", json={"job_cut": "100"}).status_code == 400
+
+
+def test_only_the_owner_can_see_or_change_pay(world):
+    business = world.business()
+    boss, _, _ = logged_in(world, business)
+    tech = boss.post("/users", json=new_member(job_cut="400.00")).json()["id"]
+    for role in ("staff", "technician"):
+        client, _, _ = logged_in(world, business, role=role)
+        assert client.patch(f"/users/{tech}/pay", json={"job_cut": "1"}).status_code == 403
+        assert client.get("/users").status_code == 403  # the only place pay is shown
+    assert boss.get("/users").json()[-1]["job_cut"] in ("400.00", "0.00")
+
+
+def test_one_business_cannot_change_anothers_technician_pay(world, owner):
+    boss_a, _, _ = logged_in(world)
+    boss_b, _, _ = logged_in(world)
+    victim = boss_b.post("/users", json=new_member(job_cut="400.00")).json()["id"]
+    missing = boss_a.patch("/users/999999999/pay", json={"job_cut": "1"})
+    attack = boss_a.patch(f"/users/{victim}/pay", json={"job_cut": "1"})
+    assert attack.status_code == missing.status_code == 404 and attack.json() == missing.json()
+    assert str(owner.execute("SELECT job_cut FROM users WHERE id = %s", (victim,)).fetchone()[0]) == "400.00"
+
+
+def test_pay_changes_from_a_foreign_origin_are_refused(world):
+    boss, _, _ = logged_in(world)
+    tech = boss.post("/users", json=new_member(job_cut="400.00")).json()["id"]
+    response = boss.patch(f"/users/{tech}/pay", json={"job_cut": "1"}, headers={"Origin": "https://evil.example"})
+    assert response.status_code == 403

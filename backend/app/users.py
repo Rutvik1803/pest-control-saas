@@ -5,10 +5,11 @@ query here filters by the logged-in owner's business_id in the SQL itself. tests
 proves that one business's owner cannot see or change another business's team.
 """
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
@@ -23,6 +24,7 @@ from app.auth import (
     revoke_all_sessions,
     TenantDb,
 )
+from app.money import JobCut
 from app.security import MIN_PASSWORD_LENGTH, hash_password
 from app.validation import Phone, SafeText
 
@@ -44,6 +46,14 @@ class NewMemberIn(BaseModel):
     password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=200,
                           description=f"At least {MIN_PASSWORD_LENGTH} characters. Tell it to the person privately.")
     role: Literal["staff", "technician"]  # owners are never created through the API
+    job_cut: JobCut = Field(default=Decimal("0"), examples=["500.00"],
+                            description="Technicians only: this person's fixed pay per job. Each technician can have a different amount.")
+
+    @model_validator(mode="after")
+    def only_technicians_have_a_cut(self):
+        if self.role != "technician" and self.job_cut != 0:
+            raise ValueError("Only technicians have a per-job pay.")
+        return self
 
     @field_validator("name")
     @classmethod
@@ -60,7 +70,12 @@ class TeamMemberOut(BaseModel):
     phone: str
     role: Literal["owner", "staff", "technician"]
     is_active: bool
+    job_cut: Decimal
     created_at: datetime
+
+
+class PayUpdate(BaseModel):
+    job_cut: JobCut = Field(examples=["600.00"], description="The technician's new fixed pay per job.")
 
 
 @router.post(
@@ -86,10 +101,10 @@ def add_member(
 ):
     try:
         row = conn.execute(
-            text("INSERT INTO users (business_id, name, phone, password_hash, role) "
-                 "VALUES (:b, :n, :p, :h, :r) RETURNING id, name, phone, role, is_active, created_at"),
+            text("INSERT INTO users (business_id, name, phone, password_hash, role, job_cut) "
+                 "VALUES (:b, :n, :p, :h, :r, :cut) RETURNING id, name, phone, role, is_active, job_cut, created_at"),
             {"b": me.business_id, "n": body.name, "p": body.phone,
-             "h": hash_password(body.password), "r": body.role},
+             "h": hash_password(body.password), "r": body.role, "cut": body.job_cut},
         ).mappings().one()
     except IntegrityError:  # phone is unique across the whole system
         raise HTTPException(status_code=409, detail="A user with this phone number already exists.")
@@ -106,7 +121,7 @@ def add_member(
 )
 def list_members(me: CurrentUser = Depends(owner_only), conn: Connection = TenantDb):
     rows = conn.execute(
-        text("SELECT id, name, phone, role, is_active, created_at FROM users WHERE business_id = :b ORDER BY name, id"),
+        text("SELECT id, name, phone, role, is_active, job_cut, created_at FROM users WHERE business_id = :b ORDER BY name, id"),
         {"b": me.business_id},
     ).mappings().all()
     return rows
@@ -145,7 +160,7 @@ def deactivate_member(
     if target["id"] == me.id or target["role"] == "owner":
         raise HTTPException(status_code=400, detail="You cannot deactivate yourself or an owner.")
     row = conn.execute(
-        text("UPDATE users SET is_active = false WHERE id = :id AND business_id = :b RETURNING id, name, phone, role, is_active, created_at"),
+        text("UPDATE users SET is_active = false WHERE id = :id AND business_id = :b RETURNING id, name, phone, role, is_active, job_cut, created_at"),
         {"id": user_id, "b": me.business_id},
     ).mappings().one()
     revoke_all_sessions(conn, user_id)
@@ -172,8 +187,44 @@ def reactivate_member(
     _find_member(conn, me, user_id)
     row = conn.execute(
         text("UPDATE users SET is_active = true, failed_login_count = 0, locked_until = NULL "
-             "WHERE id = :id AND business_id = :b RETURNING id, name, phone, role, is_active, created_at"),
+             "WHERE id = :id AND business_id = :b RETURNING id, name, phone, role, is_active, job_cut, created_at"),
         {"id": user_id, "b": me.business_id},
     ).mappings().one()
     audit(conn, me.business_id, me.id, "user_reactivated", client_ip(request), "user", user_id)
+    return row
+
+
+@router.patch(
+    "/{user_id}/pay",
+    response_model=TeamMemberOut,
+    summary="Set a technician's pay per job",
+    description=(
+        "Owner only. Each technician has their own fixed pay per job. The new amount is used for jobs "
+        "assigned from now on. Jobs already created keep the amount they were given."
+    ),
+    responses={**OWNER_ONLY_RESPONSES, **NOT_FOUND,
+               400: {"model": ErrorOut, "description": "Only technicians have a per-job pay."}},
+)
+def set_pay(
+    user_id: int,
+    body: PayUpdate,
+    request: Request,
+    me: CurrentUser = Depends(owner_only),
+    conn: Connection = TenantDb,
+):
+    target = conn.execute(
+        text("SELECT id, role, job_cut FROM users WHERE id = :id AND business_id = :b FOR UPDATE"),
+        {"id": user_id, "b": me.business_id},
+    ).mappings().first()
+    if target is None:
+        raise HTTPException(status_code=404, detail="Team member not found.")
+    if target["role"] != "technician":
+        raise HTTPException(status_code=400, detail="Only technicians have a per-job pay.")
+    row = conn.execute(
+        text("UPDATE users SET job_cut = :cut WHERE id = :id AND business_id = :b "
+             "RETURNING id, name, phone, role, is_active, job_cut, created_at"),
+        {"cut": body.job_cut, "id": user_id, "b": me.business_id},
+    ).mappings().one()
+    audit(conn, me.business_id, me.id, "technician_pay_changed", client_ip(request), "user", user_id,
+          {"from": str(target["job_cut"]), "to": str(body.job_cut)})
     return row
