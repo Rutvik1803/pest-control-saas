@@ -2,6 +2,9 @@
 import random
 import uuid
 
+from fastapi.testclient import TestClient
+
+from app.main import app
 from app.security import hash_password
 
 PASSWORD = "correct horse battery"
@@ -54,3 +57,16 @@ def login(client, user, password=PASSWORD, **kwargs):
 
 def session_count(owner_conn, user):
     return owner_conn.execute("SELECT count(*) FROM sessions WHERE user_id = %s", (user["id"],)).fetchone()[0]
+
+
+def random_phone():
+    return "7" + "".join(random.choices("0123456789", k=9))
+
+
+def logged_in(world, business=None, role="owner"):
+    """Returns (client, user, business_id) for a freshly created, logged-in user."""
+    business = business or world.business()
+    user = world.user(business, role=role)
+    client = TestClient(app)
+    assert login(client, user).status_code == 200
+    return client, user, business

@@ -4,7 +4,6 @@
 query here filters by the logged-in owner's business_id in the SQL itself. tests/test_users.py
 proves that one business's owner cannot see or change another business's team.
 """
-import re
 from datetime import datetime
 from typing import Literal
 
@@ -22,10 +21,10 @@ from app.auth import (
     require_role,
     require_same_origin,
     revoke_all_sessions,
-    tenant_db,
+    TenantDb,
 )
 from app.security import MIN_PASSWORD_LENGTH, hash_password
-from app.validation import SafeText
+from app.validation import Phone, SafeText
 
 router = APIRouter(prefix="/users", tags=["team"], dependencies=[Depends(require_same_origin)])
 
@@ -41,7 +40,7 @@ NOT_FOUND = {404: {"model": ErrorOut, "description": "No such team member in you
 
 class NewMemberIn(BaseModel):
     name: SafeText = Field(min_length=1, max_length=100, examples=["Ramesh Patel"])
-    phone: str = Field(examples=["9876543210"], description="Digits only, optional leading +. This is their login id.")
+    phone: Phone = Field(examples=["9876543210"], description="Digits only, optional leading +. This is their login id.")
     password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=200,
                           description=f"At least {MIN_PASSWORD_LENGTH} characters. Tell it to the person privately.")
     role: Literal["staff", "technician"]  # owners are never created through the API
@@ -52,16 +51,6 @@ class NewMemberIn(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("Name cannot be blank.")
-        return value
-
-    @field_validator("phone", mode="before")
-    @classmethod
-    def clean_phone(cls, value):
-        if not isinstance(value, str):
-            raise ValueError("Phone must be text.")
-        value = re.sub(r"[ \-]", "", value.strip())
-        if not re.fullmatch(r"\+?[0-9]{5,15}", value):
-            raise ValueError("Phone must be 5 to 15 digits, with an optional leading +.")
         return value
 
 
@@ -93,7 +82,7 @@ def add_member(
     body: NewMemberIn,
     request: Request,
     me: CurrentUser = Depends(owner_only),
-    conn: Connection = Depends(tenant_db),
+    conn: Connection = TenantDb,
 ):
     try:
         row = conn.execute(
@@ -115,7 +104,7 @@ def add_member(
     description="Owner only. Everyone in your business, including people whose access is switched off.",
     responses=OWNER_ONLY_RESPONSES,
 )
-def list_members(me: CurrentUser = Depends(owner_only), conn: Connection = Depends(tenant_db)):
+def list_members(me: CurrentUser = Depends(owner_only), conn: Connection = TenantDb):
     rows = conn.execute(
         text("SELECT id, name, phone, role, is_active, created_at FROM users WHERE business_id = :b ORDER BY name, id"),
         {"b": me.business_id},
@@ -150,7 +139,7 @@ def deactivate_member(
     user_id: int,
     request: Request,
     me: CurrentUser = Depends(owner_only),
-    conn: Connection = Depends(tenant_db),
+    conn: Connection = TenantDb,
 ):
     target = _find_member(conn, me, user_id)
     if target["id"] == me.id or target["role"] == "owner":
@@ -178,7 +167,7 @@ def reactivate_member(
     user_id: int,
     request: Request,
     me: CurrentUser = Depends(owner_only),
-    conn: Connection = Depends(tenant_db),
+    conn: Connection = TenantDb,
 ):
     _find_member(conn, me, user_id)
     row = conn.execute(

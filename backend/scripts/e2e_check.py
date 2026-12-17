@@ -95,8 +95,9 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 7 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
-                                                    "/users/{user_id}/deactivate", "/users/{user_id}/reactivate"}, str(paths))
+        check("openapi lists all 9 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+                                                    "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
+                                                    "/customers", "/customers/{customer_id}"}, str(paths))
         if "server" in r.headers:
             note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
 
@@ -223,7 +224,7 @@ def main():
         r = post("/users", mass)
         row = db.execute("SELECT business_id, is_active, failed_login_count, password_hash FROM users WHERE id=%s", (j(r).get("id", -1),)).fetchone() or (None, None, None, "")
         check("mass assignment ignored (own business, active, clean counters, real hash)",
-              r.status_code == 201 and row[0] == A["b"] and row[1] is True and row[2] == 0 and row[3].startswith("$argon2"), str(row[:3]))
+              r.status_code == 201 and row[0] == A["b"] and row[1] is True and row[2] == 0 and row[3].startswith("$argon2"), f"HTTP {r.status_code} {r.text[:150]} row={row[:3]}")
         check("role 'owner' via API -> 422", post("/users", {**mass, "phone": rand_phone(), "role": "owner"}).status_code == 422)
         check("DELETE /users -> 405", boss.delete("/users").status_code == 405)
         check("GET /auth/login -> 405", client().get("/auth/login").status_code == 405)
@@ -244,6 +245,41 @@ def main():
         check("B cannot take A's phone number (409)", bboss.post("/users", json={"name": "t", "phone": techs["main"]["phone"],
               "password": "a-long-password", "role": "staff"}).status_code == 409)
         check("A's cookie never reveals B (/me shows A)", j(boss.get("/auth/me"))["business_id"] == A["b"])
+
+        section("7b. Customers")
+        tech2 = client(); login(tech2, techs["main"]["phone"], techs["main"]["pw"])
+        r = boss.post("/customers", json={"name": "Mehul Shah", "phone": "98765 43210", "area": "Satellite", "address": "12 Shyamal", "notes": "dog"})
+        cust = j(r)
+        check("owner adds a customer -> 201, phone cleaned", r.status_code == 201 and cust["phone"] == "9876543210")
+        stf2 = client(); login(stf2, staff_phone, "a-long-password")
+        check("staff can add a customer -> 201", stf2.post("/customers", json={"name": "Asha Patel", "phone": "9123456780"}).status_code == 201)
+        check("technician cannot use customers (403)", tech2.get("/customers").status_code == 403 and tech2.post("/customers", json={"name": "x", "phone": "9000000000"}).status_code == 403)
+        check("anonymous cannot use customers (401)", client().get("/customers").status_code == 401)
+        check("search by name part, any case", [c["name"] for c in j(boss.get("/customers", params={"q": "MEHU"}))] == ["Mehul Shah"])
+        check("search by last 4 digits of phone", [c["name"] for c in j(boss.get("/customers", params={"q": "3210"}))] == ["Mehul Shah"])
+        check("search by area", [c["name"] for c in j(boss.get("/customers", params={"q": "satell"}))] == ["Mehul Shah"])
+        check("a lone % is not a wildcard (matches nobody)", j(boss.get("/customers", params={"q": "%"})) == [])
+        r = boss.get("/customers", params={"q": "'; DROP TABLE customers;--"})
+        check("SQL injection in search -> 200, empty, table intact", r.status_code == 200 and j(r) == [] and boss.get("/customers").status_code == 200)
+        check("NUL in search -> 422", boss.get("/customers", params={"q": "a\u0000b"}).status_code == 422)
+        check("NUL in customer name -> 422", boss.post("/customers", json={"name": "a\u0000b", "phone": "9000000000"}).status_code == 422)
+        check("limit=101 -> 422", boss.get("/customers", params={"limit": 101}).status_code == 422)
+        check("huge customer id -> 422", boss.get("/customers/99999999999999999999").status_code == 422)
+        check("oversized notes -> 422", boss.post("/customers", json={"name": "x", "phone": "9000000000", "notes": "n" * 2001}).status_code == 422)
+        r = boss.patch(f"/customers/{cust['id']}", json={"notes": None, "business_id": B["b"]})
+        check("partial edit clears notes, keeps the rest, ignores business_id",
+              r.status_code == 200 and j(r)["notes"] is None and j(r)["name"] == "Mehul Shah"
+              and db.execute("SELECT business_id FROM customers WHERE id=%s", (cust["id"],)).fetchone()[0] == A["b"])
+        check("empty edit -> 422", boss.patch(f"/customers/{cust['id']}", json={}).status_code == 422)
+        r_real = bboss.get(f"/customers/{cust['id']}")
+        r_none = bboss.get("/customers/999999999")
+        check("B reading A's customer -> 404, same as a missing id", r_real.status_code == 404 and j(r_real) == j(r_none))
+        r = bboss.patch(f"/customers/{cust['id']}", json={"name": "Hacked"})
+        check("B editing A's customer -> 404, and it is unchanged",
+              r.status_code == 404 and db.execute("SELECT name FROM customers WHERE id=%s", (cust["id"],)).fetchone()[0] == "Mehul Shah")
+        check("B's search cannot find A's customers", j(bboss.get("/customers", params={"q": "mehul"})) == [] and j(bboss.get("/customers")) == [])
+        r = boss.post("/customers", json={"name": "Evil", "phone": "9000000000"}, headers={"Origin": EVIL})
+        check("customer change from an evil origin -> 403", r.status_code == 403)
 
         section("8. CSRF and CORS")
         for path, body in (("/auth/login", {"phone": A["phone"], "password": A["pw"]}), ("/auth/logout", None),
@@ -294,7 +330,7 @@ def main():
             if p:
                 p.terminate()
         for biz in (A, B):
-            for t in ("audit_log", "users"):
+            for t in ("audit_log", "customers", "users"):
                 db.execute(f"DELETE FROM {t} WHERE business_id=%s", (biz["b"],))
             db.execute("DELETE FROM businesses WHERE id=%s", (biz["b"],))
         left = db.execute("SELECT (SELECT count(*) FROM businesses),(SELECT count(*) FROM users),(SELECT count(*) FROM sessions)").fetchone()

@@ -244,6 +244,14 @@ def tenant_db(user: CurrentUser = Depends(current_user)):
         yield conn
 
 
+# Use THIS in endpoints (`conn: Connection = TenantDb`), never the plain tenant_db function.
+# scope="function" makes the transaction commit as soon as the endpoint returns, BEFORE the response
+# is sent. Without it FastAPI sends the response first and commits afterwards, so a client can be told
+# "saved" a moment before it is saved, or "saved" when the commit then fails.
+# tests/test_commit_before_response.py guards this against a real server.
+TenantDb = Depends(tenant_db, scope="function")
+
+
 @router.get(
     "/me",
     response_model=UserOut,

@@ -5,6 +5,7 @@ from sqlalchemy.exc import DataError
 
 from app.auth import router as auth_router
 from app.config import settings
+from app.customers import router as customers_router
 from app.users import router as users_router
 
 is_production = settings.environment == "production"
@@ -32,6 +33,7 @@ app = FastAPI(
     openapi_tags=[
         {"name": "auth", "description": "Log in, log out, and find out who is logged in."},
         {"name": "team", "description": "The owner adds staff and technicians and switches their access on or off."},
+        {"name": "customers", "description": "Customer records: add, search by name, phone or area, view, and edit."},
         {"name": "system", "description": "Health checks for monitoring."},
     ],
     # The interactive API docs help in development but should not be public in production.
@@ -69,6 +71,7 @@ async def security_headers(request: Request, call_next):
 
 app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(customers_router)
 
 
 @app.get("/health", tags=["system"], summary="Is the server alive?")

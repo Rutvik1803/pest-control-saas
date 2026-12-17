@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.auth import COOKIE_NAME, LOGIN_ERROR, require_role, revoke_all_sessions, router as auth_router, tenant_db
+from app.auth import COOKIE_NAME, LOGIN_ERROR, require_role, revoke_all_sessions, router as auth_router, TenantDb
 from app.config import settings
 from app.db import get_engine
 from app.main import app
@@ -191,7 +191,7 @@ probe_app.include_router(auth_router)
 
 
 @probe_app.get("/customers")
-def list_customers(conn=Depends(tenant_db)):
+def list_customers(conn=TenantDb):
     return [row[0] for row in conn.execute(text("SELECT name FROM customers ORDER BY id"))]
 
 

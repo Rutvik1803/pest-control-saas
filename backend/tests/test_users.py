@@ -1,13 +1,11 @@
 """Team management. `users` has no row-level security, so these tests are what proves that one
 business's owner cannot see or change another business's team."""
-import random
-
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config import settings
 from app.main import app
-from tests.helpers import login, session_count
+from tests.helpers import logged_in, login, random_phone, session_count
 
 pytestmark = pytest.mark.skipif(
     not (settings.database_url and settings.migration_database_url),
@@ -17,21 +15,8 @@ pytestmark = pytest.mark.skipif(
 STRONG = "a-long-password"
 
 
-def random_phone():
-    return "7" + "".join(random.choices("0123456789", k=9))
-
-
 def new_member(**overrides):
     return {"name": "Ramesh Patel", "phone": random_phone(), "password": STRONG, "role": "technician", **overrides}
-
-
-def logged_in(world, business=None, role="owner"):
-    """Returns (client, user, business_id) for a freshly created, logged-in user."""
-    business = business or world.business()
-    user = world.user(business, role=role)
-    client = TestClient(app)
-    assert login(client, user).status_code == 200
-    return client, user, business
 
 
 def is_active(owner, user_id):
