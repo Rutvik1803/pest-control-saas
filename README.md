@@ -6,7 +6,7 @@ A multi-tenant web app for small pest control businesses: customers, quotes, sch
 
 Status and next task: see [PROGRESS.md](PROGRESS.md).
 
-**Docs:** [API endpoints](docs/api-endpoints.md) · [System design](docs/system-design.md) · [Tech decisions](docs/tech-decisions.md) · [Security plan](docs/security.md) · [Friend's workflow](docs/friend-answers.md)
+**Docs:** [API endpoints](docs/api-endpoints.md) · [System design](docs/system-design.md) · [Tech decisions](docs/tech-decisions.md) · [Problems and fixes](docs/problems-and-fixes.md) · [Security plan](docs/security.md) · [Friend's workflow](docs/friend-answers.md)
 
 ## Run the backend locally
 
@@ -28,8 +28,8 @@ Then open http://127.0.0.1:8000/health. You should see `{"status":"ok"}`.
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest                                   # 66 tests (needs the Docker database up)
-python scripts/e2e_check.py              # 87 real-server and attack-style checks, uses temporary data
+pytest                                   # 118 tests (needs the Docker database up)
+python scripts/e2e_check.py              # 107 real-server and attack-style checks, uses temporary data
 pip install pip-audit bandit             # one-time
 pip-audit -r requirements.txt            # known-vulnerable dependencies
 bandit -q -r app                         # insecure code patterns (no output = clean)

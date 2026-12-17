@@ -10,6 +10,10 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | POST | `/auth/login` | Log in | no | auth | 200, 401, 403, 422 |
 | POST | `/auth/logout` | Log out | no | auth | 200, 403 |
 | GET | `/auth/me` | Who am I? | yes | auth | 200, 401 |
+| GET | `/customers` | Search customers | yes | customers | 200, 401, 403, 422 |
+| POST | `/customers` | Add a customer | yes | customers | 201, 401, 403, 422 |
+| GET | `/customers/{customer_id}` | Get one customer | yes | customers | 200, 401, 403, 404, 422 |
+| PATCH | `/customers/{customer_id}` | Edit a customer | yes | customers | 200, 401, 403, 404, 422 |
 | GET | `/health` | Is the server alive? | no | system | 200 |
 | GET | `/users` | List my team | yes | team | 200, 401, 403 |
 | POST | `/users` | Add a team member | yes | team | 201, 401, 403, 409, 422 |

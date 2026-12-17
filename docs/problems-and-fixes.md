@@ -1,0 +1,159 @@
+# Problems we hit and how we fixed them
+
+A journal of what went wrong, how we found it, how we backtracked, and what now stops it happening again. This is the best interview material in the project: "tell me about a hard bug" and "tell me about a time you changed your mind" are answered here with real examples.
+
+Related: [tech-decisions.md](tech-decisions.md) (what we use and why) · [system-design.md](system-design.md) (how it fits together) · [security.md](security.md) (checklist)
+
+All entries so far are from 2026-12-17.
+
+## Index
+
+| # | Problem | Kind | Severity |
+|---|---|---|---|
+| 1 | The business was not what we assumed (no recurring contracts) | Wrong assumption | Shaped the whole data model |
+| 2 | Mac's Python 3.9 crashed on modern syntax | Environment | Low |
+| 3 | Docker port already in use | Environment | Low |
+| 4 | Alembic couldn't find the app code | Setup | Low |
+| 5 | Migration failed on `%I` in the SQL | Tooling gotcha | Medium |
+| 6 | App's database role could touch Alembic's table | Security (least privilege) | Low |
+| 7 | First commit had the work email | Git identity | Low |
+| 8 | Logout didn't really log out (JWT) | **Design reversal** | High |
+| 9 | A command "succeeded" but changed nothing | Tooling gotcha | Low |
+| 10 | Swagger's "Try it out" login would have been refused | Found before it bit | Medium |
+| 11 | Reactivating someone could have revived old sessions | Security (found by mutation test) | Medium |
+| 12 | A hidden NUL character caused a 500 error | **Security / robustness** | Medium |
+| 13 | Bandit flagged SQL built with f-strings | Rule erosion | Low |
+| 14 | The API said "saved" before it saved | **Correctness, invisible to unit tests** | **High** |
+| 15 | Gaps found but not fixed yet | Known risks | Various |
+
+Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
+
+---
+
+## 1. The business was not what we assumed
+**What we saw.** The project brief assumed customers on monthly, quarterly, or yearly *contracts*. After the first real conversation with the customer (his friend's business), the workflow was: site visit, measure rooms, quote by area, one job, bill with a 2-3 year warranty, pay. No recurring contracts.
+**Why.** The brief was a hypothesis written before talking to the user.
+**How we fixed it.** Backtracked on the data model before writing any code: dropped `contracts`, added `services` (price list), `jobs`, and `job_items`. Reminders changed from "visit due" to warranty-expiry and day-before confirmation. Yearly contracts were parked until a real customer asks.
+**What stops it coming back.** Questions to the customer came before the schema, and the open assumptions are listed in [system-design.md](system-design.md) section 10.
+**Lesson.** Talk to the user before designing. Changing a plan costs a conversation; changing code costs weeks.
+
+## 2. Mac's Python 3.9 crashed on modern syntax
+**What we saw.** `pytest` died on import: `TypeError: unsupported operand type(s) for |`.
+**Why.** macOS ships Python 3.9, which doesn't understand `str | None`. 3.9 is also past end-of-life.
+**How we fixed it.** Rebuilt the virtual environment on Python 3.13 (already installed) instead of rewriting the code for an old version.
+**Prevention.** README says "Python 3.10 or newer".
+**Lesson.** Pin and document the runtime version. Don't bend modern code to fit an old interpreter.
+
+## 3. Docker port already in use
+**What we saw.** The database container refused to start: `address already in use` on port 5433.
+**Why.** My first check only looked at 5432. Your Mac's own PostgreSQL uses 5432, another container uses 5434, and 5433 was briefly taken too.
+**How we fixed it.** Removed only our own half-created container and moved to port 5436. We left the other database and container alone.
+**Prevention.** README and `docker-compose.yml` use 5436, bound to `127.0.0.1` only.
+**Lesson.** Check the exact port you plan to use, and never stop things you didn't start.
+
+## 4. Alembic couldn't find the app code
+**What we saw.** `ModuleNotFoundError: No module named 'app'` when running the migration.
+**Why.** Alembic runs from its own folder and didn't have `backend/` on its Python path (the same class of problem pytest had earlier).
+**How we fixed it.** One line in `alembic.ini`: `prepend_sys_path = .`
+**Lesson.** Tools that run your code need to be told where it lives.
+
+## 5. Migration failed on `%I` in the SQL
+**What we saw.** `only '%s', '%b', '%t' are allowed as placeholders, got '%I'` — the schema file never applied.
+**Why.** The schema uses Postgres's `format('...%I...')` inside a `DO` block. SQLAlchemy's helper passed the SQL to the driver in a mode where `%` means "placeholder".
+**How we fixed it.** The migration now sends the file through a plain database cursor with no parameters. The whole file runs inside one transaction, so a failure leaves nothing half-built.
+**Prevention.** Rollback (`downgrade`) and re-apply were both tested, and a comment in the migration explains why.
+**Lesson.** When a tool "helps" by interpreting your text, find the layer below it that doesn't.
+
+## 6. The app's database role could touch Alembic's bookkeeping table
+**What we saw.** Reading the roles after the first migration: `app_user` had access to `alembic_version`.
+**Why.** A blanket `GRANT ... ON ALL TABLES` also covered a table the app has no business touching.
+**How we fixed it.** Added `REVOKE ALL ON alembic_version FROM app_user`, rolled back to nothing, and re-applied to prove it.
+**Prevention.** `test_app_role_cannot_touch_migration_bookkeeping`.
+**Lesson.** Grant least privilege, then check what you actually granted. Blanket grants always over-reach.
+
+## 7. First commit had the work email
+**What we saw.** GitHub showed the commit under a different account.
+**Why.** The commit was made with the work email from git config. GitHub links a commit to whichever account owns that email.
+**How we fixed it.** Amended the commit with the personal identity and force-pushed with `--force-with-lease` (safe because it was the only commit and nobody else had cloned the repo). The old commit may stay reachable by its direct URL for a while.
+**Prevention.** Check `git config user.email` for each repo before the first commit.
+**Lesson.** Rewriting published history is a deliberate, confirmed step. Use the safest form of force.
+
+## 8. Logout didn't really log out (design reversal)
+**What we saw.** Not a crash. While explaining the design, I noted that a copied login cookie kept working for up to 12 hours after logout.
+**Why.** We started with a signed token (JWT) in a cookie. A JWT is stateless, so the server can't cancel it before it expires. It was quick to build, and I knew it was the weaker choice for logout.
+**How we fixed it.** Backtracked. After checking current industry guidance (server-side sessions are preferred for a first-party web app), we added a `sessions` table. The browser holds a random token, and the database stores only its hash. Logout deletes the row. We removed PyJWT, `SECRET_KEY`, and `users.token_version` (migration 0002, rollback tested).
+**What stops it coming back.** `test_logout_kills_the_session_even_if_the_cookie_was_copied`, plus a test that the database never stores the raw token. Deliberately breaking the logout and the expiry check made those tests fail.
+**Lesson.** Saying "this is weaker than it should be" out loud is what led to the fix. Changing a design after learning more is good engineering, not failure. Record why.
+
+## 9. A command "succeeded" but changed nothing
+**What we saw.** A rename command printed `0` and then a message saying everything was clean.
+**Why.** macOS's `sed` doesn't understand `\b`, so nothing was renamed. My follow-up check was chained with `&&`, so the real check never ran and my own message lied.
+**How we fixed it.** Used `perl` and re-checked the counts.
+**Lesson.** Verify the effect, not that a command ran. Don't print a success message that doesn't depend on the check.
+
+## 10. Swagger's "Try it out" login would have been refused
+**What we saw.** Found while building the Swagger page, before the page was used. The CSRF check allows only listed origins. When you press "Try it out", the browser sends the API's own address as `Origin`, which wasn't listed, so login would return 403. I had even told you to log in through `/docs`.
+**Why.** The CSRF protection and the docs page were designed separately.
+**How we fixed it.** In development only, the API's own address is also allowed. Production has no `/docs`, and another website is still refused. Verified over real HTTP with the exact request Swagger sends.
+**Prevention.** `test_login_from_the_apis_own_address_is_allowed_in_development` and the evil-origin test.
+**Lesson.** Test the real user flow, not just the code path. Two good features can conflict.
+
+## 11. Reactivating someone could have revived old sessions
+**What we saw.** A deliberate-bug test (we remove a safety step and see whether a test notices) showed one test depended on the session clean-up in "deactivate".
+**Why.** The `is_active` check alone already blocks a deactivated person's sessions. But if we only relied on that, *reactivating* them would bring every old session, including a stolen one, back to life.
+**How we fixed it.** Deactivating also deletes all their sessions.
+**Prevention.** `test_deactivating_cuts_access_at_once_everywhere` checks that no session rows remain.
+**Lesson.** A safety step can look redundant until a later feature (reactivate) makes it essential. Mutation testing finds the reason a line exists.
+
+## 12. A hidden NUL character caused a 500 error
+**What we saw.** The real-server attack script sent a text containing `\u0000` in a phone or name. The server returned `500 Internal Server Error`. 66 unit tests had all passed.
+**Why.** PostgreSQL text can't hold a NUL (0x00) character. Nothing validated for it, so the database failed and the user saw a crash.
+**A red herring.** One probe also showed a "connection reset". We reproduced it alone, and the server was fine. My test client had reused a connection the server closed after the earlier 500. Not a second bug.
+**How we fixed it.** Two layers: a reusable `SafeText` type that refuses NUL up front, and a safety net that turns any database "bad value" error into a clean 422 with no details leaked.
+**Prevention.** Regression tests for login, team, and customers, plus the end-to-end script. Rule: every text field that reaches the database uses `SafeText`.
+**Lesson.** Happy-path and unit tests miss hostile input. Probe with attacks. Reproduce a strange failure alone before blaming the server.
+
+## 13. Bandit flagged SQL built with f-strings
+**What we saw.** The static scanner raised 4 findings in the team code.
+**Why.** An f-string inserted a fixed list of column names into SQL. Not injectable, so a false alarm. But it broke our own written rule, "no SQL built with string formatting".
+**How we fixed it.** Wrote the column list out in each statement so there's no pattern at all. Added a test that fails on any f-string, `%`, or `.format()` inside a SQL call.
+**Lesson.** A rule with exceptions erodes. Make it absolute and enforce it automatically.
+
+## 14. The API said "saved" before it saved
+**What we saw.** One check in the real-server script (a database lookup right after a successful create) failed about 1 run in 3. All 118 unit tests passed every time.
+**Why.** The database transaction was committed in the cleanup step of a FastAPI "yield" dependency. FastAPI runs that cleanup **after the response is sent**. So the client got `201 Created` and the row appeared a moment later, and if the commit had failed, never. The in-process test client waits for the cleanup, so tests could never see it.
+**What it could have caused.** A client creating a record and opening it straight away got a 404. A failed save reported as success. A deactivation answering "done" slightly before it took effect.
+**How we found it.** We treated the flaky check as a real bug and ran the script 5 times with the response printed. It showed the API had correctly returned 201 but the row was missing. We then wrote a test that starts a real server and checks the database the instant each response arrives. It failed on 39 of 40 requests, so the race was real and big.
+**How we fixed it.** FastAPI's `Depends(..., scope="function")`, wrapped as a shared `TenantDb`, makes the transaction commit **before** the response is sent. Every data-changing endpoint uses it.
+**What stops it coming back.** The live-server test, plus a rule test that fails if anyone uses the plain `Depends(tenant_db)`. Four consecutive real-server runs then passed.
+**Lesson.** Passing tests prove the tests pass. A flaky check is a bug report, not noise. Test against something that behaves like production.
+
+## 15. Gaps found but not fixed yet
+These came out of testing and are tracked in [security.md](security.md):
+- **Lockout can be abused:** anyone who knows an owner's phone number can lock them out by guessing wrong. Partly mitigated (an owner can unlock team members). Needs IP rate limiting and an unlock path for the owner.
+- **`CORS_ORIGINS` must be set in production**, or every login returns 403. Confirmed by test.
+- **No request size limit:** a 2 MB body is read in full before being rejected.
+- **No per-IP rate limit, no 2FA, no password reset.**
+- **The 409 on a duplicate phone number** tells a logged-in owner that some business uses that number.
+- **Nothing tested in a real browser over HTTPS** yet, because there's no frontend.
+
+---
+
+## Patterns across all of these
+
+1. **Tests passing is not the same as it working.** Problems 12 and 14 were invisible to the unit tests and found only by running a real server with hostile input.
+2. **Break it on purpose.** Removing a safety step and watching which test fails (problems 8 and 11) proves the tests mean something.
+3. **A flaky result is a clue.** Problem 14 was 1 failure in 3 runs. Chasing it found the most serious bug.
+4. **Say the weakness out loud.** Problems 8 and 10 were found by explaining the design, before any damage.
+5. **Backtrack early and record why.** Problems 1 and 8 changed the plan. Both cost far less now than after launch.
+6. **Make rules automatic.** Problems 6, 13, and 14 each ended with a test that enforces the rule.
+
+## Short stories for interviews
+
+- **"A hard bug":** *Problem 14.* "Our API sometimes confirmed a save before it was committed. Unit tests passed because the test client waits for cleanup. A flaky end-to-end check gave it away. I reproduced it with a live-server test that failed on 39 of 40 requests, fixed it so the commit happens before the response, and added tests that stop it returning."
+- **"A time you changed your mind":** *Problem 8.* "I built login with signed tokens, then realised logout couldn't revoke a copied cookie. I checked current guidance, moved to server-side sessions with hashed tokens, removed the old dependency, and tested that a stolen cookie dies at logout."
+- **"A time the requirements were wrong":** *Problem 1.* "The brief assumed recurring contracts. One conversation with the customer showed one-time jobs with warranties, so I changed the data model before writing code."
+- **"How do you test security?":** *Problems 12 and 13.* "Beyond unit tests, I run a script against a real server with injection strings, NUL bytes, parallel brute-force, cross-tenant requests, and cookie replay, and I scan the code and dependencies."
+
+## How to add an entry
+Copy the shape above: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.** Add a row to the index. Add a one-line summary to the table in [tech-decisions.md](tech-decisions.md) if it matters for a decision. Prefer entries that include a failed attempt or a reversal.

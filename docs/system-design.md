@@ -142,6 +142,18 @@ Rescheduling just changes `scheduled_date` (no new status). Missed visits are ca
 - Roles (`owner`, `staff`, `technician`) are enforced on the server by `require_role`.
 - `sessions` has no `business_id` and no row-level security, the same deliberate exception as `users`: it is looked up before the business is known. A 256-bit random token cannot be guessed.
 
+### Customers ✅
+The diary replacement. `POST /customers`, `GET /customers?q=`, `GET /customers/{id}`, `PATCH /customers/{id}`.
+- **Who:** owner and office staff. Technicians don't get the customer list; they'll see only the customers of their own jobs (week 3).
+- **Search:** one box finds by name (any case, part of a word), area, or part of a phone number (the last 4 digits work, spaces ignored). `%` and `_` are plain characters. Results are A to Z with `limit`/`offset` paging (max 100).
+- **Edit:** `PATCH` changes only the fields sent; `null` clears address, area, or notes; name and phone can't be cleared. It is one fixed SQL statement with `CASE` per field, so no SQL is built from user input.
+- **No delete in v1:** customers carry job and warranty history, and deletion needs a privacy design first.
+- **Phone numbers are not unique:** one person can have several properties and families share numbers. Duplicate detection can come later if it becomes a real problem.
+- **Isolation:** every query filters by business and row-level security backs it up (two layers, both tested).
+
+### When a change is saved ✅
+Each request that changes data runs in one database transaction. The transaction **commits before the response is sent** (`scope="function"` on the `TenantDb` dependency). If the commit fails, the client gets an error, never a false "saved". This is easy to get wrong in FastAPI and invisible to its test client, so a test runs a real server to check it.
+
 ### How accounts are created ✅
 There is **no self-signup in v1** (out of scope, and no public "create account" door to abuse).
 1. An administrator (you) creates the business and its owner with `python -m app.create_owner`.
