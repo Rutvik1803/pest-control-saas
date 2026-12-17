@@ -22,21 +22,26 @@ This app holds customer names, phones, home addresses, and when each home is emp
 ## Checklist by phase
 
 ### Phase A: while building (before any real data exists)
-- [ ] `.env` is git-ignored. Add `.env.example` with fake values. Add secret scanning (gitleaks) as a pre-commit hook.
-- [ ] `business_id` comes only from the verified login token, never from the request body or URL.
-- [ ] Passwords hashed with argon2id. Minimum length 10. No password in any log.
-- [ ] All queries go through SQLAlchemy with bound parameters. **No SQL built with string formatting.**
-- [ ] Every input is validated with Pydantic (types, lengths, allowed values).
-- [ ] Roles enforced on the server: a technician sees only their own jobs and cannot see prices, other customers, or the cut of other staff.
-- [ ] Set `SET LOCAL app.business_id` on every request, in one place (a single database dependency).
-- [ ] **Tenant isolation tests** in CI: a user from business A requests business B's customer, job, invoice, and photo by id and gets 404 each time. One test per endpoint, written at the same time as the endpoint.
-- [ ] CORS allows only our own frontend origin. No `*`.
+- [x] `.env` is git-ignored. `.env.example` has fake values. Secret scanning (gitleaks) runs as a pre-commit hook.
+- [x] `business_id` is never taken from the request. It comes from the user's row in the database (`tenant_db` in `app/auth.py`). Tested: sending another business's id in the URL or a header changes nothing.
+- [x] Passwords hashed with argon2id. Minimum length 10 (enforced when an account is created). Passwords are never logged or returned.
+- [x] All queries use bound parameters. **No SQL built with string formatting.**
+- [~] Inputs validated with Pydantic. Done for login; every new endpoint must do the same.
+- [~] Roles enforced on the server (`require_role`, tested). Each new endpoint must use it. Still to build: a technician sees only their own jobs.
+- [x] `SET LOCAL app.business_id` is set in one place, the `tenant_db` dependency. Every endpoint touching business data must use it.
+- [~] **Tenant isolation tests**: done for the database and the `tenant_db` dependency. Each new endpoint still needs its own test (user from business A requests business B's record by id, expects 404).
+- [x] CORS allows only our own frontend origin. No `*`. Foreign `Origin` on login/logout is refused.
 - [ ] Error responses never show stack traces or SQL.
 
 ### Phase B: before my friend uses it for real
 - [ ] HTTPS only, HSTS on, security headers (CSP, `X-Content-Type-Options`, `frame-ancestors 'none'`).
-- [ ] Login in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie (not `localStorage`), short-lived, with CSRF protection. *Proposed. Confirm when we build auth.*
-- [ ] Rate limit login and any public endpoint. Lock the account after 5 failures (`locked_until`).
+- [x] Login uses a random session token in an `HttpOnly`, `SameSite=Lax` cookie (not `localStorage`), 12 hours, with an `Origin` check against CSRF. `Secure` and the `__Host-` cookie name switch on when `ENVIRONMENT=production`, so **check both after deploying** (the `__Host-` prefix only works over HTTPS).
+- [x] Sessions live on the server (`sessions` table). Only a SHA-256 hash of the token is stored, so a database leak doesn't expose live sessions.
+- [x] Account lockout: 5 wrong passwords lock the account for 15 minutes. Same generic error for every failure, so phone numbers can't be probed. Failed and successful logins go to `audit_log`.
+- [ ] Rate limit by IP on login and any public endpoint. Lockout alone doesn't stop one attacker trying one password on many accounts.
+- [ ] **Lockout can be abused.** Anyone who knows the owner's phone number can lock them out by guessing wrong 5 times, repeating every 15 minutes. Fixes: rate limit by IP first, notify the owner when an account locks, and give a way to unlock that doesn't depend on logging in.
+- [ ] **Set `CORS_ORIGINS` in production** to the real frontend address (e.g. `["https://app.example.com"]`). The `Origin` check refuses anything not listed, so an unset value makes every login return 403. Verified: it does.
+- [x] Real logout: logout deletes the session on the server, so a copied cookie stops working at once (tested). `revoke_all_sessions` logs a user out of every device. **Call it when a password is changed or reset.**
 - [ ] Photos: allow only JPEG/PNG/WebP, max size 5 MB, re-encode and strip location data (EXIF), random storage key, **private bucket**, short-lived signed links.
 - [ ] Bill PDF and WhatsApp links: escape user text in templates, URL-encode the WhatsApp message.
 - [ ] Database not open to the internet, TLS on the connection, `app_user` for the app and a separate owner role only for migrations.

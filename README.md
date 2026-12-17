@@ -4,7 +4,9 @@ A multi-tenant web app for small pest control businesses: customers, quotes, sch
 
 **Stack:** React + TypeScript (PWA), FastAPI, PostgreSQL.
 
-Status and next task: see [PROGRESS.md](PROGRESS.md). Design notes: [docs/](docs/).
+Status and next task: see [PROGRESS.md](PROGRESS.md).
+
+**Docs:** [API endpoints](docs/api-endpoints.md) · [System design](docs/system-design.md) · [Tech decisions](docs/tech-decisions.md) · [Security plan](docs/security.md) · [Friend's workflow](docs/friend-answers.md)
 
 ## Run the backend locally
 
@@ -22,6 +24,16 @@ uvicorn app.main:app --reload
 
 Then open http://127.0.0.1:8000/health. You should see `{"status":"ok"}`.
 
+## API docs (Swagger)
+
+With the server running in development, open **http://127.0.0.1:8000/docs** to try every endpoint in the browser. Call `POST /auth/login` first. Your browser keeps the cookie, so the other endpoints then work.
+
+Tracked in git, so API changes show up in diffs:
+- [docs/api-endpoints.md](docs/api-endpoints.md): readable list of every endpoint
+- [docs/openapi.json](docs/openapi.json): the full machine-readable spec
+
+After adding or changing an endpoint, run `cd backend && python -m app.export_openapi` and commit the result. A test fails if you forget. Every endpoint also needs a `summary=` and `tags=`.
+
 ## Local database (Docker)
 
 Needs Docker. Passwords live in `backend/.env` (git-ignored). See `backend/.env.example` for the variables.
@@ -34,6 +46,12 @@ alembic upgrade head                                 # create the tables (runs a
 # one-time: give the limited app role its password (read it from .env, never commit it)
 docker exec -i pestcontrol-db psql -U pest_owner -d pestcontrol -c "ALTER ROLE app_user LOGIN PASSWORD '<DB_APP_PASSWORD>'"
 pytest                                               # includes the tenant-isolation tests
+```
+
+Create the first business and owner login (asks for a hidden password):
+
+```bash
+python -m app.create_owner
 ```
 
 Stop it with `docker compose --env-file backend/.env stop db`. Your data stays in a Docker volume.

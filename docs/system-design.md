@@ -1,0 +1,180 @@
+# System design
+
+How the system fits together and why. For the tools and libraries, see [tech-decisions.md](tech-decisions.md). For security details, see [security.md](security.md).
+
+**Status key:** ✅ built and tested · 🔜 planned (not built yet)
+
+---
+
+## 1. What the system does
+
+A multi-tenant web app for small pest control businesses. Customer #1 is a friend's business in Ahmedabad.
+
+His real workflow (from [friend-answers.md](friend-answers.md)):
+
+```
+Customer calls → site visit + measure rooms → quote (area × rate per service)
+   → customer agrees → pick date + free technician → technician does the job
+   → bill with warranty → payment (cash/UPI) → technician's fixed cut
+```
+
+One job gives 2-3 years of relief, so this is **one-time jobs with a warranty, not recurring contracts**. That shaped the whole data model.
+
+**Pain the app solves:** the diary can't answer "did we treat this house, and is it still under warranty?" without a person remembering. Search by name/phone and warranty-expiry reminders solve that.
+
+## 2. Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser["Browser / phone (PWA) 🔜"]
+        UI["React + TypeScript"]
+    end
+    subgraph Server["Backend (FastAPI) ✅"]
+        MW["Security headers + CORS"]
+        AUTH["Auth: login, session, roles ✅"]
+        API["Business endpoints 🔜<br/>customers, quotes, jobs, bills"]
+        TDB["tenant_db dependency ✅"]
+    end
+    DB[("PostgreSQL ✅<br/>row-level security")]
+    FILES[("Private file storage 🔜<br/>job photos")]
+    WA["WhatsApp click-to-send link 🔜"]
+
+    UI -- "HTTPS + HttpOnly cookie" --> MW --> AUTH --> API --> TDB --> DB
+    API --> FILES
+    UI -. "opens wa.me link" .-> WA
+```
+
+Three layers, deliberately simple: a React frontend, one FastAPI backend, one PostgreSQL database. No queues, caches, or microservices in v1. There is nothing a single small business needs that these three can't do.
+
+**API reference:** every endpoint is listed in [api-endpoints.md](api-endpoints.md) and fully described in [openapi.json](openapi.json). Both are generated from the code. Try them live at `/docs` in development.
+
+## 3. Request lifecycle (the most important diagram)
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as FastAPI
+    participant D as PostgreSQL
+    B->>A: POST /auth/login (phone, password)
+    A->>D: find user by phone
+    A->>A: argon2 verify, lockout check
+    A-->>B: Set-Cookie session (HttpOnly, SameSite=Lax)
+    B->>A: GET /customers (cookie sent automatically)
+    A->>D: find session by hash of cookie value (not expired?)
+    A->>D: user still active?
+    A->>D: BEGIN; set app.business_id = user's business
+    A->>D: SELECT ... FROM customers
+    D-->>A: only rows of that business (row-level security)
+    A-->>B: JSON
+```
+
+Key idea: **the business id never comes from the client.** It comes from the user's row in the database.
+
+## 4. Multi-tenancy: three layers of defence ✅
+
+One business must never see another's data. We don't rely on a single check:
+
+| Layer | What it does | Catches |
+|---|---|---|
+| 1. App code | `tenant_db` dependency sets the business for the request | Normal use |
+| 2. Row-level security (RLS) | The database hides rows where `business_id` doesn't match `app.business_id`. If unset, it shows nothing. | A developer forgetting a filter |
+| 3. Composite foreign keys | `(business_id, customer_id)` must match, so a job can't point at another business's customer | Bad data written by a bug |
+
+Plus the guardrail test that fails if a future table with `business_id` has no RLS.
+
+**Deliberate exception:** `users` and `businesses` have no RLS, because login must find a user before it knows the business. They are protected by app code and tests.
+
+**Trade-off:** one shared database and schema is cheapest and simplest for many small tenants. A separate database per business would isolate more strongly but costs more and is harder to run. We can revisit if a large customer demands it.
+
+## 5. Data model ✅
+
+Full SQL: [backend/migrations/sql/0001_initial_schema.sql](../backend/migrations/sql/0001_initial_schema.sql).
+
+```mermaid
+erDiagram
+    businesses ||--o{ users : has
+    businesses ||--o{ customers : has
+    businesses ||--o{ services : "price list"
+    customers ||--o{ jobs : books
+    users ||--o{ jobs : "technician"
+    users ||--o{ sessions : "logged in on"
+    jobs ||--|{ job_items : "lines sold"
+    services ||--o{ job_items : "priced from"
+    jobs ||--o{ job_photos : has
+    jobs ||--o| invoices : "billed by"
+    customers ||--o{ reminders : receives
+    businesses ||--o{ audit_log : records
+```
+
+Design decisions worth explaining:
+
+- **`job_items` copies the rate and warranty months** from `services` at quote time. If he raises prices later, old quotes and bills must not change. (Snapshot pattern.)
+- **A job has several lines**, e.g. drilling treatment plus gel. A single "service" column couldn't hold that.
+- **`warranty_ends_on` is stored on each line** and set when the job completes. "Which warranties end in the next 30 days?" is then one indexed query, and that drives renewal reminders.
+- **`reminders` is a to-do list.** With click-to-send WhatsApp, a reminder stays `pending` until a person taps the link, then becomes `sent`. Moving to the official WhatsApp API later doesn't change the table.
+- **Status columns are text + CHECK**, not Postgres enums. Changing an enum is awkward; changing a CHECK is one line.
+- **Money is `numeric(10,2)`**, never floating point.
+- **No `contracts` table.** Yearly contracts (AMC) are parked until a real customer needs one.
+- **`audit_log` is append-only.** The app role can insert and read but not update or delete.
+
+## 6. Job lifecycle 🔜 (statuses exist in the schema)
+
+```mermaid
+stateDiagram-v2
+    [*] --> quoted: site visit + price
+    quoted --> scheduled: customer agrees, technician + date assigned
+    scheduled --> completed: technician marks done
+    quoted --> cancelled
+    scheduled --> cancelled
+    completed --> [*]
+```
+
+On `completed`: set `completed_at`, compute each line's `warranty_ends_on`, create the invoice, and create the warranty-expiry reminder.
+Rescheduling just changes `scheduled_date` (no new status). Missed visits are cancelled and re-quoted. Revisit if real use shows this is too simple.
+
+## 7. Authentication and sessions ✅
+
+- Login id is the **phone number** (globally unique), password hashed with argon2id.
+- **Server-side sessions.** Login creates a random 256-bit token, sent as an `HttpOnly`, `SameSite=Lax` cookie (`Secure` and `__Host-` prefix in production), valid 12 hours. The `sessions` table stores only a SHA-256 hash of it.
+- Every request looks the session up in the database. Logging out, deactivating a user, or `revoke_all_sessions` ends access at once. A copied cookie dies the moment the session row is deleted.
+- Each login creates its own session row, so logging out on the phone leaves the laptop logged in.
+- 5 failed logins lock the account for 15 minutes. Every failure returns the same message.
+- Roles (`owner`, `staff`, `technician`) are enforced on the server by `require_role`.
+- `sessions` has no `business_id` and no row-level security, the same deliberate exception as `users`: it is looked up before the business is known. A 256-bit random token cannot be guessed.
+
+**Why not JWT?** We started with a signed token (JWT), but a JWT can't be cancelled before it expires, so logout was weak. Current guidance favours server-side sessions for a first-party web app. We moved on 2026-12-17. The cost is one extra database lookup per request, which a single indexed query makes negligible here.
+
+**Known gaps** (tracked in [security.md](security.md)): no per-IP rate limit, no 2FA, no password reset, and no "active devices" screen yet.
+
+## 8. Planned features and how they'll work 🔜
+
+- **Technician view:** a technician sees only jobs where `technician_id` is theirs and `scheduled_date` is today. Mark done with notes and photos. Works on a phone browser (PWA), online only in v1.
+- **Photos:** upload to private storage under a random key. Check type and size, re-encode, strip location data. Show via short-lived signed links. The database stores only the key.
+- **Bill PDF:** server-side, from the job, its lines, and the business settings (name, UPI id, warranty text). User text is escaped.
+- **Reminders:** a daily job creates `pending` reminders (day-before confirmation, follow-up, warranty expiry). A person taps a `wa.me` link with a pre-filled message. Free, and a human sends it.
+- **Technician cut:** `technician_cut` is a fixed amount per job, with `technician_paid_at` to track payout.
+- **AI (phase 2):** enquiry understanding, technician notes to customer report. A human approves any AI-written message before it reaches a customer, minimal data goes to the model, and inputs, outputs, and cost are logged. Compare at least two models on a small test set first.
+- **Deployment:** small paid host with managed Postgres and HTTPS. Not on a free tier that expires. Daily backups with one tested restore.
+
+## 9. Scaling thinking (for interviews)
+
+Today's design comfortably serves hundreds of small businesses on one modest server and database. The first bottlenecks would be:
+1. Database connections: add a connection pooler.
+2. PDF generation and photo processing: move to a background worker.
+3. Reminders: already batch-style, so easy to move to a scheduled worker.
+
+We don't build any of that until real usage shows it's needed.
+
+## 10. Open questions
+
+- How should rescheduled and missed visits be tracked if he wants history? (Possible `job_events` table.)
+- Do yearly contracts come soon enough to design for now? (Currently parked.)
+- Per-business invoice numbering and GST: not confirmed with him yet.
+- Does the technician need offline mode? (Out of scope for v1.)
+
+## 11. Short answers for interviews
+
+- **Why one database with RLS, not a database per tenant?** Cheapest and simplest for many small tenants, with isolation enforced by the database itself and tested.
+- **What if a developer forgets a `WHERE business_id`?** RLS returns nothing for the wrong business, and a test fails if a table lacks RLS.
+- **Why copy the rate into `job_items`?** So changing the price list never rewrites history.
+- **What would you change at scale?** Add a connection pooler, move PDFs and photos to workers, and consider read replicas.

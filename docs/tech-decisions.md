@@ -1,0 +1,143 @@
+# Technical decisions: what we use and why
+
+A reference list of every tool and library in the project, why it was picked, what else was possible, and what it costs us. For how the pieces fit together, see [system-design.md](system-design.md).
+
+**Status key:** ✅ in use · 🔜 planned
+
+---
+
+## Stack at a glance
+
+| Area | Choice | Status |
+|---|---|---|
+| Language | Python 3.13 | ✅ |
+| Web framework | FastAPI + Uvicorn | ✅ |
+| Validation / config | Pydantic, pydantic-settings | ✅ |
+| Database | PostgreSQL 16 | ✅ |
+| DB driver | psycopg 3 | ✅ |
+| Query layer | SQLAlchemy 2 (engine + `text()` SQL) | ✅ |
+| Migrations | Alembic with plain SQL files | ✅ |
+| Password hashing | argon2-cffi (argon2id) | ✅ |
+| Sessions | Random token in an `HttpOnly` cookie, hash stored in a `sessions` table | ✅ |
+| Tests | pytest + FastAPI TestClient (httpx) | ✅ |
+| Local DB | Docker Compose | ✅ |
+| API docs | OpenAPI + Swagger UI, exported to `docs/openapi.json` | ✅ |
+| Secret scanning | gitleaks via pre-commit | ✅ |
+| Frontend | React + TypeScript, as a PWA | 🔜 |
+| Messaging | WhatsApp click-to-send links | 🔜 |
+| PDFs, file storage, hosting | not chosen yet | 🔜 |
+
+---
+
+## Decisions
+
+### Python + FastAPI
+- **Why:** Python is where the AI work will happen (phase 2), so one language covers the core and the AI. FastAPI gives fast development, automatic request validation, and automatic API docs. It's a common choice in job listings for AI-integration roles.
+- **Alternatives:** Node.js/Express (already known), Go, .NET.
+- **Cost:** Slower raw speed than Go, and weaker typing than TypeScript. Irrelevant at this scale.
+- **Decision rule:** we stay on FastAPI. No "fallback to Node" debate.
+
+### Python 3.13 (not the Mac's default 3.9)
+- **Why:** 3.9 is past end-of-life and crashed on modern syntax (`str | None`). 3.13 was already installed.
+- **Lesson:** the README now states "Python 3.10 or newer".
+
+### Pydantic and pydantic-settings
+- **Why:** Pydantic validates every incoming request (types, lengths). pydantic-settings reads configuration from environment variables, so no secrets live in code.
+- **Cost:** none worth noting.
+
+### PostgreSQL 16
+- **Why:** reliable, relational data (customers → jobs → lines → invoices), strong constraints, and **row-level security**, which is the core of our multi-tenant safety. `pgvector` is available later if search is needed.
+- **Alternatives:** MySQL (no real RLS), MongoDB (this data is relational), SQLite (no RLS, not for multi-user).
+- **Cost:** needs a managed host in production. Plan for backups.
+
+### Row-level security + composite foreign keys
+- **Why:** so the database itself enforces that one business can't see or link to another's data, even if our code has a bug.
+- **Cost:** every request must set `app.business_id` (done in one place, `tenant_db`), and the app must connect as a limited role (`app_user`), not the owner. Slightly more setup, much stronger safety.
+
+### psycopg 3
+- **Why:** the modern, maintained Postgres driver for Python, and it's what SQLAlchemy 2 recommends.
+- **Gotcha we hit:** it reads `%I` inside SQL strings as a placeholder, which broke our migration. We now send the migration file through a plain cursor with no parameters.
+
+### SQLAlchemy 2, used with plain SQL (`text()`) for now
+- **Why:** we use SQLAlchemy for the connection pool and transactions, and write SQL with bound parameters. No string-built SQL anywhere, which prevents SQL injection. Plain SQL keeps the code easy to read and explain.
+- **Honest note:** we have **no ORM models yet**. If the code grows a lot of repeated queries we may add models later. That is a deliberate "keep it simple first" choice, not an oversight.
+
+### Alembic with plain SQL migrations
+- **Why:** Alembic is the standard migration tool for SQLAlchemy and gives versioned, repeatable, reversible database changes. Our first migration reads a plain `.sql` file because it uses Postgres features Alembic can't auto-generate (RLS policies, roles, grants).
+- **Rules:** migrations run as the table **owner** role (`pest_owner`). The running app uses `app_user`. Every new business table needs its composite keys, RLS policy, and grants. A test fails if RLS is missing.
+- **Tested:** upgrade, downgrade to nothing, and upgrade again all work.
+
+### argon2id for passwords (argon2-cffi)
+- **Why:** the current first choice in OWASP's password storage guidance. It is deliberately slow and memory-hungry, so stolen hashes are expensive to crack. Passwords are never stored or logged.
+- **Alternatives:** bcrypt (older, fine for legacy), scrypt, PBKDF2 (for compliance needs).
+- **Cost:** a login takes tens of milliseconds of CPU on purpose.
+- **Verified 2026-12-17:** the library's defaults are 3 iterations, 64 MiB memory, 4 lanes. That is stronger than OWASP's stated minimum (19 MiB, 2 iterations, 1 lane). Re-check if the library or OWASP changes.
+
+### Server-side sessions in an `HttpOnly` cookie (Python's `secrets` + SHA-256)
+- **Why:** the cookie can't be read by JavaScript, so a script-injection bug can't steal the session. `SameSite=Lax` plus an `Origin` check blocks cross-site request forgery. `Secure` and the `__Host-` cookie prefix turn on in production.
+- **How it works:** login makes a random 256-bit token (`secrets.token_urlsafe(32)`). The browser gets the token. The database `sessions` table gets only its **SHA-256 hash**, so a database leak doesn't give attackers working sessions. A fast hash is fine here, unlike for passwords, because the token is already random and can't be brute-forced.
+- **What it buys us:** logout deletes the row, so a copied cookie dies immediately. Deactivating a user, or `revoke_all_sessions`, also takes effect at once.
+- **Alternative we replaced (JWT):** a signed token can't be cancelled before it expires. Current guidance favours server-side sessions for a first-party web app talking to its own backend. JWT fits better for service-to-service or third-party API access.
+- **Cost:** one indexed database lookup per request.
+
+### OpenAPI / Swagger docs, saved in git
+- **What:** FastAPI generates an OpenAPI spec and a Swagger page at `/docs` from our code. We improved it: a description with "how to try it", typed responses, documented error codes, and the cookie login marked on protected endpoints.
+- **Tracking:** `python -m app.export_openapi` writes `docs/openapi.json` (full spec) and `docs/api-endpoints.md` (readable table). Both are committed, so every API change shows up in a git diff. Tests fail if the files are stale, or if an endpoint has no `summary=`/`tags=`. That keeps the docs from drifting.
+- **Why this way:** the spec comes from the code, never written by hand, so it can't lie. It also lets a frontend or a tool generate a typed client later.
+- **Safety:** `/docs` and `/openapi.json` are off in production (verified: 404).
+- **Gotcha we hit:** browsers send the API's own address as `Origin` when you press "Try it out", and our CSRF check refused it. In development we now also allow the API's own address. Another website is still refused (tested).
+- **Limit:** the "Authorize" padlock doesn't do anything for our cookie login. Use `POST /auth/login` instead, as the page's description explains. The spec must be exported in development mode, because production uses a different cookie name.
+
+### Generic login errors, dummy hash, lockout
+- **Why:** an attacker must not learn which phone numbers have accounts. We return one message and do equal work for unknown users. After 5 failures the account locks for 15 minutes.
+- **Gotcha we hit and fixed:** the failure counter must be committed **before** the 401 is raised. Raising inside the transaction rolls the counter back and gives unlimited guesses.
+
+### pytest + FastAPI TestClient
+- **Why:** fast tests that hit the real database as the real limited role, so they prove the actual security behaviour. 32 tests pass.
+- **How we avoid hollow tests:** we deliberately broke two security rules (skipping the token-version check, skipping tenant scoping) and confirmed the right tests failed.
+
+### Docker Compose for the local database
+- **Why:** a throwaway Postgres that matches production, with no changes to the Mac's own PostgreSQL. It listens only on `127.0.0.1:5436`. Passwords come from the git-ignored `backend/.env`.
+- **Gotcha:** ports 5432 and 5434 were already in use on this machine, which is why 5436 was chosen.
+
+### gitleaks as a pre-commit hook
+- **Why:** blocks any commit that contains a key or password. It passed on the first commit.
+- **Rule reminders:** `.env` is git-ignored, and only `.env.example` with placeholders is committed. No real customer data, ever.
+
+### React + TypeScript, as a PWA 🔜
+- **Why:** it's your strongest skill and is what the job market asks for. A PWA means technicians "install" it from the browser, with no app-store work, and the owner uses the same app on a laptop.
+- **Out of scope for v1:** native apps and offline mode.
+
+### WhatsApp click-to-send links 🔜
+- **Why:** free, and a person taps send, so there's no template approval or per-message cost. Meta's official API (about ₹0.115 per utility message in India before GST, plus provider markup, as of the Dec 2026 brief, so re-check) can replace it later when volume justifies it.
+- **Cost:** reminders aren't fully automatic. A person must tap.
+
+### Not chosen yet 🔜
+PDF generator, file storage for photos, hosting provider, background-job tool. We decide these when the feature that needs them is next, so we pick with real requirements.
+
+---
+
+## Decision log
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-17 | Stack: React + TS, FastAPI, PostgreSQL, Alembic | Matches job market and the AI plan |
+| 2026-12-17 | Drop recurring `contracts` for v1; model one-time jobs with warranty | Friend's real workflow |
+| 2026-12-17 | Tenant safety at the database level (RLS + composite keys) | A forgotten `WHERE` must not leak data |
+| 2026-12-17 | Docker for the test database, port 5436 | Keep the Mac's own Postgres untouched |
+| 2026-12-17 | Phone number as the login id, globally unique | Login must find the business from it |
+| 2026-12-17 | First version: signed JWT in a cookie, re-checked in the DB each request | Quick to build, but logout couldn't cancel a copied cookie |
+| 2026-12-17 | Commit the OpenAPI spec and an endpoint table, generated by `python -m app.export_openapi`, guarded by tests | Track API changes in git; docs can't drift from code |
+| 2026-12-17 | **Replaced with server-side sessions** (hashed token in `sessions` table); removed PyJWT, `SECRET_KEY`, and `users.token_version` | Real logout, matches 2026 guidance, less to configure. Migration 0002 |
+
+## Bugs we hit and what they taught
+
+| Problem | Cause | Lesson |
+|---|---|---|
+| Tests crashed on import | Mac's default Python 3.9 doesn't support `str \| None` | Pin and document the Python version |
+| Alembic couldn't find `app` | Python path not set | Add `prepend_sys_path` |
+| Migration failed on `%I` | Driver treats `%` as a placeholder | Send raw SQL through a plain cursor |
+| `app_user` could read Alembic's table | Blanket `GRANT ... ON ALL TABLES` | Grant least privilege, then revoke extras |
+| Port 5433 clash | Something else bound it | Check ports before choosing one |
+| Author email wrong on first commit | Work email in git config | Check `git config user.email` per repo |
+| Swagger "Try it out" login would have been refused | CSRF check didn't allow the API's own address as `Origin` | Test the real browser flow, not just the test client |
