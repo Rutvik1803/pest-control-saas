@@ -14,5 +14,11 @@ class Settings(BaseSettings):
     # Migrations connect as the table owner. Used only by Alembic, never by the running app.
     migration_database_url: str | None = None
 
+    # A login session lasts this long, then the person must log in again.
+    session_hours: int = 12
+    # After this many wrong passwords in a row the account locks for lockout_minutes.
+    max_failed_logins: int = 5
+    lockout_minutes: int = 15
+
 
 settings = Settings()

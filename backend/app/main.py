@@ -1,16 +1,41 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.auth import router as auth_router
 from app.config import settings
 
 is_production = settings.environment == "production"
 
+API_DESCRIPTION = """
+Backend for the pest control management app: customers, quotes, jobs, bills, and reminders.
+
+### How to try it here
+1. Open **POST /auth/login**, press **Try it out**, enter a phone and password, and **Execute**.
+2. Your browser keeps the session cookie automatically. You do **not** need the *Authorize* button.
+3. Now try any other endpoint, for example **GET /auth/me**.
+4. **POST /auth/logout** ends the session.
+
+### Good to know
+- Every endpoint that touches business data only ever sees the logged-in user's own business.
+- Errors use the shape `{"detail": "..."}`. A `422` means the request body was invalid.
+- This page exists in development only. It is switched off in production.
+- A copy of this spec is saved in `docs/openapi.json`, and a readable list in `docs/api-endpoints.md`.
+"""
+
 app = FastAPI(
     title="Pest Control API",
+    version="0.1.0",
+    description=API_DESCRIPTION,
+    openapi_tags=[
+        {"name": "auth", "description": "Log in, log out, and find out who is logged in."},
+        {"name": "system", "description": "Health checks for monitoring."},
+    ],
     # The interactive API docs help in development but should not be public in production.
     docs_url=None if is_production else "/docs",
     redoc_url=None,
     openapi_url=None if is_production else "/openapi.json",
+    # Open every endpoint ready to try, and show how long each request took.
+    swagger_ui_parameters={"tryItOutEnabled": True, "displayRequestDuration": True},
 )
 
 app.add_middleware(
@@ -31,6 +56,9 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-@app.get("/health")
+app.include_router(auth_router)
+
+
+@app.get("/health", tags=["system"], summary="Is the server alive?")
 def health():
     return {"status": "ok"}
