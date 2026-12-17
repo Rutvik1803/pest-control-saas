@@ -25,6 +25,7 @@ All entries so far are from 2026-12-17.
 | 13 | Bandit flagged SQL built with f-strings | Rule erosion | Low |
 | 14 | The API said "saved" before it saved | **Correctness, invisible to unit tests** | **High** |
 | 15 | Gaps found but not fixed yet | Known risks | Various |
+| 16 | New tests failed in bulk because the test clean-up forgot a table | Test tooling | Low (but noisy) |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -137,6 +138,13 @@ These came out of testing and are tracked in [security.md](security.md):
 - **The 409 on a duplicate phone number** tells a logged-in owner that some business uses that number.
 - **Nothing tested in a real browser over HTTPS** yet, because there's no frontend.
 
+## 16. New tests failed in bulk because the test clean-up forgot a table
+**What we saw.** After adding the price-list tests, 57 tests errored at once with `psycopg.errors.ForeignKeyViolation`, and 63 half-deleted test businesses were left in the database.
+**Why.** The test helper deleted a hand-written list of tables when tearing down. It didn't know about the new `services` table, so deleting the business failed on a foreign key and every test left its data behind. The feature code was fine. One shared helper was wrong.
+**How we fixed it.** The helper now has one list of every table with a business id, children before parents. We removed only the leftovers that matched our test names (`test-*` and `e2e-temp`), nothing else. We also fixed an arithmetic slip in one new test (two maximum-size lines already exceed the limit).
+**What stops it coming back.** `test_test_cleanup_knows_every_table_that_has_a_business_id` reads the real database and fails, naming the missing table, whenever a new business table appears that the helper doesn't know.
+**Lesson.** When many tests fail with the same error, look for the shared cause before touching any test. Keep a list like that in one place, and add a test that checks it against reality. Only delete data you can prove you created.
+
 ---
 
 ## Patterns across all of these
@@ -146,7 +154,7 @@ These came out of testing and are tracked in [security.md](security.md):
 3. **A flaky result is a clue.** Problem 14 was 1 failure in 3 runs. Chasing it found the most serious bug.
 4. **Say the weakness out loud.** Problems 8 and 10 were found by explaining the design, before any damage.
 5. **Backtrack early and record why.** Problems 1 and 8 changed the plan. Both cost far less now than after launch.
-6. **Make rules automatic.** Problems 6, 13, and 14 each ended with a test that enforces the rule.
+6. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
 
 ## Short stories for interviews
 

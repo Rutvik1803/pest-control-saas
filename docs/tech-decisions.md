@@ -81,15 +81,21 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **Cost:** one indexed database lookup per request.
 
 ### Security checks we run
-- **Unit and integration tests** (118): pytest against the real local Postgres, as the limited `app_user` role.
-- **End-to-end probe** (`backend/scripts/e2e_check.py`, 107 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
+- **Unit and integration tests** (219): pytest against the real local Postgres, as the limited `app_user` role.
+- **End-to-end probe** (`backend/scripts/e2e_check.py`, 139 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
 - **Bandit** (static scan for insecure code patterns) and **pip-audit** (known-vulnerable dependencies): both clean on 2026-12-17. Neither is installed through `requirements.txt` or run automatically yet.
 - **Rule tests** (`tests/test_code_rules.py`): fail if anyone builds SQL with string formatting, or uses the unsafe `Depends(tenant_db)` instead of `TenantDb`.
 - **Live-server test** (`tests/test_commit_before_response.py`): starts a real server and checks the database the instant each response arrives.
 
 ### Test layout: shared helpers and conftest
 - `tests/helpers.py` builds businesses and users straight in the database (as the table owner) and logs in. `tests/conftest.py` provides the `owner`, `world`, and `client` fixtures. New test files reuse them instead of copying.
-- Every test cleans up the rows it created. 118 tests run in about 16 seconds against the real local Postgres.
+- Every test cleans up the rows it created. 219 tests run in about 35 seconds against the real local Postgres.
+
+### Money handling (`app/money.py`)
+- **Decimal, not float:** `0.1 + 0.2` is `0.30000000000000004` as floats and exactly `0.30` as decimals. Prices, rates, areas, and pay are `Decimal` in Python and `numeric(10,2)` in Postgres.
+- **Text over the wire:** the API returns `"3000.00"` (a string) so no client can lose precision. Numbers or text are accepted as input.
+- **Rounding:** half-up to the paisa per line (2.525 becomes 2.53, like a calculator; banker's rounding would give 2.52). The total is the sum of the rounded lines.
+- **Limits:** rate at most 1,000 per sq ft, area at most 50,000, so the largest line fits `numeric(10,2)`. The same limits are CHECK constraints in the database (migration 0003).
 
 ### OpenAPI / Swagger docs, saved in git
 - **What:** FastAPI generates an OpenAPI spec and a Swagger page at `/docs` from our code. We improved it: a description with "how to try it", typed responses, documented error codes, and the cookie login marked on protected endpoints.
@@ -138,6 +144,10 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-17 | Docker for the test database, port 5436 | Keep the Mac's own Postgres untouched |
 | 2026-12-17 | Phone number as the login id, globally unique | Login must find the business from it |
 | 2026-12-17 | First version: signed JWT in a cookie, re-checked in the DB each request | Quick to build, but logout couldn't cancel a copied cookie |
+| 2026-12-17 | Prices are data: a price list the owner edits (rate per sq ft per service), a calculator endpoint, and a pay amount per technician | Prices fluctuate and technicians are paid differently; the owner should not need a calculator |
+| 2026-12-17 | Money is `Decimal`, sent as text, rounded half-up per line, total = sum of rounded lines | No floating-point error, and a bill always adds up |
+| 2026-12-17 | Technician pay = fixed amount per job, per technician (`users.job_cut`), copied onto jobs later | Matches the customer's earlier answer; **assumption to confirm** |
+| 2026-12-17 | Services are switched off, never deleted | Old jobs keep pointing at them |
 | 2026-12-17 | Customers: search with `ILIKE` on name, area, and phone; no delete endpoint; owner and staff only | Simple and fast enough for one business. Deletion needs a privacy design. Technicians see only their own jobs' customers later |
 | 2026-12-17 | `PATCH` uses one fixed SQL statement with a `CASE` per field instead of building the `SET` list | Keeps the "no SQL built from strings" rule with no exceptions |
 | 2026-12-17 | All data-changing endpoints use `TenantDb` (commit before response) | Fixes a real "saved before it was saved" bug |

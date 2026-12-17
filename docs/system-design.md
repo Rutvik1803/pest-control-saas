@@ -115,6 +115,7 @@ Design decisions worth explaining:
 - **Status columns are text + CHECK**, not Postgres enums. Changing an enum is awkward; changing a CHECK is one line.
 - **Money is `numeric(10,2)`**, never floating point.
 - **No `contracts` table.** Yearly contracts (AMC) are parked until a real customer needs one.
+- **`users.job_cut`** holds each technician's own fixed pay per job (0 for everyone else). It is a default that a job copies when assigned.
 - **`audit_log` is append-only.** The app role can insert and read but not update or delete.
 
 ## 6. Job lifecycle 🔜 (statuses exist in the schema)
@@ -150,6 +151,15 @@ The diary replacement. `POST /customers`, `GET /customers?q=`, `GET /customers/{
 - **No delete in v1:** customers carry job and warranty history, and deletion needs a privacy design first.
 - **Phone numbers are not unique:** one person can have several properties and families share numbers. Duplicate detection can come later if it becomes a real problem.
 - **Isolation:** every query filters by business and row-level security backs it up (two layers, both tested).
+
+### Price list, quote calculator, and technician pay ✅
+The owner no longer needs a calculator. Prices change, so rates are **data the owner edits**, not code.
+- **Price list (`/services`):** each service has a name, pest type, a **rate per square foot**, and warranty months. The owner adds and edits them (`POST`, `PATCH`). Staff can view them. **Technicians cannot see prices at all.** There is no delete: a service that is no longer sold is switched off (`is_active`), so old jobs stay readable.
+- **Quote calculator (`POST /quotes/calculate`):** send the services and the square feet, get the price per line and the total. It uses today's rates and saves nothing. Owner and staff can use it.
+- **Exact money:** rates and prices are decimals, never floating point, and travel as text (`"3000.00"`). Each line is rounded to the paisa, half-up (like a calculator: 2.525 becomes 2.53), and the total is the sum of the rounded lines, so a bill always adds up.
+- **Limits:** a rate up to 1,000 per sq ft and an area up to 50,000 sq ft, so the biggest line (50,000,000) always fits the database money column. The API and the database enforce the same limits.
+- **Rate changes are recorded** with the old and new rate. A change affects only quotes made from now on. When jobs are built, a quote will **copy** the rate (`job_items`), so old quotes and bills never change.
+- **Technician pay:** each technician has their own fixed pay per job (`users.job_cut`), set when they are added or changed later (`PATCH /users/{id}/pay`). When jobs arrive it becomes the default `jobs.technician_cut` (copied, so later changes don't rewrite old jobs). Only the owner can see or change it. The owner can add a technician to a calculation to see the technician's pay and **what the business keeps**.
 
 ### When a change is saved ✅
 Each request that changes data runs in one database transaction. The transaction **commits before the response is sent** (`scope="function"` on the `TenantDb` dependency). If the commit fails, the client gets an error, never a false "saved". This is easy to get wrong in FastAPI and invisible to its test client, so a test runs a real server to check it.
@@ -192,6 +202,8 @@ We don't build any of that until real usage shows it's needed.
 - How should rescheduled and missed visits be tracked if he wants history? (Possible `job_events` table.)
 - Do yearly contracts come soon enough to design for now? (Currently parked.)
 - Per-business invoice numbering and GST: not confirmed with him yet.
+- **Technician pay model (assumed, confirm with the customer):** we read "technicians are paid differently" as each technician having their own *fixed amount per job*, matching his earlier answer. If pay also depends on the area or the service, add a rate per technician per service.
+- Should staff be allowed to give a discount or type a custom price on a quote? (Not in v1; the calculator uses the price list only.)
 - Does the technician need offline mode? (Out of scope for v1.)
 
 ## 11. Short answers for interviews

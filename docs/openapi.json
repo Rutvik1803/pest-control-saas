@@ -272,6 +272,24 @@
       },
       "NewMemberIn": {
         "properties": {
+          "job_cut": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "description": "Technicians only: this person's fixed pay per job. Each technician can have a different amount.",
+            "examples": [
+              "500.00"
+            ],
+            "title": "Job Cut"
+          },
           "name": {
             "examples": [
               "Ramesh Patel"
@@ -314,6 +332,364 @@
         "title": "NewMemberIn",
         "type": "object"
       },
+      "PayUpdate": {
+        "properties": {
+          "job_cut": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "The technician's new fixed pay per job.",
+            "examples": [
+              "600.00"
+            ],
+            "title": "Job Cut"
+          }
+        },
+        "required": [
+          "job_cut"
+        ],
+        "title": "PayUpdate",
+        "type": "object"
+      },
+      "QuoteIn": {
+        "properties": {
+          "lines": {
+            "description": "One line per service, for example drilling plus gel.",
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineIn"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Owner only. Add a technician to also see their pay and what the business keeps.",
+            "title": "Technician Id"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "QuoteIn",
+        "type": "object"
+      },
+      "QuoteLineIn": {
+        "properties": {
+          "area_sqft": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 50000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Square feet. Up to 2 decimal places, at most 50,000.",
+            "examples": [
+              "1200"
+            ],
+            "title": "Area Sqft"
+          },
+          "service_id": {
+            "examples": [
+              1
+            ],
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "title": "Service Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service_id",
+          "area_sqft"
+        ],
+        "title": "QuoteLineIn",
+        "type": "object"
+      },
+      "QuoteLineOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "area_sqft": {
+            "title": "Area Sqft",
+            "type": "string"
+          },
+          "rate_per_sqft": {
+            "title": "Rate Per Sqft",
+            "type": "string"
+          },
+          "service_id": {
+            "title": "Service Id",
+            "type": "integer"
+          },
+          "service_name": {
+            "title": "Service Name",
+            "type": "string"
+          },
+          "warranty_months": {
+            "title": "Warranty Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service_id",
+          "service_name",
+          "area_sqft",
+          "rate_per_sqft",
+          "amount",
+          "warranty_months"
+        ],
+        "title": "QuoteLineOut",
+        "type": "object"
+      },
+      "QuoteOut": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "owner_keeps": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Owner only: total minus the technician's pay.",
+            "title": "Owner Keeps"
+          },
+          "technician_cut": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Owner only, and only if technician_id was sent.",
+            "title": "Technician Cut"
+          },
+          "total": {
+            "description": "What to tell the customer.",
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines",
+          "total"
+        ],
+        "title": "QuoteOut",
+        "type": "object"
+      },
+      "ServiceIn": {
+        "properties": {
+          "name": {
+            "examples": [
+              "Cockroach - drilling treatment"
+            ],
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pest_type": {
+            "enum": [
+              "cockroach",
+              "termite",
+              "rodent",
+              "other"
+            ],
+            "title": "Pest Type",
+            "type": "string"
+          },
+          "rate_per_sqft": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Price per square foot, in rupees. Up to 2 decimal places.",
+            "examples": [
+              "2.50"
+            ],
+            "title": "Rate Per Sqft"
+          },
+          "warranty_months": {
+            "default": 0,
+            "examples": [
+              24
+            ],
+            "maximum": 120.0,
+            "minimum": 0.0,
+            "title": "Warranty Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "pest_type",
+          "rate_per_sqft"
+        ],
+        "title": "ServiceIn",
+        "type": "object"
+      },
+      "ServiceOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pest_type": {
+            "enum": [
+              "cockroach",
+              "termite",
+              "rodent",
+              "other"
+            ],
+            "title": "Pest Type",
+            "type": "string"
+          },
+          "rate_per_sqft": {
+            "title": "Rate Per Sqft",
+            "type": "string"
+          },
+          "warranty_months": {
+            "title": "Warranty Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "pest_type",
+          "rate_per_sqft",
+          "warranty_months",
+          "is_active"
+        ],
+        "title": "ServiceOut",
+        "type": "object"
+      },
+      "ServiceUpdate": {
+        "description": "Send only what changes. A new rate applies to quotes made from now on.",
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "false = no longer sold; it disappears from the list and from quotes.",
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "pest_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cockroach",
+                  "termite",
+                  "rodent",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pest Type"
+          },
+          "rate_per_sqft": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Per Sqft"
+          },
+          "warranty_months": {
+            "anyOf": [
+              {
+                "maximum": 120.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Months"
+          }
+        },
+        "title": "ServiceUpdate",
+        "type": "object"
+      },
       "TeamMemberOut": {
         "properties": {
           "created_at": {
@@ -328,6 +704,10 @@
           "is_active": {
             "title": "Is Active",
             "type": "boolean"
+          },
+          "job_cut": {
+            "title": "Job Cut",
+            "type": "string"
           },
           "name": {
             "title": "Name",
@@ -353,6 +733,7 @@
           "phone",
           "role",
           "is_active",
+          "job_cut",
           "created_at"
         ],
         "title": "TeamMemberOut",
@@ -941,6 +1322,335 @@
         ]
       }
     },
+    "/quotes/calculate": {
+      "post": {
+        "description": "Owner or staff. Send the services and the square feet for each, and get the price per line and the total, using today's price list. Nothing is saved. Amounts are returned as text such as `\"3000.00\"` so no rounding error can creep in.\n\nThe owner can also pass a `technician_id` to see that technician's pay and what the business keeps.",
+        "operationId": "calculate_quotes_calculate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner can include a technician's pay."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A service or technician was not found in your business, or is switched off."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "A number is out of range, or the total is too large."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Calculate the price",
+        "tags": [
+          "quotes"
+        ]
+      }
+    },
+    "/services": {
+      "get": {
+        "description": "Owner or staff. Services that are switched off are hidden unless you ask for them.",
+        "operationId": "list_services_services_get",
+        "parameters": [
+          {
+            "description": "Also show services that are switched off",
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also show services that are switched off",
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceOut"
+                  },
+                  "title": "Response List Services Services Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Prices are visible to the owner and office staff only."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Show the price list",
+        "tags": [
+          "price list"
+        ]
+      },
+      "post": {
+        "description": "Owner only. For example: name 'Cockroach - drilling treatment', rate 2.50 per sq ft, warranty 24 months.",
+        "operationId": "add_service_services_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can change prices."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "You already have a service with that name."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Add a service to the price list",
+        "tags": [
+          "price list"
+        ]
+      }
+    },
+    "/services/{service_id}": {
+      "patch": {
+        "description": "Owner only. Send only the fields to change. A new rate applies to quotes made from now on; quotes and jobs that already exist keep the rate they were made with. Every rate change is recorded.",
+        "operationId": "change_service_services__service_id__patch",
+        "parameters": [
+          {
+            "description": "Service id",
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "description": "Service id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Service Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can change prices."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such service in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "You already have a service with that name."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Change a service or its price",
+        "tags": [
+          "price list"
+        ]
+      }
+    },
     "/users": {
       "get": {
         "description": "Owner only. Everyone in your business, including people whose access is switched off.",
@@ -1155,6 +1865,104 @@
         ]
       }
     },
+    "/users/{user_id}/pay": {
+      "patch": {
+        "description": "Owner only. Each technician has their own fixed pay per job. The new amount is used for jobs assigned from now on. Jobs already created keep the amount they were given.",
+        "operationId": "set_pay_users__user_id__pay_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only technicians have a per-job pay."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can manage the team."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such team member in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Set a technician's pay per job",
+        "tags": [
+          "team"
+        ]
+      }
+    },
     "/users/{user_id}/reactivate": {
       "post": {
         "description": "Owner only. Lets the person log in again. This also clears a lockout from too many wrong passwords, so it doubles as the way to unlock a team member.",
@@ -1246,6 +2054,14 @@
     {
       "description": "Customer records: add, search by name, phone or area, view, and edit.",
       "name": "customers"
+    },
+    {
+      "description": "The owner sets the rate per square foot for each service. Staff can see it.",
+      "name": "price list"
+    },
+    {
+      "description": "Type the square feet, see the final price. Nothing is saved.",
+      "name": "quotes"
     },
     {
       "description": "Health checks for monitoring.",
