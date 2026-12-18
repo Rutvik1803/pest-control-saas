@@ -14,6 +14,15 @@ class Settings(BaseSettings):
     # Migrations connect as the table owner. Used only by Alembic, never by the running app.
     migration_database_url: str | None = None
 
+    # The longest any single request may take before the visitor gets a clean 504.
+    request_timeout_seconds: int = 30
+
+    # How long the app waits for the database before giving up, so a database problem becomes a quick,
+    # clean "try again" instead of a request that hangs.
+    db_connect_timeout_seconds: int = 5
+    # Longest a single query may run. A runaway query (for example a huge search) is cancelled.
+    db_statement_timeout_ms: int = 15000
+
     # 'Today' for jobs and warranties is today in this time zone (an IANA name).
     business_timezone: str = "Asia/Kolkata"
 

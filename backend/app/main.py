@@ -1,7 +1,10 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import DataError
+from sqlalchemy.exc import DataError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from app.auth import router as auth_router
 from app.business import router as business_router
@@ -14,8 +17,10 @@ from app.jobs import router as jobs_router
 from app.payouts import router as payouts_router
 from app.quotes import router as quotes_router
 from app.services import router as services_router
+from app.timeouts import RequestTimeoutMiddleware
 from app.users import router as users_router
 
+logger = logging.getLogger("app")
 is_production = settings.environment == "production"
 
 API_DESCRIPTION = """
@@ -59,6 +64,10 @@ app = FastAPI(
     swagger_ui_parameters={"tryItOutEnabled": True, "displayRequestDuration": True},
 )
 
+# Added FIRST, so it sits innermost: a 504 it produces still passes through the CORS and security-header
+# layers below on its way out.
+app.add_middleware(RequestTimeoutMiddleware, seconds=settings.request_timeout_seconds)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -66,6 +75,18 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Content-Type"],
 )
+
+
+@app.exception_handler(OperationalError)
+@app.exception_handler(InterfaceError)
+@app.exception_handler(PoolTimeoutError)
+async def database_unavailable(request: Request, exc: Exception):
+    """The database is down, too slow, or out of connections. Answer 503 with a plain "try again" and a
+    Retry-After hint. The reason goes to the server log only: never to the user (it can contain hosts or
+    queries)."""
+    logger.warning("database unavailable: %s", type(exc).__name__)
+    return JSONResponse(status_code=503, content={"detail": "The service is temporarily unavailable. Please try again in a moment."},
+                        headers={"Retry-After": "5"})
 
 
 @app.exception_handler(DataError)
