@@ -97,7 +97,7 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 27 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+        check("openapi lists all 32 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
                                                     "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
                                                     "/customers", "/customers/{customer_id}", "/services", "/services/{service_id}",
                                                     "/quotes/calculate", "/users/{user_id}/pay", "/jobs", "/jobs/{job_id}",
@@ -105,7 +105,8 @@ def main():
                                                     "/my/jobs/{job_id}", "/my/jobs/{job_id}/complete", "/business", "/invoices",
                                                     "/invoices/{invoice_id}", "/invoices/{invoice_id}/bill",
                                                     "/invoices/{invoice_id}/pay", "/invoices/{invoice_id}/undo-payment",
-                                                    "/jobs/{job_id}/invoice"}, str(paths))
+                                                    "/jobs/{job_id}/invoice", "/payouts/summary", "/payouts/jobs",
+                                                    "/payouts/jobs/{job_id}", "/payouts/pay", "/payouts/undo"}, str(paths))
         if "server" in r.headers:
             note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
 
@@ -573,6 +574,95 @@ def main():
         check("invoice and business changes from an evil origin -> 403", ev == [403] * 4, str(ev))
         check("invoice actions are audited", db.execute("SELECT count(DISTINCT action) FROM audit_log WHERE business_id=%s AND action IN ('invoice_created','invoice_paid','invoice_payment_undone','business_updated')", (A["b"],)).fetchone()[0] == 4)
 
+        section("7f. Technician payouts")
+        owed = db.execute("SELECT count(*), COALESCE(sum(technician_cut),0) FROM jobs WHERE technician_id=%s AND status='completed' AND technician_paid_at IS NULL", (tmain["id"],)).fetchone()
+        summ = {r["technician_id"]: r for r in j(boss.get("/payouts/summary"))}
+        check("summary matches the database for the technician's unpaid jobs and total",
+              summ[tmain["id"]]["unpaid_jobs"] == owed[0] and summ[tmain["id"]]["unpaid_total"] == f"{owed[1]:.2f}", f"{summ[tmain['id']]} vs {owed}")
+        real_techs = {r[0] for r in db.execute("SELECT id FROM users WHERE business_id=%s AND role='technician'", (A["b"],)).fetchall()}
+        check("summary lists exactly the business's technicians (no owner or staff)", set(summ) == real_techs and len(real_techs) >= 4, f"{set(summ)} vs {real_techs}")
+        ids_unpaid = [x["job_id"] for x in j(boss.get("/payouts/jobs", params={"technician_id": tmain["id"], "limit": 200}))]
+        check("unpaid job list is the same size as the summary says", len(ids_unpaid) == owed[0] and len(ids_unpaid) >= 8, str(len(ids_unpaid)))
+        check("staff and technician cannot see payouts (403)", stf3.get("/payouts/summary").status_code == 403 and tech3.get("/payouts/summary").status_code == 403
+              and stf3.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": ids_unpaid[:1]}).status_code == 403)
+        check("anonymous cannot see payouts (401)", client().get("/payouts/summary").status_code == 401)
+
+        batch = ids_unpaid[:5]
+        stale = boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": batch, "expected_total": "1.00"})
+        check("a stale expected_total is refused (409) and nothing changes", stale.status_code == 409
+              and db.execute("SELECT count(*) FROM jobs WHERE id = ANY(%s) AND technician_paid_at IS NOT NULL", (batch,)).fetchone()[0] == 0)
+        check("one bad job in the batch refuses the whole batch (409)", boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": batch + [999999999]}).status_code == 409
+              and db.execute("SELECT count(*) FROM jobs WHERE id = ANY(%s) AND technician_paid_at IS NOT NULL", (batch,)).fetchone()[0] == 0)
+
+        def race_pay(_):
+            with client() as oc:
+                login(oc, A["phone"], A["pw"])
+                return oc.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": batch}).status_code
+        with cf.ThreadPoolExecutor(8) as ex:
+            codes = list(ex.map(race_pay, range(8)))
+        check("8 simultaneous payouts of the same jobs: exactly one wins (200), the rest 409", sorted(codes) == [200] + [409] * 7, str(sorted(codes)))
+        paid_rows = db.execute("SELECT count(*), COALESCE(sum(technician_cut),0) FROM jobs WHERE id = ANY(%s) AND technician_paid_at IS NOT NULL", (batch,)).fetchone()
+        check("the 5 jobs are paid once (3252.50) and the audit log has one payout entry",
+              paid_rows[0] == 5 and f"{paid_rows[1]:.2f}" == "3252.50"
+              and db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND action='technician_paid'", (A["b"],)).fetchone()[0] == 1, str(paid_rows))
+
+        missed = []
+        for jid_ in ids_unpaid[5:8]:
+            rp = boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": [jid_]})
+            stored = db.execute("SELECT technician_paid_at IS NOT NULL FROM jobs WHERE id=%s", (jid_,)).fetchone()[0]
+            if rp.status_code != 200 or not stored:
+                missed.append(jid_)
+        check("a payout is already saved when the response arrives (3 times)", missed == [], str(missed))
+
+        check("staff cannot undo a payout (403)", stf3.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}).status_code == 403)
+        check("owner undoes a payout, the jobs are unpaid again", boss.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}).status_code == 200
+              and db.execute("SELECT count(*) FROM jobs WHERE id = ANY(%s) AND technician_paid_at IS NULL", (batch,)).fetchone()[0] == 5)
+        check("undoing jobs that are not paid is refused (409)", boss.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}).status_code == 409)
+
+        fixme = ids_unpaid[8]
+        r = boss.patch(f"/payouts/jobs/{fixme}", json={"technician_cut": "700.00"})
+        check("owner corrects the pay on one unpaid job", r.status_code == 200 and j(r)["technician_cut"] == "700.00")
+        check("pay cannot be corrected once paid out (409)", boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": [fixme]}).status_code == 200
+              and boss.patch(f"/payouts/jobs/{fixme}", json={"technician_cut": "1.00"}).status_code == 409)
+
+        hostile_pay = {
+            "empty list": {"technician_id": tmain["id"], "job_ids": []},
+            "201 ids": {"technician_id": tmain["id"], "job_ids": list(range(1, 202))},
+            "huge id": {"technician_id": tmain["id"], "job_ids": [10 ** 30]},
+            "text ids": {"technician_id": tmain["id"], "job_ids": ["a'; DROP TABLE jobs;--"]},
+            "null ids": {"technician_id": tmain["id"], "job_ids": None},
+            "NaN total": {"technician_id": tmain["id"], "job_ids": [1], "expected_total": "NaN"},
+            "negative total": {"technician_id": tmain["id"], "job_ids": [1], "expected_total": "-5"},
+            "zero technician": {"technician_id": 0, "job_ids": [1]},
+            "no body": {},
+        }
+        codes = {k: boss.post("/payouts/pay", json=v).status_code for k, v in hostile_pay.items()}
+        check("hostile payout input is refused (422), never a 5xx", all(c == 422 for c in codes.values()), str(codes))
+        check("hostile pay corrections are refused (422)", all(boss.patch(f"/payouts/jobs/{ids_unpaid[9]}", json={"technician_cut": v}).status_code == 422
+                                                            for v in ("NaN", "-1", "1e999", "1000000.01", "1.234", None, "abc")))
+        check("bad list filters and ids are refused (422)", all(c == 422 for c in (
+            boss.get("/payouts/jobs", params={"technician_id": "abc"}).status_code, boss.get("/payouts/jobs", params={"technician_id": tmain["id"], "status": "owing"}).status_code,
+            boss.get("/payouts/jobs", params={"technician_id": tmain["id"], "limit": 201}).status_code, boss.patch("/payouts/jobs/99999999999999999999", json={"technician_cut": "1"}).status_code)))
+        check("jobs table survived the SQL text", boss.get("/jobs").status_code == 200)
+
+        r_real, r_none = bboss.get("/payouts/jobs", params={"technician_id": tmain["id"]}), bboss.get("/payouts/jobs", params={"technician_id": 999999999})
+        check("B listing A's technician -> 404, same as missing", r_real.status_code == 404 and j(r_real) == j(r_none))
+        check("B cannot pay, undo, or correct A's technician and jobs (404)", all(c == 404 for c in (
+            bboss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": ids_unpaid[10:11]}).status_code,
+            bboss.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}).status_code,
+            bboss.patch(f"/payouts/jobs/{ids_unpaid[10]}", json={"technician_cut": "1"}).status_code)))
+        check("B's payout summary has none of A's technicians", j(bboss.get("/payouts/summary")) == [])
+        check("A's technician's other jobs were not touched by B", db.execute("SELECT technician_paid_at IS NULL FROM jobs WHERE id=%s", (ids_unpaid[10],)).fetchone()[0])
+        ev = [boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": ids_unpaid[10:11]}, headers={"Origin": EVIL}).status_code,
+              boss.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}, headers={"Origin": EVIL}).status_code,
+              boss.patch(f"/payouts/jobs/{ids_unpaid[10]}", json={"technician_cut": "1"}, headers={"Origin": EVIL}).status_code]
+        check("payout changes from an evil origin -> 403", ev == [403] * 3, str(ev))
+        mine_view = j(main_c.get("/my/jobs", params={"day": today}))
+        view_keys = set().union(*[set(m) for m in mine_view]) if mine_view else {"(none)"}
+        check("technician's own view still has only the safe fields, no pay or payout state",
+              view_keys <= {"id", "status", "scheduled_date", "customer", "items", "notes", "completion_notes", "completed_at"}
+              and not any(w in k for k in view_keys for w in ("paid", "cut", "pay", "amount", "rate", "total")), str(view_keys))
+
         section("8. CSRF and CORS")
         for path, body in (("/auth/login", {"phone": A["phone"], "password": A["pw"]}), ("/auth/logout", None),
                            ("/users", {"name": "n", "phone": rand_phone(), "password": "a-long-password", "role": "staff"})):
@@ -592,7 +682,7 @@ def main():
         actions = dict(rows)
         check("audit has login_success, login_failed, user_created, user_deactivated, user_reactivated",
               all(a in actions for a in ("login_success", "login_failed", "user_created", "user_deactivated", "user_reactivated")), str(actions))
-        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated','invoice_created','invoice_paid','business_updated')", (A["b"],)).fetchone()[0]
+        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated','invoice_created','invoice_paid','business_updated','technician_paid','technician_payout_undone','job_pay_corrected')", (A["b"],)).fetchone()[0]
         check("audit rows carry no free-form personal data", leaks == 0)
         check("no plaintext password anywhere in users table",
               db.execute("SELECT count(*) FROM users WHERE business_id=ANY(%s) AND password_hash NOT LIKE '$argon2%%'", ([A["b"], B["b"]],)).fetchone()[0] == 0)

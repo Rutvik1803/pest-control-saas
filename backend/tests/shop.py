@@ -41,6 +41,10 @@ class Shop:
         assert r.status_code == 201, r.text
         return r.json()["id"]
 
+    @property
+    def today(self):
+        return TODAY()
+
     def technician(self, cut="500.00"):
         phone = random_phone()
         r = self.boss.post("/users", json={"name": f"Tech {phone[-3:]}", "phone": phone, "password": PASSWORD,
