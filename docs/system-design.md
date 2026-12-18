@@ -191,15 +191,24 @@ stateDiagram-v2
 - **A real PDF file is the next step,** not this one. Server-side PDFs need bundled fonts and text shaping so Gujarati and Hindi names print correctly, which deserves its own careful step. The bill page already holds all the content.
 - **Data:** `invoices` (already in the schema) gained database rules (paid means a payment time and method; unpaid carries none), and `businesses` gained `invoice_seq`.
 
-### Technician payouts ✅
-The owner needs to know what he owes each technician and to record when he has paid them. **Owner only**: staff and technicians get nothing here, and a technician still never sees what he is owed.
-- **What is owed:** each job already carries the technician's pay (copied when the job was made). A technician is owed that amount for every **completed** job until the owner marks it paid out (`jobs.technician_paid_at`). `GET /payouts/summary` shows each technician's unpaid jobs and total, and what has been paid. `GET /payouts/jobs` lists the jobs behind a balance, oldest first.
-- **Paying (`POST /payouts/pay`):** the owner names the jobs. It is **all or nothing**: if any named job is not completed, belongs to another technician, or is already paid, nothing changes. An optional `expected_total` refuses the payout if the jobs add up to something other than what he saw on screen. Deactivated technicians can still be paid, because you still owe someone who has left.
-- **No double payout:** rows are locked in id order, so two simultaneous requests take turns. Tested with 8 at once: exactly one wins.
-- **Undo (`POST /payouts/undo`):** same shape, for a payout recorded by mistake. Both are audited with the number of jobs and the total, never names.
-- **A forgotten pay is visible:** if a technician's pay was never set it is 0, so his jobs would silently owe nothing. The summary counts those jobs, and `PATCH /payouts/jobs/{id}` lets the owner correct the pay on one completed, unpaid job. The old and new amounts are audited, and a paid-out job must be undone first.
-- **Deliberately not built:** a payout record or receipt ("I paid Ramesh 3,250.50 on 17 Dec for these 5 jobs"). Today each job records when it was paid and the audit log records each batch. A payouts table is the natural next step if he wants receipts or a history screen.
-- **Data:** `jobs` gained database rules (payout only on a completed job, a sane upper limit on pay) and an index for the owner's payout screens (migration 0006).
+### Technician payouts and receipts ✅
+The owner needs to know what he owes each technician, to pay them, and to hand over a record. **Owner only**: staff and technicians get nothing here, and a technician never sees what he is owed.
+- **What is owed:** each job already carries the technician's pay (copied when the job was made). A technician is owed that amount for every **completed** job until it is paid out. `GET /payouts/summary` shows each technician's unpaid jobs and total and what has been paid. `GET /payouts/jobs` lists the jobs behind a balance, oldest first.
+- **Paying gives a numbered receipt (`POST /payouts/pay`):** the owner names the jobs and gets `PAY-00001`, `PAY-00002`, ... The receipt freezes the jobs and amounts at that moment, so it never changes later. It is **all or nothing**: if any named job is not completed, belongs to another technician, or is already paid, nothing changes. An optional `expected_total` refuses the payout if the jobs add up to something other than what he saw on screen. Deactivated technicians can still be paid, because you still owe someone who has left.
+- **Numbers never repeat or skip,** even with 12 payouts at once, the same way invoice numbers work (a counter on the business row, bumped in the payout's own transaction).
+- **No double payout:** rows are locked in id order, so overlapping requests take turns. Tested with 8 at once for the same jobs: exactly one wins.
+- **History and the printable receipt:** `GET /payouts/history` lists every receipt, newest first, filterable by technician. `GET /payouts/{id}` is one receipt with each job and amount. `GET /payouts/{id}/receipt` is a page to print or save as PDF and hand to the technician: business details, receipt number and date, the technician, each job with its amount, the total, and **signature lines** ("Paid by", "Received by"). Like the bill, it is escaped, served with a strict content policy, and never cached. It shows customer **names** but never their phone, address, or prices.
+- **Mistakes are voided, never deleted (`POST /payouts/{id}/void`):** the whole receipt is voided, stays in the history marked **VOID** with who voided it and when, and its jobs become unpaid again. To fix part of a payout, void it and pay the right jobs again. The database role cannot delete payouts at all, so history is permanent.
+- **A forgotten pay is visible:** if a technician's pay was never set it is 0, so his jobs would silently owe nothing. The summary counts those jobs, and `PATCH /payouts/jobs/{id}` lets the owner correct the pay on one completed, unpaid job (audited; a paid job must be voided first).
+- **Data:** `payouts` (one row per receipt), `payout_items` (the frozen jobs and amounts), `jobs.payout_id` (which active receipt paid the job), and `businesses.payout_seq`. Migrations 0006 and 0007.
+
+### When the database is slow or gone ✅
+A database outage must not turn into a hung page or a raw error. Four limits, all tested:
+- **Connecting** gives up after 5 seconds. **One query** is cancelled after 15 seconds (this also stops a runaway search from holding a worker).
+- **Any database failure becomes a clean 503** ("try again in a moment", with `Retry-After`). The reason goes to the server log only, never to the user.
+- **Every request has an overall time limit** (30 seconds, `request_timeout_seconds`). If the answer isn't ready, the visitor gets a clean **504**. Worker threads can't be cancelled while they wait on the database, so the app stops *waiting* for them and answers itself; the stuck work is discarded when it finishes.
+- **Recovery is automatic.** After the database returns, the next request works and logins stay valid.
+Verified for real: with the test database **frozen** (the worst case), the first request used to hang for over a minute; it now answers 504 in the configured time, the next gets 503, and after the unfreeze everything recovers instantly. A reverse proxy should also set its own timeout in production.
 
 ### When a change is saved ✅
 Each request that changes data runs in one database transaction. The transaction **commits before the response is sent** (`scope="function"` on the `TenantDb` dependency). If the commit fails, the client gets an error, never a false "saved". This is easy to get wrong in FastAPI and invisible to its test client, so a test runs a real server to check it.
@@ -242,11 +251,10 @@ We don't build any of that until real usage shows it's needed.
 - How should rescheduled and missed visits be tracked if he wants history? (Possible `job_events` table.)
 - Do yearly contracts come soon enough to design for now? (Currently parked.)
 - Per-business invoice numbering and GST: not confirmed with him yet.
-- **Technician pay model (assumed, confirm with the customer):** we read "technicians are paid differently" as each technician having their own *fixed amount per job*, matching his earlier answer. If pay also depends on the area or the service, add a rate per technician per service.
+- **Technician pay model (confirmed 2026-12-18):** each technician has their own fixed pay per job, different for each. Built. If pay ever also depends on the area or the service, add a rate per technician per service.
 - Should staff be allowed to give a discount or type a custom price on a quote? (Not in v1; the calculator uses the price list only.)
-- **GST:** is he GST-registered? If so the bill needs a GSTIN, tax lines, and often a financial-year invoice number such as 2026-27/0001. The bill has none of that yet. Ask him before real use.
+- **GST (planned for the future):** the customer is **not GST-registered yet but will be**. When he is, the bill needs his GSTIN, tax lines (CGST/SGST or IGST), and usually a financial-year invoice number such as 2026-27/0001. The bill is deliberately plain until then. Nothing built today blocks adding it: the invoice already keeps the amount and its lines separately.
 - **Payments:** only whole payments for now (no partial payments, no due dates). Is that enough?
-- **Payout receipts:** payouts are recorded per job and in the audit log, but there is no receipt or history screen. Does he want one?
 - **Technician visibility:** a technician cannot see what he is owed. Would the owner want him to? (Currently no, by design.)
 - **Double-booking:** nothing stops a technician being given two jobs at the same time. The list filter shows a technician's day. Add a warning if it becomes a problem.
 - **Customer notes for the technician:** the owner's private notes on a customer are hidden from technicians. If a note like "dog at home" is needed on site, put it in the job's instructions.

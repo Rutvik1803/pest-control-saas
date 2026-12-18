@@ -24,12 +24,19 @@ uvicorn app.main:app --reload
 
 Then open http://127.0.0.1:8000/health. You should see `{"status":"ok"}`.
 
+## What a bill looks like
+
+![A sample bill, made-up data](docs/images/sample-bill.png)
+
+Made-up data only. Render your own with `python scripts/sample_bill.py` (in `backend/`), then open `backend/sample-output/bill-paid.html` and try Print, then Save as PDF. A real bill is at `GET /invoices/{id}/bill` after logging in.
+
 ## Testing and security checks
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest                                   # 420 tests (needs the Docker database up)
-python scripts/e2e_check.py              # 227 real-server and attack-style checks, uses temporary data
+pytest                                   # 448 tests (needs the Docker database up)
+                                         # tip: on a laptop, run long test runs as `caffeinate -i pytest` so it cannot sleep mid-run
+python scripts/e2e_check.py              # 238 real-server and attack-style checks, uses temporary data
 pip install pip-audit bandit             # one-time
 pip-audit -r requirements.txt            # known-vulnerable dependencies
 bandit -q -r app                         # insecure code patterns (no output = clean)

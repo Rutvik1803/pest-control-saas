@@ -81,20 +81,30 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **Cost:** one indexed database lookup per request.
 
 ### Security checks we run
-- **Unit and integration tests** (420): pytest against the real local Postgres, as the limited `app_user` role.
-- **End-to-end probe** (`backend/scripts/e2e_check.py`, 227 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
+- **Unit and integration tests** (448): pytest against the real local Postgres, as the limited `app_user` role.
+- **End-to-end probe** (`backend/scripts/e2e_check.py`, 238 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
 - **Bandit** (static scan for insecure code patterns) and **pip-audit** (known-vulnerable dependencies): both clean on 2026-12-17. Neither is installed through `requirements.txt` or run automatically yet.
 - **Rule tests** (`tests/test_code_rules.py`): fail if anyone builds SQL with string formatting, or uses the unsafe `Depends(tenant_db)` instead of `TenantDb`.
 - **Live-server test** (`tests/test_commit_before_response.py`): starts a real server and checks the database the instant each response arrives.
 
 ### Test layout: shared helpers and conftest
 - `tests/helpers.py` builds businesses and users straight in the database (as the table owner) and logs in. `tests/conftest.py` provides the `owner`, `world`, and `client` fixtures. New test files reuse them instead of copying.
-- Every test cleans up the rows it created. 420 tests run in about 80 seconds against the real local Postgres.
+- Every test cleans up the rows it created. 448 tests run in about 90 seconds against the real local Postgres.
+
+### Time limits and failing cleanly (`app/db.py`, `app/timeouts.py`, `app/main.py`)
+- **Database:** `connect_timeout` 5 s (a new connection gives up), `statement_timeout` 15 s (a runaway query is cancelled by the server), `pool_timeout` 10 s (waiting for a free pooled connection), and `pool_pre_ping` (a dead pooled connection is replaced quietly). All configurable (`DB_CONNECT_TIMEOUT_SECONDS`, `DB_STATEMENT_TIMEOUT_MS`).
+- **Errors:** `OperationalError`, `InterfaceError` and a pool timeout become a **503** with `Retry-After: 5` and a plain message. The exception type goes to the log; the text (which can contain hosts or queries) never reaches the user.
+- **Request limit:** a small ASGI middleware (`RequestTimeoutMiddleware`, `REQUEST_TIMEOUT_SECONDS`, default 30) answers **504** if the endpoint hasn't responded in time. It does not cancel the work: our endpoints run in worker threads, which can't be cancelled while blocked on the database, and anyio shields them. So it stops waiting, answers, and discards whatever the stuck work later tries to send. It sits innermost so the 504 still gets CORS and security headers.
+- **Known limit:** a stuck request still holds a worker thread and a database connection until the database answers. Under a long outage the pool can fill; later requests then get 503/504 quickly instead of hanging. A reverse proxy timeout is the second line of defence.
+- **Why test it for real:** the unit tests passed before the fix. Only freezing the real database showed the hang.
 
 ### Locking for money (`app/payouts.py`)
 - To pay or undo, the code first selects the named jobs `ORDER BY id FOR UPDATE`, then compares how many it got with how many were asked for. Fewer means something wasn't eligible, so the whole request is refused and the transaction rolls back.
 - Locking in one fixed order means two requests that overlap wait for each other instead of deadlocking, and the second then finds the jobs already paid and is refused.
 - Summing uses exact decimals, and the summary query casts to `numeric(12,2)` so even a zero comes back as `"0.00"` like every other amount.
+
+### Seeing the bill without a server (`scripts/sample_bill.py`)
+`python scripts/sample_bill.py` renders a paid and an unpaid bill from **made-up data** with the real template and the real `render_bill` function, into `backend/sample-output/` (git-ignored). Open it in a browser, or print it. The README screenshot was taken from it with a headless browser. A real bill is at `GET /invoices/{id}/bill` after logging in.
 
 ### The bill page (`app/invoices.py`, `app/templates/bill.html`)
 - **Jinja2, autoescape on:** every `{{ value }}` is HTML-escaped. The template has no `|safe` anywhere. Money uses a small `inr` filter for Indian digit grouping (`123456.7` becomes `₹1,23,456.70`).
@@ -161,6 +171,13 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-17 | Docker for the test database, port 5436 | Keep the Mac's own Postgres untouched |
 | 2026-12-17 | Phone number as the login id, globally unique | Login must find the business from it |
 | 2026-12-17 | First version: signed JWT in a cookie, re-checked in the DB each request | Quick to build, but logout couldn't cancel a copied cookie |
+| 2026-12-18 | Technician pay is a fixed amount per job, different for each technician (customer confirmed) | Already built as `users.job_cut`, copied onto each job |
+| 2026-12-18 | GST deferred: the customer is not registered yet but will be | Avoids building tax lines now; the bill and invoice can be extended later |
+| 2026-12-18 | Payout receipts with permanent history; a mistaken payout is **voided**, not deleted or edited | Real bookkeeping: nothing silently disappears. Replaces the earlier undo-by-job-list endpoint, which had never been released |
+| 2026-12-18 | Receipt items are frozen in `payout_items`; the app role cannot delete payouts | A receipt must never change after the fact |
+| 2026-12-18 | Time limits everywhere: connect 5 s, query 15 s, request 30 s, a clean 503 for database errors, a 504 for slow ones | A frozen database hung the first request for over a minute; found by an experiment, fixed, and re-verified |
+| 2026-12-18 | The request time limit stops *waiting* instead of cancelling the work | Worker threads can't be cancelled while blocked on the database |
+| 2026-12-18 | A script renders sample bills from fake data, and a headless-browser screenshot is saved in the README | The bill can be seen without a login, and the README gets its screenshot |
 | 2026-12-17 | Payouts: mark jobs paid out (`technician_paid_at`) rather than a payouts table; owner-only; all-or-nothing with row locks in id order | Simple and correct for one business. A payouts table can be added if receipts are wanted |
 | 2026-12-17 | An optional `expected_total` on a payout | Refuses a payout made from an out-of-date screen |
 | 2026-12-17 | The owner can correct the pay on one unpaid completed job | A technician whose pay was never set (0) would otherwise be owed nothing, silently |

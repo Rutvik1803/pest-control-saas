@@ -1384,6 +1384,92 @@
         "title": "PayUpdate",
         "type": "object"
       },
+      "PayoutDetail": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/BusinessOut"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayoutLine"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "paid_at": {
+            "format": "date-time",
+            "title": "Paid At",
+            "type": "string"
+          },
+          "paid_by_name": {
+            "title": "Paid By Name",
+            "type": "string"
+          },
+          "payout_id": {
+            "title": "Payout Id",
+            "type": "integer"
+          },
+          "receipt_number": {
+            "title": "Receipt Number",
+            "type": "string"
+          },
+          "technician_id": {
+            "title": "Technician Id",
+            "type": "integer"
+          },
+          "technician_name": {
+            "title": "Technician Name",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
+          },
+          "voided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided By Name"
+          }
+        },
+        "required": [
+          "payout_id",
+          "receipt_number",
+          "technician_id",
+          "technician_name",
+          "jobs",
+          "total",
+          "paid_at",
+          "voided_at",
+          "paid_by_name",
+          "voided_by_name",
+          "items",
+          "business"
+        ],
+        "title": "PayoutDetail",
+        "type": "object"
+      },
       "PayoutIn": {
         "properties": {
           "expected_total": {
@@ -1471,11 +1557,56 @@
         "title": "PayoutJob",
         "type": "object"
       },
+      "PayoutLine": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id",
+          "customer_name",
+          "completed_at",
+          "amount"
+        ],
+        "title": "PayoutLine",
+        "type": "object"
+      },
       "PayoutResult": {
         "properties": {
           "jobs": {
             "title": "Jobs",
             "type": "integer"
+          },
+          "payout_id": {
+            "title": "Payout Id",
+            "type": "integer"
+          },
+          "receipt_number": {
+            "description": "For example PAY-00001. Print the receipt at /payouts/{id}/receipt.",
+            "title": "Receipt Number",
+            "type": "string"
           },
           "technician_id": {
             "title": "Technician Id",
@@ -1487,11 +1618,70 @@
           }
         },
         "required": [
+          "payout_id",
+          "receipt_number",
           "technician_id",
           "jobs",
           "total"
         ],
         "title": "PayoutResult",
+        "type": "object"
+      },
+      "PayoutSummaryRow": {
+        "properties": {
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "paid_at": {
+            "format": "date-time",
+            "title": "Paid At",
+            "type": "string"
+          },
+          "payout_id": {
+            "title": "Payout Id",
+            "type": "integer"
+          },
+          "receipt_number": {
+            "title": "Receipt Number",
+            "type": "string"
+          },
+          "technician_id": {
+            "title": "Technician Id",
+            "type": "integer"
+          },
+          "technician_name": {
+            "title": "Technician Name",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
+          }
+        },
+        "required": [
+          "payout_id",
+          "receipt_number",
+          "technician_id",
+          "technician_name",
+          "jobs",
+          "total",
+          "paid_at",
+          "voided_at"
+        ],
+        "title": "PayoutSummaryRow",
         "type": "object"
       },
       "PersonBrief": {
@@ -1941,33 +2131,6 @@
           "unpaid_jobs_with_no_pay_set"
         ],
         "title": "TechnicianSummary",
-        "type": "object"
-      },
-      "UndoIn": {
-        "properties": {
-          "job_ids": {
-            "items": {
-              "maximum": 9.223372036854776e+18,
-              "minimum": 1.0,
-              "type": "integer"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Job Ids",
-            "type": "array"
-          },
-          "technician_id": {
-            "maximum": 9.223372036854776e+18,
-            "minimum": 1.0,
-            "title": "Technician Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "technician_id",
-          "job_ids"
-        ],
-        "title": "UndoIn",
         "type": "object"
       },
       "UserOut": {
@@ -4163,6 +4326,133 @@
         ]
       }
     },
+    "/payouts/history": {
+      "get": {
+        "description": "Owner only. Every receipt, newest first, including voided ones. Filter by technician.",
+        "operationId": "history_payouts_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "technician_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Technician Id"
+            }
+          },
+          {
+            "description": "Also show voided receipts",
+            "in": "query",
+            "name": "include_voided",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Also show voided receipts",
+              "title": "Include Voided",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutSummaryRow"
+                  },
+                  "title": "Response History Payouts History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can see or change payouts."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such technician, job, or payout in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Payout history",
+        "tags": [
+          "technician payouts"
+        ]
+      }
+    },
     "/payouts/jobs": {
       "get": {
         "description": "Owner only. Oldest first, so you can pay them in order. Choose `unpaid` (default), `paid`, or `all`.",
@@ -4262,7 +4552,7 @@
                 }
               }
             },
-            "description": "No such technician or job in your business."
+            "description": "No such technician, job, or payout in your business."
           },
           "422": {
             "content": {
@@ -4354,7 +4644,7 @@
                 }
               }
             },
-            "description": "No such technician or job in your business."
+            "description": "No such technician, job, or payout in your business."
           },
           "409": {
             "content": {
@@ -4390,7 +4680,7 @@
     },
     "/payouts/pay": {
       "post": {
-        "description": "Owner only. Marks the named completed jobs as paid out and returns how many and the total. **All or nothing:** if any job is not completed, belongs to someone else, or is already paid, nothing changes. Send `expected_total` to also refuse if the jobs don't add up to the amount you saw.",
+        "description": "Owner only. Marks the named completed jobs as paid out and makes a numbered **receipt** (PAY-00001, ...) with those jobs and amounts frozen on it. **All or nothing:** if any job is not completed, belongs to someone else, or is already paid, nothing changes. Send `expected_total` to also refuse if the jobs don't add up to the amount you saw.",
         "operationId": "pay_payouts_pay_post",
         "requestBody": {
           "content": {
@@ -4403,7 +4693,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4441,7 +4731,7 @@
                 }
               }
             },
-            "description": "No such technician or job in your business."
+            "description": "No such technician, job, or payout in your business."
           },
           "409": {
             "content": {
@@ -4526,26 +4816,31 @@
         ]
       }
     },
-    "/payouts/undo": {
-      "post": {
-        "description": "Owner only. Puts the named jobs back to unpaid. All or nothing, and the undo is recorded in the audit log.",
-        "operationId": "undo_payouts_undo_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UndoIn"
-              }
+    "/payouts/{payout_id}": {
+      "get": {
+        "description": "Owner only. The receipt with each job and the amount that was paid for it, frozen at the time.",
+        "operationId": "get_payout_payouts__payout_id__get",
+        "parameters": [
+          {
+            "description": "Payout (receipt) id",
+            "in": "path",
+            "name": "payout_id",
+            "required": true,
+            "schema": {
+              "description": "Payout (receipt) id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Payout Id",
+              "type": "integer"
             }
-          },
-          "required": true
-        },
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PayoutResult"
+                  "$ref": "#/components/schemas/PayoutDetail"
                 }
               }
             },
@@ -4579,7 +4874,171 @@
                 }
               }
             },
-            "description": "No such technician or job in your business."
+            "description": "No such technician, job, or payout in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "One payout receipt",
+        "tags": [
+          "technician payouts"
+        ]
+      }
+    },
+    "/payouts/{payout_id}/receipt": {
+      "get": {
+        "description": "Owner only. A page to print or save as PDF and hand to the technician: your business details, the receipt number and date, the technician, each job with its amount, the total, and signature lines. A voided receipt is clearly marked VOID.",
+        "operationId": "receipt_payouts__payout_id__receipt_get",
+        "parameters": [
+          {
+            "description": "Payout (receipt) id",
+            "in": "path",
+            "name": "payout_id",
+            "required": true,
+            "schema": {
+              "description": "Payout (receipt) id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Payout Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The receipt as a web page."
+          },
+          "401": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can see or change payouts."
+          },
+          "404": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such technician, job, or payout in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "The printable payout receipt",
+        "tags": [
+          "technician payouts"
+        ]
+      }
+    },
+    "/payouts/{payout_id}/void": {
+      "post": {
+        "description": "Owner only. The whole receipt is voided: it stays in the history marked VOID, and every job on it becomes unpaid again. To correct just part of a payout, void it and pay the right jobs again. A receipt can only be voided once, and the void is recorded in the audit log.",
+        "operationId": "void_payouts__payout_id__void_post",
+        "parameters": [
+          {
+            "description": "Payout (receipt) id",
+            "in": "path",
+            "name": "payout_id",
+            "required": true,
+            "schema": {
+              "description": "Payout (receipt) id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Payout Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can see or change payouts."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such technician, job, or payout in your business."
           },
           "409": {
             "content": {
@@ -4607,7 +5066,7 @@
             "APIKeyCookie": []
           }
         ],
-        "summary": "Undo a payout recorded by mistake",
+        "summary": "Void a payout recorded by mistake",
         "tags": [
           "technician payouts"
         ]

@@ -33,7 +33,9 @@ All entries so far are from 2026-12-17.
 | 21 | The real-server script crashed while counting its results | Test tooling | Low |
 | 22 | A zero total came back as "0" instead of "0.00" | Real bug (inconsistent money format) | Low |
 | 23 | Two checks I wrote were wrong, and one repeated an old mistake | Wrong expectations | Low |
-| 24 | One test errored once during a slow run and never again (cause not proven) | Unexplained one-off | Unknown |
+| 24 | One test errored once during a slow run (explained: the laptop was asleep) | Environment, with a real hardening fix | Low |
+| 25 | With the database frozen, a request hung forever | **Real weakness, found by an experiment** | Medium |
+| 26 | Two things in my experiments and checks were wrong | Wrong experiments | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -198,12 +200,32 @@ These came out of testing and are tracked in [security.md](security.md):
 **How we fixed it.** Changed all three checks, not the code, after confirming the code behaved correctly in each case.
 **Lesson.** Fixing a check is only honest after you have shown the code was right. And when I make the same mistake twice (entry 17), that is a sign to stop reaching for text searches at all.
 
-## 24. One test errored once during a slow run and never again (cause not proven)
+## 24. One test errored once during a slow run and never again (explained: the laptop was asleep)
 **What we saw.** A full test run finished with `419 passed, 1 error` (normally 420 passed). It took about 150 seconds instead of about 80, and its log had "connection failed" lines from the database driver. The error was in set-up of a customers test that no one had touched.
 **What we checked.** The same test passed on its own. The database container had been up 20 hours, with 1 connection out of 100 in use and nothing in its log: no restarts, no "too many connections". Then four more full runs and a real-server run were all clean (420 passed each time, 227 of 227 checks).
 **Likely cause, not proven.** The run spanned midnight, and the laptop may have slept or Docker's network forwarding may have paused for a moment. That fits the slowness and the connection-failure lines, but I have no direct evidence, so I am recording it as *unexplained*, not as "environment". I did not change any code.
 **What would change my mind.** If it happens again, especially when the machine has been awake and busy, treat it as a real bug first (look at connection handling and the 100-connection limit) and capture the full error text, not only the summary line.
 **Lesson.** My earlier rule was "a flaky result is a clue". The honest follow-up is to investigate, *and* to say plainly when the investigation doesn't find a cause. Record what you checked, what you ruled out, and what would reopen it.
+
+**Update, 2026-12-18: explained.** The macOS power log shows the laptop was in deep sleep from 20:44:57 on 17 December, with only short "dark wakes" (the screen off, a few seconds of background work). The slow run **finished at 21:35:50, the very second the machine went back to sleep**, right after a 32-second dark wake. The tests were running while the machine was mostly asleep and Docker's network was only intermittently awake. That accounts for the slowness, the "connection failed" lines, and one test losing its connection. It was not a bug in the payouts code.
+**What the investigation was still worth:** it made me ask what the app does when the database really does disappear. That experiment found entry 25, which is a genuine fix. For long runs on a laptop, use `caffeinate -i pytest` so the machine cannot sleep mid-run.
+**Lesson (revised).** "Unexplained" was the right label on the day, and it was worth finishing the job: look for hard evidence (here, the system's own sleep log), not just plausible stories. Once the evidence showed the cause, the useful follow-up was to harden the app for the same failure in production.
+
+## 25. With the database frozen, a request hung forever
+**What we saw.** After the sleep explanation (entry 24), I tested what the app does when the database really disappears. I started a real server, logged in, then **froze the test database container** (the worst case: connections stay open but nothing answers). The first request that needed the database got **no answer at all in 60 seconds**; I gave up waiting. A request after that got a clean 503 after 5 seconds, and everything recovered by itself when the database was unfrozen.
+**Why.** I had already added a 5-second connect limit and a 15-second query limit. But the connect limit only covers *new* connections, and the query limit is enforced by the database server, which is exactly what was frozen. A request using an already-open connection therefore waits forever. Our endpoints run in worker threads, and a thread blocked on the database can't be cancelled.
+**How we fixed it.**
+- A database failure now becomes a clean **503** with a plain "try again" message, and the error text goes only to the log.
+- A **request time limit** answers 504 when the work takes too long. It stops *waiting* instead of trying to cancel, discards whatever the stuck work eventually sends, and sits innermost so the 504 still has the security headers.
+- The experiment was rerun with the fix: the first frozen request now gets **504 in 6 seconds** (30 in production), the next gets 503, and after the unfreeze the next request works and the login is still valid.
+**What stops it coming back.** Tests: a stuck request gets a 504 quickly and its late result is discarded; normal requests and errors are unaffected; the limit is installed in the real app; an unreachable database fails fast and becomes a clean 503 that leaks nothing; a runaway query is cancelled. I also broke the middleware two ways to prove those tests notice.
+**Lesson.** Passing tests didn't show this. Breaking the real thing did. A time limit only protects you where it can actually be enforced. And the investigation of a one-off I couldn't explain led to the most valuable fix of the day.
+
+## 26. Two things in my experiments and checks were wrong
+**What we saw.**
+- **The first "database refusing connections" experiment tested nothing.** It requested `/auth/me` with no cookie, which answers 401 *before* touching the database, so "fast" proved nothing. I noticed the answer was a 401 instead of a 503, said so, and redid it with a login attempt, which does need the database: a clean 503 in 0.1 seconds.
+- **A privacy check failed for a silly reason.** It asserted the customer's phone number was not on a payout receipt, but in my script the *business* had been given the same phone number as the customer, and the business phone belongs in the header. The unit test for the same rule passed. Rather than just edit the check, I replaced it with a customer who has a unique phone and address ("Sentinel"), so a match could only come from the receipt.
+**Lesson.** An experiment that can't fail proves nothing: check that it exercises the thing you mean to test (compare with entries 9, 18, and 20). And when a check fails, show the code was right before changing the check.
 
 ---
 
@@ -215,8 +237,9 @@ These came out of testing and are tracked in [security.md](security.md):
 4. **Say the weakness out loud.** Problems 8 and 10 were found by explaining the design, before any damage.
 5. **Backtrack early and record why.** Problems 1 and 8 changed the plan. Both cost far less now than after launch.
 6. **Test structure, not text, and prove the experiment ran.** (Problem 23 is the same slip as 17 again: I still reached for a text search.) Problems 17 and 18: assert the exact fields a response may contain, and make every "break it on purpose" run print that it executed.
-7. **After an automated edit, check the edit happened.** Problems 9, 18, and 20 were all "no error, but nothing changed". Look for the change itself.
-8. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
+7. **Find hard evidence, and test the real failure.** Entries 24 and 25: the system's own sleep log explained the odd run, and freezing the real database found a hang that no unit test could.
+8. **After an automated edit, check the edit happened.** Problems 9, 18, and 20 were all "no error, but nothing changed". Look for the change itself.
+9. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
 
 ## Short stories for interviews
 

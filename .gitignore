@@ -19,3 +19,6 @@ dist/
 uploads/
 *.dump
 *.sql.gz
+
+# Locally generated sample bills (fake data, not for git)
+backend/sample-output/

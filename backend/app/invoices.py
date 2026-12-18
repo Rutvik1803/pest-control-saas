@@ -258,6 +258,22 @@ def get_invoice(invoice_id: InvoiceId, me: CurrentUser = Depends(office), conn: 
     return load_invoice(conn, me.business_id, invoice_id)
 
 
+def render_bill(invoice: dict) -> str:
+    """The printable bill as an HTML page, from an invoice as returned by load_invoice. Pure: no database,
+    so a sample bill can be rendered with made-up data (scripts/sample_bill.py)."""
+    method_labels = {"cash": "Paid in cash", "upi": "Paid by UPI", "other": "Paid"}
+    return _templates.get_template("bill.html").render(
+        invoice=invoice, business=invoice["business"], customer=invoice["customer"],
+        items=[{**i, "area_sqft": f"{i['area_sqft']:,.2f}"} for i in invoice["items"]],
+        issued_on=_pretty(_local_date(invoice["issued_at"])),
+        service_date=_pretty(_local_date(invoice["service_completed_at"])),
+        paid_on=_pretty(_local_date(invoice["paid_at"])),
+        method_label=method_labels.get(invoice["payment_method"], "Paid"),
+        warranties=[{"service_name": i["service_name"], "warranty_months": i["warranty_months"],
+                     "ends_on": _pretty(i["warranty_ends_on"])} for i in invoice["items"] if i["warranty_ends_on"]],
+    )
+
+
 @router.get(
     "/{invoice_id}/bill",
     response_class=HTMLResponse,
@@ -271,17 +287,7 @@ def get_invoice(invoice_id: InvoiceId, me: CurrentUser = Depends(office), conn: 
 )
 def bill(invoice_id: InvoiceId, me: CurrentUser = Depends(office), conn: Connection = TenantDb):
     invoice = load_invoice(conn, me.business_id, invoice_id)
-    method_labels = {"cash": "Paid in cash", "upi": "Paid by UPI", "other": "Paid"}
-    html = _templates.get_template("bill.html").render(
-        invoice=invoice, business=invoice["business"], customer=invoice["customer"],
-        items=[{**i, "area_sqft": f"{i['area_sqft']:,.2f}"} for i in invoice["items"]],
-        issued_on=_pretty(_local_date(invoice["issued_at"])),
-        service_date=_pretty(_local_date(invoice["service_completed_at"])),
-        paid_on=_pretty(_local_date(invoice["paid_at"])),
-        method_label=method_labels.get(invoice["payment_method"], "Paid"),
-        warranties=[{"service_name": i["service_name"], "warranty_months": i["warranty_months"],
-                     "ends_on": _pretty(i["warranty_ends_on"])} for i in invoice["items"] if i["warranty_ends_on"]],
-    )
+    html = render_bill(invoice)
     return HTMLResponse(
         html,
         headers={
