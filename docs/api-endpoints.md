@@ -32,6 +32,11 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | GET | `/my/jobs` | My jobs for a day | yes | my jobs (technician) | 200, 401, 403, 422 |
 | GET | `/my/jobs/{job_id}` | One of my jobs | yes | my jobs (technician) | 200, 401, 403, 404, 422 |
 | POST | `/my/jobs/{job_id}/complete` | I finished this job | yes | my jobs (technician) | 200, 401, 403, 404, 409, 422 |
+| GET | `/payouts/jobs` | The completed jobs behind a technician's balance | yes | technician payouts | 200, 401, 403, 404, 422 |
+| PATCH | `/payouts/jobs/{job_id}` | Correct the pay on one completed job | yes | technician payouts | 200, 401, 403, 404, 409, 422 |
+| POST | `/payouts/pay` | Pay a technician for these jobs | yes | technician payouts | 200, 401, 403, 404, 409, 422 |
+| GET | `/payouts/summary` | What do I owe each technician? | yes | technician payouts | 200, 401, 403 |
+| POST | `/payouts/undo` | Undo a payout recorded by mistake | yes | technician payouts | 200, 401, 403, 404, 409, 422 |
 | POST | `/quotes/calculate` | Calculate the price | yes | quotes | 200, 401, 403, 404, 422 |
 | GET | `/services` | Show the price list | yes | price list | 200, 401, 403, 422 |
 | POST | `/services` | Add a service to the price list | yes | price list | 201, 401, 403, 409, 422 |

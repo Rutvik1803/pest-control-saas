@@ -191,6 +191,16 @@ stateDiagram-v2
 - **A real PDF file is the next step,** not this one. Server-side PDFs need bundled fonts and text shaping so Gujarati and Hindi names print correctly, which deserves its own careful step. The bill page already holds all the content.
 - **Data:** `invoices` (already in the schema) gained database rules (paid means a payment time and method; unpaid carries none), and `businesses` gained `invoice_seq`.
 
+### Technician payouts ✅
+The owner needs to know what he owes each technician and to record when he has paid them. **Owner only**: staff and technicians get nothing here, and a technician still never sees what he is owed.
+- **What is owed:** each job already carries the technician's pay (copied when the job was made). A technician is owed that amount for every **completed** job until the owner marks it paid out (`jobs.technician_paid_at`). `GET /payouts/summary` shows each technician's unpaid jobs and total, and what has been paid. `GET /payouts/jobs` lists the jobs behind a balance, oldest first.
+- **Paying (`POST /payouts/pay`):** the owner names the jobs. It is **all or nothing**: if any named job is not completed, belongs to another technician, or is already paid, nothing changes. An optional `expected_total` refuses the payout if the jobs add up to something other than what he saw on screen. Deactivated technicians can still be paid, because you still owe someone who has left.
+- **No double payout:** rows are locked in id order, so two simultaneous requests take turns. Tested with 8 at once: exactly one wins.
+- **Undo (`POST /payouts/undo`):** same shape, for a payout recorded by mistake. Both are audited with the number of jobs and the total, never names.
+- **A forgotten pay is visible:** if a technician's pay was never set it is 0, so his jobs would silently owe nothing. The summary counts those jobs, and `PATCH /payouts/jobs/{id}` lets the owner correct the pay on one completed, unpaid job. The old and new amounts are audited, and a paid-out job must be undone first.
+- **Deliberately not built:** a payout record or receipt ("I paid Ramesh 3,250.50 on 17 Dec for these 5 jobs"). Today each job records when it was paid and the audit log records each batch. A payouts table is the natural next step if he wants receipts or a history screen.
+- **Data:** `jobs` gained database rules (payout only on a completed job, a sane upper limit on pay) and an index for the owner's payout screens (migration 0006).
+
 ### When a change is saved ✅
 Each request that changes data runs in one database transaction. The transaction **commits before the response is sent** (`scope="function"` on the `TenantDb` dependency). If the commit fails, the client gets an error, never a false "saved". This is easy to get wrong in FastAPI and invisible to its test client, so a test runs a real server to check it.
 
@@ -236,7 +246,8 @@ We don't build any of that until real usage shows it's needed.
 - Should staff be allowed to give a discount or type a custom price on a quote? (Not in v1; the calculator uses the price list only.)
 - **GST:** is he GST-registered? If so the bill needs a GSTIN, tax lines, and often a financial-year invoice number such as 2026-27/0001. The bill has none of that yet. Ask him before real use.
 - **Payments:** only whole payments for now (no partial payments, no due dates). Is that enough?
-- **Technician payout:** the technician's pay is stored on each job, but there is no screen yet for "I have paid Ramesh for these jobs".
+- **Payout receipts:** payouts are recorded per job and in the audit log, but there is no receipt or history screen. Does he want one?
+- **Technician visibility:** a technician cannot see what he is owed. Would the owner want him to? (Currently no, by design.)
 - **Double-booking:** nothing stops a technician being given two jobs at the same time. The list filter shows a technician's day. Add a warning if it becomes a problem.
 - **Customer notes for the technician:** the owner's private notes on a customer are hidden from technicians. If a note like "dog at home" is needed on site, put it in the job's instructions.
 - Does the technician need offline mode? (Out of scope for v1.)

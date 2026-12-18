@@ -31,6 +31,9 @@ All entries so far are from 2026-12-17.
 | 19 | A test expected the wrong answer, and the code was better | Wrong expectation | Low |
 | 20 | A refactoring script silently skipped one step | Tooling slip | Low |
 | 21 | The real-server script crashed while counting its results | Test tooling | Low |
+| 22 | A zero total came back as "0" instead of "0.00" | Real bug (inconsistent money format) | Low |
+| 23 | Two checks I wrote were wrong, and one repeated an old mistake | Wrong expectations | Low |
+| 24 | One test errored once during a slow run and never again (cause not proven) | Unexplained one-off | Unknown |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -180,6 +183,28 @@ These came out of testing and are tracked in [security.md](security.md):
 **How we fixed it.** The checker now turns every result into a real true or false. A check that computes a value is judged on whether it is truthy.
 **Lesson.** A test harness is code and can have bugs too. It crashed *after* the checks, which is exactly why a crash at the end must not be read as "mostly fine". I re-ran it fully and got the clean tally.
 
+## 22. A zero total came back as "0" instead of "0.00"
+**What we saw.** A test for a technician with no completed jobs expected `"0.00"` and got `"0"`. Every other amount in the API has two decimals.
+**Why.** The summary query used `COALESCE(sum(...), 0)`. When there is nothing to sum, `sum` is empty and the fallback is a plain integer `0`, which loses the two-decimal format.
+**How we fixed it.** Cast the totals to `numeric(12,2)` so a zero is `0.00` like everything else. The test stayed as written.
+**Lesson.** A test that expects the *same format everywhere* finds real inconsistencies. It only showed up because I wrote a test for the empty case. Always test "nothing there yet".
+
+## 23. Two checks I wrote were wrong, and one repeated an old mistake
+**What we saw.** The real-server script failed two checks right after I added payouts, and one unit test failed on a typo.
+**Why, each:**
+- **"Summary lists technicians only":** I expected exactly the four technicians I had made. The earlier mass-assignment probe had also (correctly) created a fifth technician named "Mass". The code was right. I now compare against the technicians that really exist in the database.
+- **"Technician sees no pay":** this searched the response text for numbers like `650` and `700`. That is the same fragile pattern as entry 17: ids, phone numbers and timestamps are full of digits. I could show such a match is *possible*, but not prove it was the cause of that run, so I did not claim it. I replaced the check with one on the response's exact fields, which proves the point properly.
+- **A unit test used `LIKE '%pay%'`** which doesn't match `technician_paid`. A typo in the test.
+**How we fixed it.** Changed all three checks, not the code, after confirming the code behaved correctly in each case.
+**Lesson.** Fixing a check is only honest after you have shown the code was right. And when I make the same mistake twice (entry 17), that is a sign to stop reaching for text searches at all.
+
+## 24. One test errored once during a slow run and never again (cause not proven)
+**What we saw.** A full test run finished with `419 passed, 1 error` (normally 420 passed). It took about 150 seconds instead of about 80, and its log had "connection failed" lines from the database driver. The error was in set-up of a customers test that no one had touched.
+**What we checked.** The same test passed on its own. The database container had been up 20 hours, with 1 connection out of 100 in use and nothing in its log: no restarts, no "too many connections". Then four more full runs and a real-server run were all clean (420 passed each time, 227 of 227 checks).
+**Likely cause, not proven.** The run spanned midnight, and the laptop may have slept or Docker's network forwarding may have paused for a moment. That fits the slowness and the connection-failure lines, but I have no direct evidence, so I am recording it as *unexplained*, not as "environment". I did not change any code.
+**What would change my mind.** If it happens again, especially when the machine has been awake and busy, treat it as a real bug first (look at connection handling and the 100-connection limit) and capture the full error text, not only the summary line.
+**Lesson.** My earlier rule was "a flaky result is a clue". The honest follow-up is to investigate, *and* to say plainly when the investigation doesn't find a cause. Record what you checked, what you ruled out, and what would reopen it.
+
 ---
 
 ## Patterns across all of these
@@ -189,7 +214,7 @@ These came out of testing and are tracked in [security.md](security.md):
 3. **A flaky result is a clue.** Problem 14 was 1 failure in 3 runs. Chasing it found the most serious bug.
 4. **Say the weakness out loud.** Problems 8 and 10 were found by explaining the design, before any damage.
 5. **Backtrack early and record why.** Problems 1 and 8 changed the plan. Both cost far less now than after launch.
-6. **Test structure, not text, and prove the experiment ran.** Problems 17 and 18: assert the exact fields a response may contain, and make every "break it on purpose" run print that it executed.
+6. **Test structure, not text, and prove the experiment ran.** (Problem 23 is the same slip as 17 again: I still reached for a text search.) Problems 17 and 18: assert the exact fields a response may contain, and make every "break it on purpose" run print that it executed.
 7. **After an automated edit, check the edit happened.** Problems 9, 18, and 20 were all "no error, but nothing changed". Look for the change itself.
 8. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
 

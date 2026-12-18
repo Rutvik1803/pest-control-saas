@@ -494,6 +494,32 @@
         "title": "CustomerUpdate",
         "type": "object"
       },
+      "CutChange": {
+        "properties": {
+          "technician_cut": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "The corrected pay for this one job.",
+            "examples": [
+              "500.00"
+            ],
+            "title": "Technician Cut"
+          }
+        },
+        "required": [
+          "technician_cut"
+        ],
+        "title": "CutChange",
+        "type": "object"
+      },
       "ErrorOut": {
         "properties": {
           "detail": {
@@ -1358,6 +1384,116 @@
         "title": "PayUpdate",
         "type": "object"
       },
+      "PayoutIn": {
+        "properties": {
+          "expected_total": {
+            "anyOf": [
+              {
+                "maximum": 200000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional safety check. If the jobs add up to something else (the screen was out of date), nothing is changed.",
+            "title": "Expected Total"
+          },
+          "job_ids": {
+            "description": "The completed jobs to pay out (at most 200).",
+            "items": {
+              "maximum": 9.223372036854776e+18,
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Job Ids",
+            "type": "array"
+          },
+          "technician_id": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "title": "Technician Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "technician_id",
+          "job_ids"
+        ],
+        "title": "PayoutIn",
+        "type": "object"
+      },
+      "PayoutJob": {
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "technician_cut": {
+            "title": "Technician Cut",
+            "type": "string"
+          },
+          "technician_paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Paid At"
+          }
+        },
+        "required": [
+          "job_id",
+          "completed_at",
+          "customer_name",
+          "technician_cut",
+          "technician_paid_at"
+        ],
+        "title": "PayoutJob",
+        "type": "object"
+      },
+      "PayoutResult": {
+        "properties": {
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "technician_id": {
+            "title": "Technician Id",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "technician_id",
+          "jobs",
+          "total"
+        ],
+        "title": "PayoutResult",
+        "type": "object"
+      },
       "PersonBrief": {
         "properties": {
           "id": {
@@ -1755,6 +1891,83 @@
           "created_at"
         ],
         "title": "TeamMemberOut",
+        "type": "object"
+      },
+      "TechnicianSummary": {
+        "properties": {
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "paid_jobs": {
+            "title": "Paid Jobs",
+            "type": "integer"
+          },
+          "paid_total": {
+            "title": "Paid Total",
+            "type": "string"
+          },
+          "technician_id": {
+            "title": "Technician Id",
+            "type": "integer"
+          },
+          "unpaid_jobs": {
+            "title": "Unpaid Jobs",
+            "type": "integer"
+          },
+          "unpaid_jobs_with_no_pay_set": {
+            "description": "Completed, unpaid jobs whose pay is 0. Usually means the technician's pay was never set. Fix it with PATCH /payouts/jobs/{id}.",
+            "title": "Unpaid Jobs With No Pay Set",
+            "type": "integer"
+          },
+          "unpaid_total": {
+            "description": "What you owe this technician now.",
+            "title": "Unpaid Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "technician_id",
+          "name",
+          "is_active",
+          "unpaid_jobs",
+          "unpaid_total",
+          "paid_jobs",
+          "paid_total",
+          "unpaid_jobs_with_no_pay_set"
+        ],
+        "title": "TechnicianSummary",
+        "type": "object"
+      },
+      "UndoIn": {
+        "properties": {
+          "job_ids": {
+            "items": {
+              "maximum": 9.223372036854776e+18,
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Job Ids",
+            "type": "array"
+          },
+          "technician_id": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "title": "Technician Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "technician_id",
+          "job_ids"
+        ],
+        "title": "UndoIn",
         "type": "object"
       },
       "UserOut": {
@@ -3950,6 +4163,456 @@
         ]
       }
     },
+    "/payouts/jobs": {
+      "get": {
+        "description": "Owner only. Oldest first, so you can pay them in order. Choose `unpaid` (default), `paid`, or `all`.",
+        "operationId": "payout_jobs_payouts_jobs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "technician_id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Technician Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "unpaid",
+              "enum": [
+                "unpaid",
+                "paid",
+                "all"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutJob"
+                  },
+                  "title": "Response Payout Jobs Payouts Jobs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can see or change payouts."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such technician or job in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "The completed jobs behind a technician's balance",
+        "tags": [
+          "technician payouts"
+        ]
+      }
+    },
+    "/payouts/jobs/{job_id}": {
+      "patch": {
+        "description": "Owner only. For a completed job that has **not** been paid out yet, for example when the technician's pay was never set (0) or the job needed a different amount. The old and new amounts are recorded.",
+        "operationId": "correct_pay_payouts_jobs__job_id__patch",
+        "parameters": [
+          {
+            "description": "Job id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "Job id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CutChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can see or change payouts."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such technician or job in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed in the current state. Nothing was changed."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Correct the pay on one completed job",
+        "tags": [
+          "technician payouts"
+        ]
+      }
+    },
+    "/payouts/pay": {
+      "post": {
+        "description": "Owner only. Marks the named completed jobs as paid out and returns how many and the total. **All or nothing:** if any job is not completed, belongs to someone else, or is already paid, nothing changes. Send `expected_total` to also refuse if the jobs don't add up to the amount you saw.",
+        "operationId": "pay_payouts_pay_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can see or change payouts."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such technician or job in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed in the current state. Nothing was changed."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Pay a technician for these jobs",
+        "tags": [
+          "technician payouts"
+        ]
+      }
+    },
+    "/payouts/summary": {
+      "get": {
+        "description": "Owner only. One line per technician: how many completed jobs are unpaid and the total owed, plus what has been paid so far.",
+        "operationId": "summary_payouts_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TechnicianSummary"
+                  },
+                  "title": "Response Summary Payouts Summary Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can see or change payouts."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "What do I owe each technician?",
+        "tags": [
+          "technician payouts"
+        ]
+      }
+    },
+    "/payouts/undo": {
+      "post": {
+        "description": "Owner only. Puts the named jobs back to unpaid. All or nothing, and the undo is recorded in the audit log.",
+        "operationId": "undo_payouts_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner can see or change payouts."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such technician or job in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed in the current state. Nothing was changed."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Undo a payout recorded by mistake",
+        "tags": [
+          "technician payouts"
+        ]
+      }
+    },
     "/quotes/calculate": {
       "post": {
         "description": "Owner or staff. Send the services and the square feet for each, and get the price per line and the total, using today's price list. Nothing is saved. Amounts are returned as text such as `\"3000.00\"` so no rounding error can creep in.\n\nThe owner can also pass a `technician_id` to see that technician's pay and what the business keeps.",
@@ -4706,6 +5369,10 @@
     {
       "description": "Your business's name, phone, address, UPI id, and terms, printed on every bill.",
       "name": "business"
+    },
+    {
+      "description": "Owner only: what each technician is owed, paying them for completed jobs, and undoing a mistake.",
+      "name": "technician payouts"
     },
     {
       "description": "Health checks for monitoring.",

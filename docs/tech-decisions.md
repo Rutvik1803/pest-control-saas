@@ -81,15 +81,20 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **Cost:** one indexed database lookup per request.
 
 ### Security checks we run
-- **Unit and integration tests** (367): pytest against the real local Postgres, as the limited `app_user` role.
-- **End-to-end probe** (`backend/scripts/e2e_check.py`, 202 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
+- **Unit and integration tests** (420): pytest against the real local Postgres, as the limited `app_user` role.
+- **End-to-end probe** (`backend/scripts/e2e_check.py`, 227 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
 - **Bandit** (static scan for insecure code patterns) and **pip-audit** (known-vulnerable dependencies): both clean on 2026-12-17. Neither is installed through `requirements.txt` or run automatically yet.
 - **Rule tests** (`tests/test_code_rules.py`): fail if anyone builds SQL with string formatting, or uses the unsafe `Depends(tenant_db)` instead of `TenantDb`.
 - **Live-server test** (`tests/test_commit_before_response.py`): starts a real server and checks the database the instant each response arrives.
 
 ### Test layout: shared helpers and conftest
 - `tests/helpers.py` builds businesses and users straight in the database (as the table owner) and logs in. `tests/conftest.py` provides the `owner`, `world`, and `client` fixtures. New test files reuse them instead of copying.
-- Every test cleans up the rows it created. 367 tests run in about 65 seconds against the real local Postgres.
+- Every test cleans up the rows it created. 420 tests run in about 80 seconds against the real local Postgres.
+
+### Locking for money (`app/payouts.py`)
+- To pay or undo, the code first selects the named jobs `ORDER BY id FOR UPDATE`, then compares how many it got with how many were asked for. Fewer means something wasn't eligible, so the whole request is refused and the transaction rolls back.
+- Locking in one fixed order means two requests that overlap wait for each other instead of deadlocking, and the second then finds the jobs already paid and is refused.
+- Summing uses exact decimals, and the summary query casts to `numeric(12,2)` so even a zero comes back as `"0.00"` like every other amount.
 
 ### The bill page (`app/invoices.py`, `app/templates/bill.html`)
 - **Jinja2, autoescape on:** every `{{ value }}` is HTML-escaped. The template has no `|safe` anywhere. Money uses a small `inr` filter for Indian digit grouping (`123456.7` becomes `₹1,23,456.70`).
@@ -156,6 +161,9 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-17 | Docker for the test database, port 5436 | Keep the Mac's own Postgres untouched |
 | 2026-12-17 | Phone number as the login id, globally unique | Login must find the business from it |
 | 2026-12-17 | First version: signed JWT in a cookie, re-checked in the DB each request | Quick to build, but logout couldn't cancel a copied cookie |
+| 2026-12-17 | Payouts: mark jobs paid out (`technician_paid_at`) rather than a payouts table; owner-only; all-or-nothing with row locks in id order | Simple and correct for one business. A payouts table can be added if receipts are wanted |
+| 2026-12-17 | An optional `expected_total` on a payout | Refuses a payout made from an out-of-date screen |
+| 2026-12-17 | The owner can correct the pay on one unpaid completed job | A technician whose pay was never set (0) would otherwise be owed nothing, silently |
 | 2026-12-17 | The bill is a print-ready web page first; a PDF file comes later | Correct content today. PDFs need bundled fonts and text shaping for Gujarati and Hindi, which deserves its own step |
 | 2026-12-17 | Jinja2 with autoescape for the bill, plus a strict `default-src 'none'` content policy | Customer text is untrusted. Escaping is the first defence and the policy is the second |
 | 2026-12-17 | Invoice numbers come from a counter on the business row, bumped in the invoice's own transaction | Race-safe (the row lock) and gap-free (a rollback undoes the increment), with no extra table |
