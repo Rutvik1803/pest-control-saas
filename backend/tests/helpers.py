@@ -45,8 +45,8 @@ class World:
         )
 
     # Every table with a business_id, children before parents. Add new tables here as they are created.
-    BUSINESS_TABLES = ("reminders", "invoices", "job_photos", "job_items", "jobs", "services", "customers",
-                       "audit_log", "users")
+    BUSINESS_TABLES = ("reminders", "invoices", "job_photos", "job_items", "payout_items", "jobs", "payouts", "services",
+                       "customers", "audit_log", "users")
 
     def cleanup(self):
         # Deleting users also deletes their sessions (ON DELETE CASCADE).

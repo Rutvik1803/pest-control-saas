@@ -1,4 +1,4 @@
-"""Technician payouts: what is owed, paying, undoing, correcting pay, and keeping everything owner-only
+"""Technician payouts: what is owed, paying with a receipt, voiding, history, correcting pay, and keeping everything owner-only
 and inside one business."""
 import psycopg
 import pytest
@@ -26,8 +26,15 @@ def pay(shop, tech, job_ids, **extra):
     return shop.boss.post("/payouts/pay", json={"technician_id": tech["id"], "job_ids": job_ids, **extra})
 
 
-def undo(shop, tech, job_ids, client=None):
-    return (client or shop.boss).post("/payouts/undo", json={"technician_id": tech["id"], "job_ids": job_ids})
+def void(shop, payout_id, client=None, **kw):
+    return (client or shop.boss).post(f"/payouts/{payout_id}/void", **kw)
+
+
+def paid(shop, tech, job_ids, **extra):
+    """Pay and return the receipt as JSON (asserting it worked)."""
+    response = pay(shop, tech, job_ids, **extra)
+    assert response.status_code == 201, response.text
+    return response.json()
 
 
 def done(shop, tech, n=1):
@@ -81,7 +88,9 @@ def test_paying_marks_exactly_those_jobs_and_returns_the_total(shop):
     tech = shop.technician("400.10")
     jobs = done(shop, tech, 4)
     result = pay(shop, tech, jobs[:3])
-    assert result.status_code == 200 and result.json() == {"technician_id": tech["id"], "jobs": 3, "total": "1200.30"}
+    body = result.json()
+    assert result.status_code == 201
+    assert (body["receipt_number"], body["technician_id"], body["jobs"], body["total"]) == ("PAY-00001", tech["id"], 3, "1200.30")
     row = summary(shop)[tech["id"]]
     assert (row["unpaid_jobs"], row["unpaid_total"], row["paid_jobs"], row["paid_total"]) == (1, "400.10", 3, "1200.30")
     assert [j["job_id"] for j in unpaid(shop, tech)] == [jobs[3]]
@@ -101,7 +110,7 @@ def test_paying_is_all_or_nothing(shop):
     mine, theirs = done(shop, a, 2), done(shop, b, 1)
     scheduled = shop.job(tech=a, day=shop.today)["id"]
     first = pay(shop, a, [mine[0]])
-    assert first.status_code == 200
+    assert first.status_code == 201
     for bad in ([mine[0], mine[1]],                 # one is already paid
                 [mine[1], theirs[0]],               # one is another technician's
                 [mine[1], scheduled],               # one is not completed
@@ -116,7 +125,7 @@ def test_paying_is_all_or_nothing(shop):
 def test_a_job_can_never_be_paid_out_twice(shop):
     tech = shop.technician("400.00")
     jobs = done(shop, tech, 1)
-    assert pay(shop, tech, jobs).status_code == 200
+    assert pay(shop, tech, jobs).status_code == 201
     assert pay(shop, tech, jobs).status_code == 409
     assert summary(shop)[tech["id"]]["paid_total"] == "400.00"
 
@@ -127,7 +136,7 @@ def test_the_expected_total_protects_against_a_stale_screen(shop):
     stale = pay(shop, tech, jobs, expected_total="800.00")
     assert stale.status_code == 409 and "different amount" in stale.json()["detail"]
     assert summary(shop)[tech["id"]]["paid_jobs"] == 0
-    assert pay(shop, tech, jobs, expected_total="1200.00").status_code == 200
+    assert pay(shop, tech, jobs, expected_total="1200.00").status_code == 201
 
 
 def test_the_same_job_listed_twice_is_paid_once(shop):
@@ -141,7 +150,7 @@ def test_a_deactivated_technician_can_still_be_paid(shop):
     tech = shop.technician("500.00")
     jobs = done(shop, tech, 1)
     shop.boss.post(f"/users/{tech['id']}/deactivate")
-    assert pay(shop, tech, jobs).status_code == 200
+    assert pay(shop, tech, jobs).status_code == 201
 
 
 @pytest.mark.parametrize("bad", [
@@ -158,27 +167,151 @@ def test_bad_payout_input_is_rejected_and_nothing_changes(shop, bad):
     assert summary(shop)[tech["id"]]["paid_jobs"] == 0
 
 
-# --- undoing ------------------------------------------------------------------------------------------------------
+# --- voiding a receipt ---------------------------------------------------------------------------------------------
 
-def test_undoing_a_payout_puts_the_jobs_back_to_unpaid(shop):
+def test_voiding_a_payout_makes_its_jobs_unpaid_again_and_keeps_the_receipt(shop):
     tech = shop.technician("400.00")
     jobs = done(shop, tech, 3)
-    pay(shop, tech, jobs)
-    result = undo(shop, tech, jobs[:2])
-    assert result.status_code == 200 and result.json() == {"technician_id": tech["id"], "jobs": 2, "total": "800.00"}
+    receipt = paid(shop, tech, jobs)
+    voided = void(shop, receipt["payout_id"])
+    assert voided.status_code == 200 and voided.json()["voided_at"] is not None and voided.json()["paid_by_name"]
     row = summary(shop)[tech["id"]]
-    assert (row["unpaid_jobs"], row["unpaid_total"], row["paid_jobs"]) == (2, "800.00", 1)
-    assert pay(shop, tech, jobs[:2]).status_code == 200            # and they can be paid again
+    assert (row["unpaid_jobs"], row["unpaid_total"], row["paid_jobs"], row["paid_total"]) == (3, "1200.00", 0, "0.00")
+    kept = shop.boss.get(f"/payouts/{receipt['payout_id']}").json()           # the receipt is still there
+    assert kept["voided_at"] is not None and len(kept["items"]) == 3
+    assert paid(shop, tech, jobs)["receipt_number"] == "PAY-00002"             # the jobs can be paid again, on a new receipt
 
 
-def test_undo_is_all_or_nothing_and_only_for_paid_jobs(shop):
+def test_a_receipt_can_only_be_voided_once_and_a_missing_one_is_404(shop):
+    tech = shop.technician("400.00")
+    receipt = paid(shop, tech, done(shop, tech, 1))
+    assert void(shop, receipt["payout_id"]).status_code == 200
+    again = void(shop, receipt["payout_id"])
+    assert again.status_code == 409 and "already voided" in again.json()["detail"]
+    assert void(shop, 999999999).status_code == 404
+
+
+def test_voiding_changes_nothing_about_other_receipts(shop):
+    tech = shop.technician("400.00")
+    jobs = done(shop, tech, 4)
+    first, second = paid(shop, tech, jobs[:2]), paid(shop, tech, jobs[2:])
+    void(shop, first["payout_id"])
+    row = summary(shop)[tech["id"]]
+    assert (row["unpaid_jobs"], row["paid_jobs"]) == (2, 2)
+    assert [j["job_id"] for j in unpaid(shop, tech)] == jobs[:2]
+    assert shop.boss.get(f"/payouts/{second['payout_id']}").json()["voided_at"] is None
+
+
+# --- receipts and history ------------------------------------------------------------------------------------------
+
+def test_every_payout_gets_its_own_receipt_with_the_jobs_and_amounts_frozen(shop):
+    tech = shop.technician("400.10")
+    tech_name = next(m["name"] for m in shop.boss.get("/users").json() if m["id"] == tech["id"])
+    jobs = done(shop, tech, 3)
+    receipt = paid(shop, tech, jobs)
+    detail = shop.boss.get(f"/payouts/{receipt['payout_id']}").json()
+    assert (detail["receipt_number"], detail["technician_name"], detail["jobs"], detail["total"], detail["voided_at"]) == \
+        ("PAY-00001", tech_name, 3, "1200.30", None)
+    assert [i["job_id"] for i in detail["items"]] == jobs
+    assert all(i["amount"] == "400.10" and i["customer_name"] == "Mehul Shah" and i["completed_at"] for i in detail["items"])
+    assert detail["business"]["name"].startswith("test-") and detail["paid_by_name"] and detail["voided_by_name"] is None
+
+
+def test_receipt_numbers_run_one_two_three_for_each_business_on_its_own(shop, world):
+    rival = Shop(world)
+    a, b = shop.technician("400.00"), rival.technician("500.00")
+    numbers = [paid(shop, a, done(shop, a, 1))["receipt_number"] for _ in range(3)]
+    assert numbers == ["PAY-00001", "PAY-00002", "PAY-00003"]
+    assert paid(rival, b, done(rival, b, 1))["receipt_number"] == "PAY-00001"
+
+
+def test_a_refused_payout_never_uses_up_a_receipt_number(shop):
     tech = shop.technician("400.00")
     jobs = done(shop, tech, 2)
-    pay(shop, tech, [jobs[0]])
-    assert undo(shop, tech, [jobs[1]]).status_code == 409            # never paid
-    assert undo(shop, tech, jobs).status_code == 409                 # one never paid: nothing is undone
-    assert summary(shop)[tech["id"]]["paid_jobs"] == 1
-    assert undo(shop, tech, [jobs[0]]).status_code == 200
+    assert paid(shop, tech, [jobs[0]])["receipt_number"] == "PAY-00001"
+    assert pay(shop, tech, [jobs[0]]).status_code == 409                       # already paid
+    assert pay(shop, tech, [jobs[1]], expected_total="1.00").status_code == 409  # stale screen
+    assert pay(shop, tech, [jobs[1], 999999999]).status_code == 409             # one doesn't exist
+    assert paid(shop, tech, [jobs[1]])["receipt_number"] == "PAY-00002"          # no gap
+
+
+def test_a_receipt_never_changes_when_a_technicians_pay_changes_later(shop):
+    tech = shop.technician("400.00")
+    receipt = paid(shop, tech, done(shop, tech, 1))
+    shop.boss.patch(f"/users/{tech['id']}/pay", json={"job_cut": "999.00"})
+    detail = shop.boss.get(f"/payouts/{receipt['payout_id']}").json()
+    assert detail["total"] == "400.00" and detail["items"][0]["amount"] == "400.00"
+
+
+def test_the_history_lists_receipts_newest_first_with_filters(shop):
+    a, b = shop.technician("400.00"), shop.technician("500.00")
+    first = paid(shop, a, done(shop, a, 2))
+    second = paid(shop, b, done(shop, b, 1))
+    third = paid(shop, a, done(shop, a, 1))
+    void(shop, second["payout_id"])
+    ids = lambda **p: [r["payout_id"] for r in shop.boss.get("/payouts/history", params=p).json()]  # noqa: E731
+    assert ids() == [third["payout_id"], second["payout_id"], first["payout_id"]]
+    assert ids(technician_id=a["id"]) == [third["payout_id"], first["payout_id"]]
+    assert ids(include_voided=False) == [third["payout_id"], first["payout_id"]]
+    assert len(ids(limit=2)) == 2 and ids(limit=2, offset=2) == [first["payout_id"]]
+    row = shop.boss.get("/payouts/history", params={"technician_id": b["id"]}).json()[0]
+    assert (row["receipt_number"], row["jobs"], row["total"]) == ("PAY-00002", 1, "500.00") and row["voided_at"] is not None
+
+
+@pytest.mark.parametrize("params", [{"technician_id": 0}, {"technician_id": "x"}, {"limit": 0}, {"limit": 201}, {"offset": -1}, {"include_voided": "maybe"}])
+def test_bad_history_filters_are_rejected(shop, params):
+    assert shop.boss.get("/payouts/history", params=params).status_code == 422
+
+
+@pytest.mark.parametrize("bad_id", ["abc", "0", "-1", "99999999999999999999"])
+def test_bad_receipt_ids_are_rejected_cleanly(shop, bad_id):
+    assert shop.boss.get(f"/payouts/{bad_id}").status_code == 422
+    assert shop.boss.get(f"/payouts/{bad_id}/receipt").status_code == 422
+    assert shop.boss.post(f"/payouts/{bad_id}/void").status_code == 422
+
+
+# --- the printable receipt -----------------------------------------------------------------------------------------------
+
+def test_the_receipt_page_has_what_a_technician_would_sign_for(shop):
+    shop.boss.patch("/business", json={"name": "Shah Pest Control", "phone": "9000000001", "address": "Satellite, Ahmedabad"})
+    tech = shop.technician("400.10")
+    receipt = paid(shop, tech, done(shop, tech, 3))
+    response = shop.boss.get(f"/payouts/{receipt['payout_id']}/receipt")
+    page = response.text
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
+    for expected in ("Shah Pest Control", "Satellite, Ahmedabad", "PAYOUT RECEIPT", "PAY-00001", "Paid to", "For 3 completed jobs.",
+                     "Mehul Shah", "₹400.10", "₹1,200.30", "Total paid", "Paid by", "Received by"):
+        assert expected in page, expected
+    assert "VOID" not in page
+    policy = response.headers["content-security-policy"]
+    assert "default-src 'none'" in policy and "script-src" not in policy and response.headers["cache-control"] == "no-store"
+
+
+def test_a_voided_receipt_is_clearly_marked_void(shop):
+    tech = shop.technician("400.00")
+    receipt = paid(shop, tech, done(shop, tech, 1))
+    void(shop, receipt["payout_id"])
+    page = shop.boss.get(f"/payouts/{receipt['payout_id']}/receipt").text
+    assert "VOID" in page and "Voided on" in page and "owed again" in page
+
+
+def test_the_receipt_escapes_hostile_text(shop):
+    shop.boss.patch("/business", json={"name": "<script>alert(1)</script> Co", "address": '"><img src=x onerror=alert(1)>'})
+    hostile = shop.boss.post("/customers", json={"name": "<iframe src=//evil.example></iframe>", "phone": "9000000077"}).json()["id"]
+    tech = shop.technician("400.00")
+    receipt = paid(shop, tech, [shop.completed_job(tech=tech, customer_id=hostile)["id"]])
+    page = shop.boss.get(f"/payouts/{receipt['payout_id']}/receipt").text
+    for raw in ("<script>", "<img", "<iframe"):
+        assert raw not in page, raw
+    for escaped in ("&lt;script&gt;alert(1)&lt;/script&gt; Co", "&lt;iframe src=//evil.example&gt;&lt;/iframe&gt;"):
+        assert escaped in page, escaped
+
+
+def test_the_receipt_never_shows_customer_contact_details_or_prices(shop):
+    tech = shop.technician("400.00")
+    receipt = paid(shop, tech, done(shop, tech, 1))
+    page = shop.boss.get(f"/payouts/{receipt['payout_id']}/receipt").text
+    assert "9876543210" not in page and "12 Shyamal Society" not in page and "3000" not in page and "2.50" not in page
 
 
 # --- correcting the pay on one job ---------------------------------------------------------------------------------
@@ -226,33 +359,39 @@ def test_a_correction_does_not_change_the_technicians_default_pay_or_other_jobs(
 
 # --- audit ------------------------------------------------------------------------------------------------------------
 
-def test_every_payout_undo_and_correction_is_audited_without_personal_data(shop, owner):
+def test_every_payout_void_and_correction_is_audited_without_personal_data(shop, owner):
     tech = shop.technician("400.00")
     jobs = done(shop, tech, 2)
     shop.boss.patch(f"/payouts/jobs/{jobs[0]}", json={"technician_cut": "450.00"})
-    pay(shop, tech, jobs)
-    undo(shop, tech, [jobs[1]])
+    receipt = paid(shop, tech, jobs)
+    void(shop, receipt["payout_id"])
     rows = owner.execute("SELECT action, entity, detail FROM audit_log WHERE business_id = %s "
-                         "AND action IN ('job_pay_corrected', 'technician_paid', 'technician_payout_undone') ORDER BY id",
+                         "AND action IN ('job_pay_corrected', 'technician_paid', 'payout_voided') ORDER BY id",
                          (shop.business,)).fetchall()
     assert rows == [("job_pay_corrected", "job", {"from": "400.00", "to": "450.00"}),
-                    ("technician_paid", "user", {"jobs": 2, "total": "850.00"}),
-                    ("technician_payout_undone", "user", {"jobs": 1, "total": "400.00"})]
+                    ("technician_paid", "payout", {"receipt": "PAY-00001", "jobs": 2, "total": "850.00"}),
+                    ("payout_voided", "payout", {"receipt": "PAY-00001", "jobs": 2, "total": "850.00"})]
 
 
 # --- who may do what ----------------------------------------------------------------------------------------------------
 
 def test_only_the_owner_can_see_or_change_payouts(shop):
     tech = shop.technician("400.00")
-    jobs = done(shop, tech, 1)
+    jobs = done(shop, tech, 2)
+    receipt = paid(shop, tech, jobs[:1])
+    jobs = jobs[1:]
     staff = shop.staff()
     for client in (staff, tech["client"]):
         assert client.get("/payouts/summary").status_code == 403
         assert client.get("/payouts/jobs", params={"technician_id": tech["id"]}).status_code == 403
         assert client.post("/payouts/pay", json={"technician_id": tech["id"], "job_ids": jobs}).status_code == 403
-        assert client.post("/payouts/undo", json={"technician_id": tech["id"], "job_ids": jobs}).status_code == 403
+        assert client.post(f"/payouts/{receipt['payout_id']}/void").status_code == 403
+        assert client.get("/payouts/history").status_code == 403
+        assert client.get(f"/payouts/{receipt['payout_id']}").status_code == 403
+        assert client.get(f"/payouts/{receipt['payout_id']}/receipt").status_code == 403
         assert client.patch(f"/payouts/jobs/{jobs[0]}", json={"technician_cut": "1"}).status_code == 403
-    assert summary(shop)[tech["id"]]["paid_jobs"] == 0 and unpaid(shop, tech)[0]["technician_cut"] == "400.00"
+    assert summary(shop)[tech["id"]]["paid_jobs"] == 1 and unpaid(shop, tech)[0]["technician_cut"] == "400.00"
+    assert shop.boss.get(f"/payouts/{receipt['payout_id']}").json()["voided_at"] is None
 
 
 def test_a_technician_still_cannot_see_pay_or_payout_status(shop):
@@ -267,8 +406,10 @@ def test_every_payout_endpoint_needs_a_login():
     anonymous = TestClient(app)
     assert anonymous.get("/payouts/summary").status_code == 401
     assert anonymous.get("/payouts/jobs", params={"technician_id": 1}).status_code == 401
-    assert anonymous.post("/payouts/pay", json={}).status_code == 401 and anonymous.post("/payouts/undo", json={}).status_code == 401
+    assert anonymous.post("/payouts/pay", json={}).status_code == 401 and anonymous.post("/payouts/1/void").status_code == 401
     assert anonymous.patch("/payouts/jobs/1", json={}).status_code == 401
+    assert anonymous.get("/payouts/history").status_code == 401 and anonymous.get("/payouts/1").status_code == 401
+    assert anonymous.get("/payouts/1/receipt").status_code == 401
 
 
 def test_changes_from_a_foreign_origin_are_refused(shop):
@@ -277,9 +418,10 @@ def test_changes_from_a_foreign_origin_are_refused(shop):
     evil = {"Origin": "https://evil.example"}
     assert shop.boss.post("/payouts/pay", json={"technician_id": tech["id"], "job_ids": jobs}, headers=evil).status_code == 403
     assert shop.boss.patch(f"/payouts/jobs/{jobs[0]}", json={"technician_cut": "1"}, headers=evil).status_code == 403
-    pay(shop, tech, jobs)
-    assert shop.boss.post("/payouts/undo", json={"technician_id": tech["id"], "job_ids": jobs}, headers=evil).status_code == 403
+    receipt = paid(shop, tech, jobs)
+    assert void(shop, receipt["payout_id"], headers=evil).status_code == 403
     assert summary(shop)[tech["id"]]["paid_jobs"] == 1
+    assert shop.boss.get(f"/payouts/{receipt['payout_id']}").json()["voided_at"] is None
 
 
 @pytest.mark.parametrize("bad", ["abc", "0", "-1", "99999999999999999999"])
@@ -300,18 +442,26 @@ def test_one_business_cannot_see_or_pay_anothers_technicians(shop, world, owner)
     rival = Shop(world)
     tech = shop.technician("400.00")
     jobs = done(shop, tech, 2)
+    mine = paid(shop, tech, jobs[:1])
+    jobs = jobs[1:]
 
     assert rival.boss.get("/payouts/summary").json() == []                       # no technicians of its own yet
+    assert rival.boss.get("/payouts/history").json() == []
+    missing_receipt = rival.boss.get("/payouts/999999999")
+    for probe_receipt in (rival.boss.get(f"/payouts/{mine['payout_id']}"), rival.boss.get(f"/payouts/{mine['payout_id']}/receipt")):
+        assert probe_receipt.status_code == 404 and probe_receipt.json() == missing_receipt.json()
+    assert rival.boss.get("/payouts/history", params={"technician_id": tech["id"]}).status_code == 404
     missing = rival.boss.get("/payouts/jobs", params={"technician_id": 999999999})
     probe = rival.boss.get("/payouts/jobs", params={"technician_id": tech["id"]})
     assert probe.status_code == missing.status_code == 404 and probe.json() == missing.json()
 
     attempts = [rival.boss.post("/payouts/pay", json={"technician_id": tech["id"], "job_ids": jobs}),
-                rival.boss.post("/payouts/undo", json={"technician_id": tech["id"], "job_ids": jobs})]
+                rival.boss.post(f"/payouts/{mine['payout_id']}/void")]
     assert [a.status_code for a in attempts] == [404, 404]
     assert all("400" not in a.text for a in attempts)
     assert rival.boss.patch(f"/payouts/jobs/{jobs[0]}", json={"technician_cut": "1"}).status_code == 404
-    assert summary(shop)[tech["id"]]["paid_jobs"] == 0 and unpaid(shop, tech)[0]["technician_cut"] == "400.00"
+    assert summary(shop)[tech["id"]]["paid_jobs"] == 1 and unpaid(shop, tech)[0]["technician_cut"] == "400.00"
+    assert shop.boss.get(f"/payouts/{mine['payout_id']}").json()["voided_at"] is None
 
 
 def test_naming_another_businesss_jobs_with_my_own_technician_reveals_nothing(shop, world):

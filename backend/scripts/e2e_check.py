@@ -97,7 +97,7 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 32 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+        check("openapi lists all 35 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
                                                     "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
                                                     "/customers", "/customers/{customer_id}", "/services", "/services/{service_id}",
                                                     "/quotes/calculate", "/users/{user_id}/pay", "/jobs", "/jobs/{job_id}",
@@ -106,7 +106,9 @@ def main():
                                                     "/invoices/{invoice_id}", "/invoices/{invoice_id}/bill",
                                                     "/invoices/{invoice_id}/pay", "/invoices/{invoice_id}/undo-payment",
                                                     "/jobs/{job_id}/invoice", "/payouts/summary", "/payouts/jobs",
-                                                    "/payouts/jobs/{job_id}", "/payouts/pay", "/payouts/undo"}, str(paths))
+                                                    "/payouts/jobs/{job_id}", "/payouts/pay", "/payouts/history",
+                                                    "/payouts/{payout_id}", "/payouts/{payout_id}/receipt",
+                                                    "/payouts/{payout_id}/void"}, str(paths))
         if "server" in r.headers:
             note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
 
@@ -600,7 +602,7 @@ def main():
                 return oc.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": batch}).status_code
         with cf.ThreadPoolExecutor(8) as ex:
             codes = list(ex.map(race_pay, range(8)))
-        check("8 simultaneous payouts of the same jobs: exactly one wins (200), the rest 409", sorted(codes) == [200] + [409] * 7, str(sorted(codes)))
+        check("8 simultaneous payouts of the same jobs: exactly one wins (201), the rest 409", sorted(codes) == [201] + [409] * 7, str(sorted(codes)))
         paid_rows = db.execute("SELECT count(*), COALESCE(sum(technician_cut),0) FROM jobs WHERE id = ANY(%s) AND technician_paid_at IS NOT NULL", (batch,)).fetchone()
         check("the 5 jobs are paid once (3252.50) and the audit log has one payout entry",
               paid_rows[0] == 5 and f"{paid_rows[1]:.2f}" == "3252.50"
@@ -610,19 +612,67 @@ def main():
         for jid_ in ids_unpaid[5:8]:
             rp = boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": [jid_]})
             stored = db.execute("SELECT technician_paid_at IS NOT NULL FROM jobs WHERE id=%s", (jid_,)).fetchone()[0]
-            if rp.status_code != 200 or not stored:
+            if rp.status_code != 201 or not stored:
                 missed.append(jid_)
         check("a payout is already saved when the response arrives (3 times)", missed == [], str(missed))
 
-        check("staff cannot undo a payout (403)", stf3.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}).status_code == 403)
-        check("owner undoes a payout, the jobs are unpaid again", boss.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}).status_code == 200
-              and db.execute("SELECT count(*) FROM jobs WHERE id = ANY(%s) AND technician_paid_at IS NULL", (batch,)).fetchone()[0] == 5)
-        check("undoing jobs that are not paid is refused (409)", boss.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}).status_code == 409)
+        hist = j(boss.get("/payouts/history", params={"technician_id": tmain["id"]}))
+        batch_receipt = next(h for h in hist if h["jobs"] == 5)
+        rid = batch_receipt["payout_id"]
+        check("the race winner has a numbered receipt (PAY-00001) and the history lists it", batch_receipt["receipt_number"] == "PAY-00001" and batch_receipt["total"] == "3252.50")
+        detail = j(boss.get(f"/payouts/{rid}"))
+        check("the receipt has all 5 jobs with their frozen amounts and the business details",
+              len(detail["items"]) == 5 and sum(float(i["amount"]) for i in detail["items"]) == 3252.5 and detail["business"]["name"])
+        page = boss.get(f"/payouts/{rid}/receipt")
+        check("printable receipt: HTML, no-store, a policy that forbids scripts, escapes hostile text",
+              page.status_code == 200 and page.headers["content-type"].startswith("text/html") and "default-src 'none'" in page.headers.get("content-security-policy", "")
+              and page.headers.get("cache-control") == "no-store" and "<b>Shah" not in page.text and "<script>" not in page.text and "PAY-00001" in page.text)
+        check("staff and technician cannot see history, a receipt, or its page (403)", all(c.get(u).status_code == 403 for c in (stf3, tech3)
+              for u in ("/payouts/history", f"/payouts/{rid}", f"/payouts/{rid}/receipt")))
+
+        # 12 simultaneous payouts of 12 different jobs (two technicians): 12 distinct receipt numbers, no gap
+        def completed_for(c_client, tech_row):
+            jid = j(boss.post("/jobs", json={"customer_id": cust["id"], "lines": line, "technician_id": tech_row["id"], "scheduled_date": today}))["id"]
+            assert c_client.post(f"/my/jobs/{jid}/complete", json={}).status_code == 200
+            return jid
+        targets = [(tmain, completed_for(main_c, tmain)) for _ in range(6)] + [(tother, completed_for(other_c, tother)) for _ in range(6)]
+        def race_receipt(t):
+            with client() as oc:
+                login(oc, A["phone"], A["pw"])
+                rr = oc.post("/payouts/pay", json={"technician_id": t[0]["id"], "job_ids": [t[1]]})
+                return rr.status_code, (j(rr) or {}).get("receipt_number")
+        # privacy: a customer with a unique phone and address, so a match could only come from the receipt
+        sent_c = j(boss.post("/customers", json={"name": "Sentinel Customer", "phone": "9000054321", "address": "Sentinel Street 77"}))["id"]
+        sent_j = j(boss.post("/jobs", json={"customer_id": sent_c, "lines": line, "technician_id": tmain["id"], "scheduled_date": today}))["id"]
+        assert main_c.post(f"/my/jobs/{sent_j}/complete", json={}).status_code == 200
+        sent_r = j(boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": [sent_j]}))
+        sent_page = boss.get(f"/payouts/{sent_r['payout_id']}/receipt").text
+        check("receipt shows the customer's NAME but never their phone or address",
+              "Sentinel Customer" in sent_page and "9000054321" not in sent_page and "Sentinel Street" not in sent_page)
+        before_numbers = db.execute("SELECT count(*) FROM payouts WHERE business_id=%s", (A["b"],)).fetchone()[0]
+        with cf.ThreadPoolExecutor(12) as ex:
+            made = list(ex.map(race_receipt, targets))
+        all_numbers = [r[0] for r in db.execute("SELECT receipt_number FROM payouts WHERE business_id=%s ORDER BY id", (A["b"],)).fetchall()]
+        check("12 simultaneous payouts: all succeed (201)", all(code == 201 for code, _ in made), str(made))
+        check("...and every receipt number is unique and the run has no gap",
+              len(set(all_numbers)) == len(all_numbers) == before_numbers + 12 and sorted(all_numbers) == [f"PAY-{i:05d}" for i in range(1, len(all_numbers) + 1)], str(all_numbers))
+
+        check("staff cannot void a payout (403)", stf3.post(f"/payouts/{rid}/void").status_code == 403)
+        check("owner voids the receipt: its 5 jobs are unpaid again", boss.post(f"/payouts/{rid}/void").status_code == 200
+              and db.execute("SELECT count(*) FROM jobs WHERE id = ANY(%s) AND technician_paid_at IS NULL AND payout_id IS NULL", (batch,)).fetchone()[0] == 5)
+        check("the voided receipt stays in the history, marked void", j(boss.get(f"/payouts/{rid}"))["voided_at"] is not None
+              and rid in [h["payout_id"] for h in j(boss.get("/payouts/history", params={"technician_id": tmain["id"]}))]
+              and rid not in [h["payout_id"] for h in j(boss.get("/payouts/history", params={"technician_id": tmain["id"], "include_voided": "false"}))])
+        check("the void page says VOID", "VOID" in boss.get(f"/payouts/{rid}/receipt").text)
+        check("voiding twice is refused (409)", boss.post(f"/payouts/{rid}/void").status_code == 409)
+        check("a voided receipt's jobs can be paid again on a new receipt", boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": batch}).status_code == 201)
+        batch_receipt2 = j(boss.get("/payouts/history", params={"technician_id": tmain["id"], "limit": 1}))[0]
+        check("...a receipt number is never reused after a void", batch_receipt2["receipt_number"] not in all_numbers, str(batch_receipt2["receipt_number"]))
 
         fixme = ids_unpaid[8]
         r = boss.patch(f"/payouts/jobs/{fixme}", json={"technician_cut": "700.00"})
         check("owner corrects the pay on one unpaid job", r.status_code == 200 and j(r)["technician_cut"] == "700.00")
-        check("pay cannot be corrected once paid out (409)", boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": [fixme]}).status_code == 200
+        check("pay cannot be corrected once paid out (409)", boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": [fixme]}).status_code == 201
               and boss.patch(f"/payouts/jobs/{fixme}", json={"technician_cut": "1.00"}).status_code == 409)
 
         hostile_pay = {
@@ -649,12 +699,12 @@ def main():
         check("B listing A's technician -> 404, same as missing", r_real.status_code == 404 and j(r_real) == j(r_none))
         check("B cannot pay, undo, or correct A's technician and jobs (404)", all(c == 404 for c in (
             bboss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": ids_unpaid[10:11]}).status_code,
-            bboss.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}).status_code,
+            bboss.post(f"/payouts/{rid}/void").status_code, bboss.get(f"/payouts/{rid}").status_code, bboss.get(f"/payouts/{rid}/receipt").status_code,
             bboss.patch(f"/payouts/jobs/{ids_unpaid[10]}", json={"technician_cut": "1"}).status_code)))
         check("B's payout summary has none of A's technicians", j(bboss.get("/payouts/summary")) == [])
         check("A's technician's other jobs were not touched by B", db.execute("SELECT technician_paid_at IS NULL FROM jobs WHERE id=%s", (ids_unpaid[10],)).fetchone()[0])
         ev = [boss.post("/payouts/pay", json={"technician_id": tmain["id"], "job_ids": ids_unpaid[10:11]}, headers={"Origin": EVIL}).status_code,
-              boss.post("/payouts/undo", json={"technician_id": tmain["id"], "job_ids": batch}, headers={"Origin": EVIL}).status_code,
+              boss.post(f"/payouts/{batch_receipt2['payout_id']}/void", headers={"Origin": EVIL}).status_code,
               boss.patch(f"/payouts/jobs/{ids_unpaid[10]}", json={"technician_cut": "1"}, headers={"Origin": EVIL}).status_code]
         check("payout changes from an evil origin -> 403", ev == [403] * 3, str(ev))
         mine_view = j(main_c.get("/my/jobs", params={"day": today}))
@@ -682,7 +732,7 @@ def main():
         actions = dict(rows)
         check("audit has login_success, login_failed, user_created, user_deactivated, user_reactivated",
               all(a in actions for a in ("login_success", "login_failed", "user_created", "user_deactivated", "user_reactivated")), str(actions))
-        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated','invoice_created','invoice_paid','business_updated','technician_paid','technician_payout_undone','job_pay_corrected')", (A["b"],)).fetchone()[0]
+        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated','invoice_created','invoice_paid','business_updated','technician_paid','payout_voided','job_pay_corrected')", (A["b"],)).fetchone()[0]
         check("audit rows carry no free-form personal data", leaks == 0)
         check("no plaintext password anywhere in users table",
               db.execute("SELECT count(*) FROM users WHERE business_id=ANY(%s) AND password_hash NOT LIKE '$argon2%%'", ([A["b"], B["b"]],)).fetchone()[0] == 0)
@@ -712,7 +762,7 @@ def main():
             if p:
                 p.terminate()
         for biz in (A, B):
-            for t in ("reminders", "invoices", "job_photos", "job_items", "jobs", "services", "customers", "audit_log", "users"):
+            for t in ("reminders", "invoices", "job_photos", "job_items", "payout_items", "jobs", "payouts", "services", "customers", "audit_log", "users"):
                 db.execute(f"DELETE FROM {t} WHERE business_id=%s", (biz["b"],))
             db.execute("DELETE FROM businesses WHERE id=%s", (biz["b"],))
         left = db.execute("SELECT (SELECT count(*) FROM businesses),(SELECT count(*) FROM users),(SELECT count(*) FROM sessions)").fetchone()
