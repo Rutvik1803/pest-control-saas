@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 // The browser only ever talks to its own address. Anything under /api is forwarded to the backend, with the
 // "/api" prefix removed. That keeps the app and the API on one site, so the login cookie and the backend's
@@ -16,4 +16,10 @@ export default defineConfig({
   // The backend only trusts http://localhost:5173, so fail loudly instead of silently moving to another port.
   server: { port: 5173, strictPort: true, proxy },
   preview: { port: 4173, strictPort: true, proxy },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.test.{ts,tsx}'], // browser tests live in e2e/ and run with Playwright
+    restoreMocks: true,
+  },
 })

@@ -44,6 +44,8 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 32 | The type generator refused TypeScript 7 | Tool version conflict | Low |
 | 33 | shadcn's setup quietly added the whole CLI as a dependency | Supply chain | Medium |
 | 34 | Four small catches while building the layout (screenshot, dark mode, contrast, router) | Wrong measurement, side effects | Low |
+| 35 | The newest test tools needed a newer Node than the machine had | Environment / end-of-life | Medium |
+| 36 | Two mistakes in my own browser-test setup | Wrong tests | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -279,6 +281,18 @@ These came out of testing and are tracked in [security.md](security.md):
 - **Deleting the dark-mode rule changed behaviour.** Without it Tailwind follows the phone's own dark setting, while our colours are light-only, so some components would have looked broken for anyone with a dark phone. I restored it tied to a `.dark` class nothing sets.
 - **Contrast I could only judge by eye.** I computed the real contrast ratios and two failed AA (error text on soft red 4.14, input border 2.47). Fixed to 4.9 and 3.35.
 - **A package manager refusal was correct.** react-router 8 needs Node 22.22+; our setting `engine-strict` blocked it. I used 7.18.8 and noticed in passing that Node 20 itself went end of life on 30 April 2026.
+
+## 35. The newest test tools needed a newer Node than the machine had
+**What we saw.** Checking before installing, Vitest 5, jsdom 31 and the accessibility checker all required Node 22.12+ (jsdom 22.22+), and the machine had Node 20.19. A web search confirmed Node 20 had also reached end of life on 30 April 2026, so it gets no more security patches.
+**Options.** (a) Stay on Node 20 with older tool versions: works, but we build new work on an unsupported runtime. (b) Install Node 24 LTS next to Node 20 with nvm. The choice was the owner's (it changes their machine), so I asked; they chose (b).
+**How we fixed it.** `nvm install 24` (checksum verified) and `frontend/.nvmrc` plus `engines`, so only this project uses it; the machine's default and other projects are unchanged. Side benefit: react-router 8 now works.
+**Lesson.** Read the Node requirement of a tool before installing it, and when the fix changes someone's machine, ask. `engine-strict` (entry 34) turned a confusing failure into a clear message.
+
+## 36. Two mistakes in my own browser-test setup
+- **The fake API ate the app's own files.** First run: 66 of 72 browser tests failed, all with "main not found" (a blank page). My fake-API pattern `**/api/**` also matched the app's own source file `/src/api/client.ts`, answered it with "404", and the app never started. Fix: match only addresses that start with `/api/`. The failing pattern was obvious once I read the first error instead of the long list (entry 26: read the first failure).
+- **A bug-planting experiment that could never fail.** One of my 11 deliberate bugs (removing `end: true` from the Home tab) was not caught, and the reason was not a test gap: React Router already treats a link to `/` as current only on exactly `/`, so the change did nothing. A change with no effect cannot be caught. I replaced it with a real bug (Customers no longer current on its sub-pages), which the tests caught.
+**Result.** 11 of 11 real bugs caught by the tests (leaking server detail, wrong 401 rule, technician seeing Money, raw HTML title, 36 px buttons, bottom bar on tablets, a too-wide page, a dead skip link, a font from another site, pale helper text), and all files restored identical.
+**Lesson.** When an experiment is "not caught", first ask whether the planted change actually changes behaviour.
 
 ---
 

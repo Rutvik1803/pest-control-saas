@@ -26,13 +26,15 @@ Then open http://127.0.0.1:8000/health. You should see `{"status":"ok"}`.
 
 ## Run the frontend locally
 
-Needs **Node 20.19 or newer** (`node -v`). The app is in `frontend/` (React + TypeScript + Vite).
+Needs **Node 24** (the test tools need 22.12+; Node 20 is end of life). With nvm, `cd frontend && nvm use` reads `frontend/.nvmrc`. The app is in `frontend/` (React + TypeScript + Vite).
 
 ```bash
 cd frontend
 npm install        # install scripts are switched off on purpose (see frontend/.npmrc)
 npm run dev        # http://localhost:5173
-npm run lint && npm run build
+npm run check      # lint + typecheck + API types + unit tests + build (run before every commit)
+npm test           # unit and component tests (Vitest)
+npm run e2e        # real-browser tests at phone, small-phone, tablet and desktop sizes (Playwright, uses installed Chrome)
 npm run api:types  # regenerate API types after the backend changes (docs/openapi.json)
 npm run api:check  # fails if they are out of date
 ```

@@ -121,8 +121,9 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **Typed calls against the real API spec.** A wrong path or body fails the build; a stale type file fails `npm run api:check`.
 - [x] **Third-party UI code is reviewed before it is committed.** shadcn's CLI adds source and packages; the first run added an obscure-looking helper package (checked: first-party) and the CLI itself as a runtime dependency (removed with `shadcn eject`, 224 to 90 packages). Only the official registry is used.
 - [x] **No third-party requests from the app.** The font is bundled, so no font CDN sees our users and the CSP can stay tight.
-- [ ] **Upgrade the development machine from Node 20 (end of life since 30 April 2026) to Node 22/24 LTS** before building anything for production.
-- [ ] No `dangerouslySetInnerHTML`, enforced by a lint rule (when the first screens exist).
+- [x] **Frontend uses Node 24 LTS** (Node 20 reached end of life on 30 April 2026), pinned in `frontend/.nvmrc` and `engines`.
+- [x] **No raw HTML from data:** lint fails the build on `dangerouslySetInnerHTML`, `eval`, `new Function` and string timers (proven with a deliberate bad file). A test also shows a title like `<img onerror=...>` renders as plain text.
+- [x] **No third-party requests,** tested in a real browser on every run: the app only ever talks to its own address.
 - [ ] Strict Content-Security-Policy on the shipped app.
 - [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
 - [ ] Clear all cached customer data when the session ends (step 6).

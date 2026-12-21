@@ -12,7 +12,11 @@
       {
         "allowConstantExport": true
       }
-    ]
+    ],
+    "react/no-danger": "error",
+    "no-eval": "error",
+    "no-implied-eval": "error",
+    "no-new-func": "error"
   },
   "overrides": [
     {
@@ -22,6 +26,21 @@
       "rules": {
         "react/only-export-components": "off"
       }
+    },
+    {
+      "files": [
+        "e2e/**"
+      ],
+      "rules": {
+        "react-hooks/rules-of-hooks": "off"
+      }
     }
+  ],
+  "ignorePatterns": [
+    "dist",
+    "node_modules",
+    "playwright-report",
+    "test-results",
+    "src/api/schema.d.ts"
   ]
 }
