@@ -34,7 +34,8 @@ npm install        # install scripts are switched off on purpose (see frontend/.
 npm run dev        # http://localhost:5173
 npm run check      # lint + typecheck + API types + unit tests + build (run before every commit)
 npm test           # unit and component tests (Vitest)
-npm run e2e        # real-browser tests at phone, small-phone, tablet and desktop sizes (Playwright, uses installed Chrome)
+npm run e2e        # real-browser tests at phone, small-phone, tablet and desktop sizes (Playwright, uses installed Chrome, fake API)
+npm run e2e:real   # real browser + REAL backend + local test database; starts both servers, makes throwaway accounts, removes them
 npm run api:types  # regenerate API types after the backend changes (docs/openapi.json)
 npm run api:check  # fails if they are out of date
 ```

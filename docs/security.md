@@ -125,6 +125,10 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **No raw HTML from data:** lint fails the build on `dangerouslySetInnerHTML`, `eval`, `new Function` and string timers (proven with a deliberate bad file). A test also shows a title like `<img onerror=...>` renders as plain text.
 - [x] **No third-party requests,** tested in a real browser on every run: the app only ever talks to its own address.
 - [ ] Strict Content-Security-Policy on the shipped app.
+- [x] **Sign-in screen, proven in a real browser against the real backend:** the session is an `HttpOnly`, `SameSite=Lax` cookie that scripts on the page cannot see (`document.cookie`, localStorage and sessionStorage are all empty after signing in); every failure shows the same message (wrong password, unknown phone, locked account); five wrong passwords lock the account and even the right password then gets the same plain message, with no session created; one account's lockout does not affect another's.
+- [x] **Credentials never leave the form:** not in the address bar, not in storage, not shown after a rejected attempt (the password field is cleared), and sent only to our own address. Hostile text typed in or returned by the server is shown as plain text.
+- [x] **No double sends and a visible cool-down** after "too many attempts".
+- [ ] After sign-in the app does not yet know who you are or protect pages (step 6): until then `/login` is the only real screen and the rest are placeholders.
 - [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
 - [ ] Clear all cached customer data when the session ends (step 6).
 

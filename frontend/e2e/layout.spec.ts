@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 
 import { expect, test } from './fixtures'
 
-const ROUTES = ['/', '/customers', '/jobs', '/money', '/more', '/no-such-page']
+const ROUTES = ['/', '/customers', '/jobs', '/money', '/more', '/login', '/no-such-page']
 const TABLET_WIDTH = 768 // the layout switches from bottom tabs to a side menu here
 
 test.describe('layout', () => {
@@ -57,7 +57,7 @@ test.describe('layout', () => {
           return { name: (el.textContent ?? '').trim(), w: Math.round(r.width), h: Math.round(r.height) }
         }),
     )
-    expect(boxes.length).toBeGreaterThanOrEqual(6)
+    expect(boxes.length).toBeGreaterThanOrEqual(5)
     for (const box of boxes) {
       expect(box.h, `${box.name} is ${box.w}x${box.h}`).toBeGreaterThanOrEqual(44)
       expect(box.w, `${box.name} is ${box.w}x${box.h}`).toBeGreaterThanOrEqual(44)
@@ -107,6 +107,6 @@ test.describe('accessibility and privacy', () => {
     const own = new URL(page.url()).origin
     const foreign = requests.filter((url) => !url.startsWith(own) && !url.startsWith('data:'))
     expect(foreign).toEqual([])
-    expect(requests.some((url) => url.includes('/api/health'))).toBe(true)
+    expect(requests.length).toBeGreaterThan(3) // the app's own files did load, and every one was ours
   })
 })

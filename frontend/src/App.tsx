@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router'
 
 import { AppShell } from '@/app/AppShell'
 import { officeNav } from '@/app/nav'
+import { LoginPage } from '@/features/auth/LoginPage'
 import { Home } from '@/pages/Home'
 import { Placeholder } from '@/pages/Placeholder'
 
@@ -9,6 +10,7 @@ import { Placeholder } from '@/pages/Placeholder'
 export default function App() {
   return (
     <Routes>
+      <Route path="login" element={<LoginPage />} />
       <Route element={<AppShell items={officeNav} />}>
         <Route index element={<Home />} />
         <Route path="customers" element={<Placeholder title="Customers" step="step 9" />} />

@@ -46,6 +46,8 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 34 | Four small catches while building the layout (screenshot, dark mode, contrast, router) | Wrong measurement, side effects | Low |
 | 35 | The newest test tools needed a newer Node than the machine had | Environment / end-of-life | Medium |
 | 36 | Two mistakes in my own browser-test setup | Wrong tests | Low |
+| 37 | Five login tests failed because of one line in my own test | Wrong test (tooling gotcha) | Low |
+| 38 | The real rate limit stopped my real-backend test (and showed the screen handles it) | Proof by accident | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -293,6 +295,20 @@ These came out of testing and are tracked in [security.md](security.md):
 - **A bug-planting experiment that could never fail.** One of my 11 deliberate bugs (removing `end: true` from the Home tab) was not caught, and the reason was not a test gap: React Router already treats a link to `/` as current only on exactly `/`, so the change did nothing. A change with no effect cannot be caught. I replaced it with a real bug (Customers no longer current on its sub-pages), which the tests caught.
 **Result.** 11 of 11 real bugs caught by the tests (leaking server detail, wrong 401 rule, technician seeing Money, raw HTML title, 36 px buttons, bottom bar on tablets, a too-wide page, a dead skip link, a font from another site, pale helper text), and all files restored identical.
 **Lesson.** When an experiment is "not caught", first ask whether the planted change actually changes behaviour.
+
+## 37. Five login tests failed because of one line in my own test
+**What we saw.** The login screen worked (I could see it), but 5 of its unit tests failed with the mocked error itself as the failure message, for example `ApiError: Invalid phone or password.`, with no useful stack. The one failure test that used a "once" mock passed.
+**How I found it (the order matters).** I did not guess further after two wrong theories (eager promise creation; the `restoreMocks` setting). I proved the app was fine (a temporary log showed the `catch` ran to its end), proved Vitest was fine (a three-line scratch test), then recorded every call to the mock **with its call stack**. Call number 2 came from Vitest's own runner, not from the app.
+**Why.** My line `beforeEach(() => mockLogin.mockReset())` returns the mock (because `mockReset()` returns it), and Vitest treats a function returned from `beforeEach` as a *cleanup function* and calls it after the test. That extra call made the persistent mock reject with nobody listening.
+**How we fixed it.** Braces, so nothing is returned, with a comment saying why.
+**Lesson.** A one-line arrow function returns its value; in test hooks that can be a bug. And when a failure carries no stack, record who calls the thing instead of reasoning about it. The countdown test also failed for a test-only reason (jumping a fake clock 2 seconds lets only one tick run); stepping one second at a time matches a real clock.
+
+## 38. The real rate limit stopped my real-backend test, and showed the screen handles it
+**What we saw.** The first real-backend run: 7 of 8 passed. The failing one showed "Too many attempts. Please wait 54 seconds and try again." on screen where the test expected the generic message.
+**Why.** Both browser sizes share one address, and together they made more than the backend's limit of 20 logins a minute, so the real server answered 429. The screen showed it exactly as designed (message plus countdown). My test had also given both sizes the same lockout account, so the second run would have tested an account already locked by the first.
+**How we fixed it.** The throwaway test server runs with a higher login limit, and each browser size gets its own lockout account. The default limit stays covered by the backend's tests.
+**Lesson.** Real systems push back on tests the way they push back on attackers. Read the failure before raising a limit, here it confirmed the intended behaviour.
+**Also this step.** My first deliberate-bug harness flagged "experiment invalid" for removing the password-clearing line: deleting it left an unused variable, which fails the build, so nothing was tested. I redid it with a change that compiles. 12 of 12 login bugs were then caught, including a password saved to storage, cookies sent to any site, small text that makes phones zoom, a server message rendered as HTML, and a locked account being revealed.
 
 ---
 
