@@ -4,9 +4,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import { ApiError } from '@/api/client'
 import { PageHeader } from '@/components/PageHeader'
-import { Select } from '@/components/Select'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import type { Customer } from '@/features/customers/api'
@@ -19,13 +17,13 @@ import { PriceCard } from '@/features/quote/PriceCard'
 import { useLivePrice, useQuoteLines } from '@/features/quote/useQuoteLines'
 import { listTechnicians } from '@/features/team/api'
 import { parseId } from '@/lib/ids'
-import { formatLongDate } from '@/lib/format'
-import { addDays } from '@/lib/dates'
+import { useOneAtATime } from '@/lib/useOneAtATime'
 import { usePageTitle } from '@/lib/usePageTitle'
 
 import { createJob } from './api'
 import { CustomerPicker } from './CustomerPicker'
-import { DATE_MESSAGES, dateProblem, linesFromHandoff, MAX_DAYS_AHEAD, outcome } from './jobInput'
+import { OutcomeNote, ScheduleFields } from './ScheduleFields'
+import { DATE_MESSAGES, dateProblem, linesFromHandoff, outcome } from './jobInput'
 
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
@@ -65,6 +63,7 @@ export function NewJobPage() {
   const [notes, setNotes] = useState('')
   const [tried, setTried] = useState(false)
   const [serverErrors, setServerErrors] = useState<FieldErrors>({})
+  const oneAtATime = useOneAtATime()
 
   const services = useQuery({ queryKey: ['services', { includeInactive: false }], queryFn: ({ signal }) => listServices({ includeInactive: false, signal }), staleTime: 30_000 })
   const technicians = useQuery({ queryKey: ['technicians'], queryFn: ({ signal }) => listTechnicians(signal), staleTime: 60_000 })
@@ -99,17 +98,16 @@ export function NewJobPage() {
       navigate(`/jobs/${job.id}`, { state: { created: true } })
     },
     onError: (error) => setServerErrors(describe(error)),
+    onSettled: oneAtATime.finish,
   })
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
     setTried(true)
     setServerErrors({})
-    if (Object.keys(problems).length > 0 || save.isPending) return
+    if (Object.keys(problems).length > 0 || !oneAtATime.start()) return
     save.mutate()
   }
-
-  const dateBounds = today ? { min: today, max: addDays(today, MAX_DAYS_AHEAD) ?? undefined } : {}
 
   return (
     <>
@@ -162,51 +160,18 @@ export function NewJobPage() {
           <h2 id="schedule-heading" className="text-lg font-semibold">
             Who and when (optional)
           </h2>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="technician">Technician</Label>
-            <Select id="technician" value={technicianId} onChange={(event) => setTechnicianId(event.target.value)} aria-describedby={shown.technician ? 'technician-error' : undefined} aria-invalid={shown.technician ? true : undefined}>
-              <option value="">No technician yet</option>
-              {(technicians.data ?? []).map((tech) => (
-                <option key={tech.id} value={String(tech.id)}>
-                  {tech.name}
-                </option>
-              ))}
-            </Select>
-            {shown.technician ? (
-              <p id="technician-error" className="text-base text-destructive">
-                {shown.technician}
-              </p>
-            ) : null}
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="date">Date of the visit</Label>
-            <Input id="date" type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-describedby={shown.date ? 'date-error' : undefined} aria-invalid={shown.date ? true : undefined} {...dateBounds} />
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={!today} onClick={() => today && setDate(today)}>
-                Today
-              </Button>
-              <Button type="button" variant="outline" disabled={!today} onClick={() => today && setDate(addDays(today, 1) ?? '')}>
-                Tomorrow
-              </Button>
-              {date ? (
-                <Button type="button" variant="ghost" onClick={() => setDate('')}>
-                  Clear date
-                </Button>
-              ) : null}
-            </div>
-            {shown.date ? (
-              <p id="date-error" className="text-base text-destructive">
-                {shown.date}
-              </p>
-            ) : null}
-          </div>
-          <p role="status" className="rounded-lg bg-muted p-3 text-base">
-            {result === 'scheduled'
-              ? `This will be scheduled for ${formatLongDate(date)} with ${technicianName ?? 'the technician'}. A WhatsApp confirmation reminder is prepared for the day before.`
-              : technicianId !== '' || date !== ''
-                ? 'Choose both a technician and a date to schedule it. With only one, it is saved as a quote.'
-                : 'With no technician or date, it is saved as a quote. You can schedule it later.'}
-          </p>
+          <ScheduleFields
+            technicians={technicians.data}
+            technicianId={technicianId}
+            onTechnicianChange={setTechnicianId}
+            date={date}
+            onDateChange={setDate}
+            today={today}
+            errors={{ technician: shown.technician, date: shown.date }}
+            allowNoTechnician
+            allowClearDate
+          />
+          <OutcomeNote technicianId={technicianId} date={date} technicianName={technicianName} editing={false} />
         </section>
 
         <div className="flex flex-col gap-2">

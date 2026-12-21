@@ -13,6 +13,7 @@ import { EditServicePage } from '@/features/prices/EditServicePage'
 import { NewServicePage } from '@/features/prices/NewServicePage'
 import { PriceListPage } from '@/features/prices/PriceListPage'
 import { QuotePage } from '@/features/quote/QuotePage'
+import { EditJobPage } from '@/features/jobs/EditJobPage'
 import { JobPage } from '@/features/jobs/JobPage'
 import { JobsPage } from '@/features/jobs/JobsPage'
 import { NewJobPage } from '@/features/jobs/NewJobPage'
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="jobs" element={<JobsPage />} />
             <Route path="jobs/new" element={<NewJobPage />} />
             <Route path="jobs/:id" element={<JobPage />} />
+            <Route path="jobs/:id/edit" element={<EditJobPage />} />
             <Route path="money" element={<Placeholder title="Money" step="step 17" />} />
             <Route path="more" element={<More />} />
             <Route path="prices" element={<PriceListPage />} />

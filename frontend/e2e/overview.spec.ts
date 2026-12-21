@@ -15,8 +15,8 @@ test.describe('the home overview', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     await expect(page.getByText('Monday, 21 December 2026')).toBeVisible()
     for (const [name, href] of [
-      [/^4 visits today/, '/jobs'], [/^6 visits tomorrow/, '/jobs'], [/^2 overdue jobs/, '/jobs'],
-      [/^3 visits tomorrow not confirmed/, '/jobs'], [/^1 finished job without a bill/, '/money'], [/^5 unpaid bills/, '/money'],
+      [/^4 visits today/, '/jobs'], [/^6 visits tomorrow/, '/jobs?view=tomorrow'], [/^2 overdue jobs/, '/jobs?view=overdue'],
+      [/^3 visits tomorrow not confirmed/, '/jobs?view=confirm'], [/^1 finished job without a bill/, '/money'], [/^5 unpaid bills/, '/money'],
       [/^7 WhatsApp reminders to send/, '/more'], [/^2 warranties ending soon/, '/more'],
     ] as const) {
       await expect(tile(page, name)).toHaveAttribute('href', href)
@@ -107,7 +107,7 @@ test.describe('the home overview', () => {
   test('tapping a line opens that section', async ({ page }) => {
     await page.goto('/')
     await tile(page, /^2 overdue jobs/).click()
-    await expect(page).toHaveURL(/\/jobs$/)
+    await expect(page).toHaveURL(/\/jobs\?view=overdue$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible()
   })
 })

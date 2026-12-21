@@ -115,6 +115,26 @@ describe('the job page', () => {
     expect(await screen.findByText('Quote saved. Add a technician and a date to schedule it.')).toBeInTheDocument()
   })
 
+  it('shows "Saved." once after a change, then clears it from the history', async () => {
+    show('owner', { pathname: '/jobs/55', state: { saved: true } } as never)
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    await vi.waitFor(() => expect(JSON.parse(screen.getByTestId('where').dataset['state']!)).toBeNull())
+    expect(screen.getByText('Saved.')).toBeInTheDocument()
+  })
+  it('offers the actions for a job that is not finished, and none for a finished or cancelled one', async () => {
+    const view = show()
+    expect(await screen.findByRole('region', { name: 'What you can do' })).toBeInTheDocument()
+    view.unmount()
+    for (const status of ['completed', 'cancelled'] as const) {
+      mockGet.mockResolvedValue({ ...JOB, status })
+      const again = show()
+      await screen.findByText('Imran Khan')
+      expect(screen.queryByRole('region', { name: 'What you can do' })).toBeNull()
+      expect(screen.queryByRole('link', { name: /Change the technician|Schedule this job/ })).toBeNull()
+      again.unmount()
+    }
+  })
+
   it('shows hostile notes, names and phones as plain text', async () => {
     mockGet.mockResolvedValue({
       ...JOB, notes: '<img src=x onerror="window.__pwned=1">', customer: { ...JOB.customer, name: '<script>x</script>', phone: 'javascript:alert(1)' },

@@ -32,6 +32,11 @@ export const customer = (n: number, over: Partial<FakeCustomer> = {}): FakeCusto
 export type FakeWarranty = { customer: { id: number; name: string; phone: string; area: string | null; address: string | null }; job_id: number; completed_at: string | null; service_name: string; area_sqft: string; warranty_months: number; warranty_ends_on: string; days_left: number; status: 'active' | 'expiring' | 'expired' }
 export type FakeJob = { id: number; status: 'quoted' | 'scheduled' | 'completed' | 'cancelled'; scheduled_date: string | null; customer: { id: number; name: string; phone: string; area: string | null }; technician: { id: number; name: string } | null; total_amount: string; customer_confirmed: boolean; created_at: string }
 
+export const fakeJob = (id: number, over: Partial<FakeJob> = {}): FakeJob => ({
+  id, status: 'scheduled', scheduled_date: '2026-12-21', customer: { id: 2, name: 'Mehul Shah', phone: '9876500002', area: 'Satellite' },
+  technician: { id: 3, name: 'Imran Khan' }, total_amount: '3000.00', customer_confirmed: false, created_at: '2026-12-01T10:00:00Z', ...over,
+})
+
 export type FakeService = { id: number; name: string; pest_type: 'cockroach' | 'termite' | 'rodent' | 'other'; rate_per_sqft: string; warranty_months: number; is_active: boolean }
 export const SAMPLE_SERVICES: FakeService[] = [
   { id: 1, name: 'Cockroach - drilling', pest_type: 'cockroach', rate_per_sqft: '2.50', warranty_months: 24, is_active: true },
@@ -66,6 +71,7 @@ export type FakeSession = {
   customerPatches: Record<string, unknown>[]; warranties: FakeWarranty[]; jobs: FakeJob[]; historyStatus: number
   services: FakeService[]; servicePosts: Record<string, unknown>[]; servicePatches: Record<string, unknown>[]; quoteRequests: Record<string, unknown>[]; servicesStatus: number; quoteStatus: number; quoteDelayMs: number; customersDelayMs: number
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
+  jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
 }
 
 /**
@@ -76,7 +82,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map() })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -142,15 +148,54 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         session.jobDetails.set(job.id, jobOut(job, priced.lines, body.notes ?? null))
         return route.fulfill({ status: 201, json: jobOut(job, priced.lines, body.notes ?? null) })
       }
+      const TECHNICIANS = [{ id: 3, name: 'Imran Khan' }, { id: 5, name: 'Zubin Mistry' }]
+      const detailOf = (found: FakeJob) => {
+        const kept = session.jobDetails.get(found.id) ?? jobOut(found, priceLines([{ service_id: 1, area_sqft: '1200.00' }]).lines, 'Seeded notes')
+        // The list row and the detail are one job: whatever changed on the row shows in the detail too.
+        return { ...(kept as object), status: found.status, scheduled_date: found.scheduled_date, technician: found.technician, customer_confirmed: found.customer_confirmed, technician_cut: jobOut(found, [], null).technician_cut }
+      }
+      const acting = /^\/api\/jobs\/([^/]+)\/(cancel|confirm|unconfirm)$/.exec(path)
+      if (acting && route.request().method() === 'POST') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        const found = session.jobs.find((j) => String(j.id) === acting[1])
+        if (!found) return route.fulfill({ status: 404, json: { detail: 'Job not found.' } })
+        session.jobActions.push(`${acting[2]} ${found.id}`)
+        if (session.jobsDelayMs) await new Promise((r) => setTimeout(r, session.jobsDelayMs))
+        if (session.jobActionsStatus !== 200) return route.fulfill({ status: session.jobActionsStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (acting[2] === 'cancel') {
+          if (found.status !== 'quoted' && found.status !== 'scheduled') return route.fulfill({ status: 409, json: { detail: 'Only a quoted or scheduled job can be cancelled.' } })
+          found.status = 'cancelled'
+        } else {
+          if (found.status !== 'scheduled') return route.fulfill({ status: 409, json: { detail: 'Only a scheduled job can be confirmed or unconfirmed.' } })
+          found.customer_confirmed = acting[2] === 'confirm'
+        }
+        return route.fulfill({ json: detailOf(found) })
+      }
       const oneJob = /^\/api\/jobs\/([^/]+)$/.exec(path)
       if (oneJob) {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
         if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
         const found = session.jobs.find((j) => String(j.id) === oneJob[1])
         if (!found) return route.fulfill({ status: 404, json: { detail: 'Job not found.' } })
-        const kept = session.jobDetails.get(found.id)
-        const fallback = priceLines([{ service_id: 1, area_sqft: '1200.00' }])
-        return route.fulfill({ json: kept ? { ...kept, technician_cut: jobOut(found, [], null).technician_cut } : jobOut(found, fallback.lines, 'Seeded notes') })
+        if (route.request().method() === 'PATCH') {
+          const body = route.request().postDataJSON() as { technician_id?: number; scheduled_date?: string | null; notes?: string | null }
+          session.jobPatches.push(body)
+          if (session.jobsDelayMs) await new Promise((r) => setTimeout(r, session.jobsDelayMs))
+          if (session.jobActionsStatus !== 200) return route.fulfill({ status: session.jobActionsStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+          if (found.status !== 'quoted' && found.status !== 'scheduled') return route.fulfill({ status: 409, json: { detail: 'A finished job cannot be changed.' } })
+          if (body.scheduled_date && body.scheduled_date < '2026-12-21') return route.fulfill({ status: 422, json: { detail: 'The date is in the past.' } })
+          if (body.scheduled_date && body.scheduled_date > '2027-12-22') return route.fulfill({ status: 422, json: { detail: 'The date is more than a year away.' } })
+          const tech = body.technician_id === undefined ? undefined : TECHNICIANS.find((t) => t.id === body.technician_id)
+          if (body.technician_id !== undefined && !tech) return route.fulfill({ status: 404, json: { detail: 'Technician not found.' } })
+          if (tech) found.technician = tech // the new technician's own pay rate now applies (see technician_cut in detailOf)
+          if (body.scheduled_date !== undefined && body.scheduled_date !== found.scheduled_date) found.customer_confirmed = false // moving the visit clears the customer's yes
+          if (body.scheduled_date !== undefined) found.scheduled_date = body.scheduled_date
+          if (found.technician && found.scheduled_date) found.status = 'scheduled'
+          if ('notes' in body) session.jobDetails.set(found.id, { ...(detailOf(found) as object), notes: body.notes ?? null })
+          return route.fulfill({ json: detailOf(found) })
+        }
+        return route.fulfill({ json: detailOf(found) })
       }
       if (path === '/api/quotes/calculate') {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
@@ -204,8 +249,25 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
         if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
         if (session.historyStatus !== 200) return route.fulfill({ status: session.historyStatus, json: { detail: 'internal secret: pg_hba.conf' } })
-        const wanted = Number(new URL(route.request().url()).searchParams.get('customer_id'))
-        const rows = path === '/api/warranties' ? session.warranties.filter((w) => w.customer.id === wanted) : session.jobs.filter((j) => j.customer.id === wanted)
+        const params = new URL(route.request().url()).searchParams
+        if (path === '/api/jobs') session.jobListQueries.push(params.toString())
+        if (path === '/api/jobs' && session.jobsDelayMs) await new Promise((r) => setTimeout(r, session.jobsDelayMs))
+        const wanted = Number(params.get('customer_id'))
+        const rows = path === '/api/warranties' ? session.warranties.filter((w) => w.customer.id === wanted) : (() => {
+          // The same filters and order as the real server: soonest first, no date last, then by id; 50 a page by default.
+          const [status, from, to, tech, confirmed] = ['status', 'date_from', 'date_to', 'technician_id', 'confirmed'].map((key) => params.get(key))
+          const matching = session.jobs
+            .filter((j) => !params.has('customer_id') || j.customer.id === wanted)
+            .filter((j) => !status || j.status === status)
+            .filter((j) => !from || (j.scheduled_date !== null && j.scheduled_date >= from))
+            .filter((j) => !to || (j.scheduled_date !== null && j.scheduled_date <= to))
+            .filter((j) => !tech || j.technician?.id === Number(tech))
+            .filter((j) => confirmed === null || j.customer_confirmed === (confirmed === 'true'))
+          const ordered = params.has('customer_id') ? matching : [...matching].sort((a, b) => (a.scheduled_date ?? '9999').localeCompare(b.scheduled_date ?? '9999') || a.id - b.id)
+          const limit = Number(params.get('limit') ?? 50)
+          const offset = Number(params.get('offset') ?? 0)
+          return ordered.slice(offset, offset + limit)
+        })()
         return route.fulfill({ json: rows })
       }
       const one = /^\/api\/customers\/([^/]+)$/.exec(path)

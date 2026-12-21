@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { count, formatLongDate, formatRupees, formatShortDate, warrantyTimeLeft } from './format'
+import { count, formatLongDate, formatRupees, formatShortDate, formatWeekdayDate, warrantyTimeLeft } from './format'
 
 describe('rupees', () => {
   it.each([
@@ -78,5 +78,16 @@ describe('warranty time left', () => {
     [420, '420 days left'], [2, '2 days left'], [1, '1 day left'], [0, 'ends today'], [-1, 'ended 1 day ago'], [-30, 'ended 30 days ago'],
   ])('%i is "%s"', (days, words) => {
     expect(warrantyTimeLeft(days)).toBe(words)
+  })
+})
+
+describe('weekday dates for lists', () => {
+  it('writes the weekday and day briefly, on the right day', () => {
+    expect(formatWeekdayDate('2026-12-22')).toBe('Tue, 22 Dec')
+    expect(formatWeekdayDate('2027-01-01')).toBe('Fri, 1 Jan')
+  })
+  it('returns what it was given when it is not a real date', () => {
+    expect(formatWeekdayDate('2026-02-30')).toBe('2026-02-30')
+    expect(formatWeekdayDate('')).toBe('')
   })
 })

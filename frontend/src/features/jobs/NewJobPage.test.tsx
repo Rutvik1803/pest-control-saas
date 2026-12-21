@@ -334,6 +334,22 @@ describe('saving', () => {
   })
 })
 
+describe('two quick presses', () => {
+  it('make one job, even when the second comes before the screen has changed', async () => {
+    mockCreate.mockReturnValue(new Promise(() => {}))
+    const user = setup()
+    show('owner')
+    await pickMehul(user)
+    await fillWork(user)
+    const button = saveButton()
+    await act(async () => {
+      button.click()
+      button.click()
+    })
+    expect(mockCreate).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('when the server says no', () => {
   async function trySave(error: Error) {
     mockCreate.mockImplementation(() => Promise.reject(error))

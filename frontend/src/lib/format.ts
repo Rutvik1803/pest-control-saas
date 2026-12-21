@@ -47,3 +47,13 @@ export function warrantyTimeLeft(daysLeft: number): string {
   const ago = -daysLeft
   return ago === 1 ? 'ended 1 day ago' : `ended ${ago} days ago`
 }
+
+/** "2026-12-22" -> "Tue, 22 Dec": short, with the weekday, for lists. A calendar date, so no time-zone shift. */
+export function formatWeekdayDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate)
+  if (!match) return isoDate
+  const [, y, m, d] = match.map(Number) as [number, number, number, number]
+  const date = new Date(Date.UTC(y, m - 1, d))
+  if (Number.isNaN(date.getTime()) || date.getUTCDate() !== d) return isoDate
+  return new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(date)
+}

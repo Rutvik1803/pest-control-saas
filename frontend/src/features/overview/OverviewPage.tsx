@@ -43,8 +43,8 @@ function StatLink({ to, number, label, hint, tone }: { to: string; number: React
 function attentionItems(o: Overview) {
   const unpaid = o.unpaid_invoices
   return [
-    { show: o.overdue_jobs > 0, to: '/jobs', tone: 'danger' as const, number: o.overdue_jobs, label: o.overdue_jobs === 1 ? 'overdue job' : 'overdue jobs', hint: 'Still scheduled for an earlier day' },
-    { show: o.unconfirmed_tomorrow > 0, to: '/jobs', tone: 'warning' as const, number: o.unconfirmed_tomorrow, label: o.unconfirmed_tomorrow === 1 ? 'visit tomorrow not confirmed' : 'visits tomorrow not confirmed', hint: 'Phone these customers' },
+    { show: o.overdue_jobs > 0, to: '/jobs?view=overdue', tone: 'danger' as const, number: o.overdue_jobs, label: o.overdue_jobs === 1 ? 'overdue job' : 'overdue jobs', hint: 'Still scheduled for an earlier day' },
+    { show: o.unconfirmed_tomorrow > 0, to: '/jobs?view=confirm', tone: 'warning' as const, number: o.unconfirmed_tomorrow, label: o.unconfirmed_tomorrow === 1 ? 'visit tomorrow not confirmed' : 'visits tomorrow not confirmed', hint: 'Phone these customers' },
     { show: o.completed_not_invoiced > 0, to: '/money', tone: 'warning' as const, number: o.completed_not_invoiced, label: o.completed_not_invoiced === 1 ? 'finished job without a bill' : 'finished jobs without a bill', hint: 'Make the bill so it can be paid' },
     { show: unpaid > 0, to: '/money', tone: 'warning' as const, number: unpaid, label: unpaid === 1 ? 'unpaid bill' : 'unpaid bills', hint: `${formatRupees(o.unpaid_total)} still to collect` },
     { show: o.reminders_due > 0, to: '/more', tone: 'info' as const, number: o.reminders_due, label: o.reminders_due === 1 ? 'WhatsApp reminder to send' : 'WhatsApp reminders to send', hint: 'Due today' },
@@ -111,7 +111,7 @@ export function OverviewPage() {
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <StatLink to="/jobs" tone="calm" number={data.jobs_today} label={data.jobs_today === 1 ? 'visit today' : 'visits today'} hint="Scheduled and not finished" />
-          <StatLink to="/jobs" tone="calm" number={data.jobs_tomorrow} label={data.jobs_tomorrow === 1 ? 'visit tomorrow' : 'visits tomorrow'} />
+          <StatLink to="/jobs?view=tomorrow" tone="calm" number={data.jobs_tomorrow} label={data.jobs_tomorrow === 1 ? 'visit tomorrow' : 'visits tomorrow'} />
         </div>
       </section>
 

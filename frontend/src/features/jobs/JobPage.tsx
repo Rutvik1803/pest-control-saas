@@ -14,6 +14,7 @@ import { telHref } from '@/lib/phone'
 import { usePageTitle } from '@/lib/usePageTitle'
 
 import { getJob, parseJobId } from './api'
+import { JobActions } from './JobActions'
 import { JOB_STATUS } from './status'
 
 function NotFound() {
@@ -38,10 +39,12 @@ export function JobPage() {
   usePageTitle(job ? `Job for ${job.customer.name}` : 'Job')
 
   // "Job created" arrives once, from the new-job form. Keep it on screen, then clear it from the history entry.
-  const [created] = useState(() => Boolean((location.state as { created?: boolean } | null)?.created))
+  const [arrival] = useState(() => (location.state ?? {}) as { created?: boolean; saved?: boolean })
+  const [created, savedFromEdit] = [Boolean(arrival.created), Boolean(arrival.saved)]
   useEffect(() => {
-    if (created) navigate(location.pathname, { replace: true, state: null })
+    if (created || savedFromEdit) navigate(location.pathname, { replace: true, state: null })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, on arrival
+  const [done, setDone] = useState<string | null>(null) // what the person just did on this page
 
   if (id === null || (query.isError && query.error instanceof ApiError && query.error.status === 404)) return <NotFound />
 
@@ -82,9 +85,17 @@ export function JobPage() {
         <Badge tone={tone}>{label}</Badge>
       </div>
 
-      {created ? (
+      {done ? (
+        <p role="status" className="mb-4 rounded-lg bg-success-soft p-3 text-base font-medium text-success">
+          {done}
+        </p>
+      ) : created ? (
         <p role="status" className="mb-4 rounded-lg bg-success-soft p-3 text-base font-medium text-success">
           {job.status === 'scheduled' ? 'Job scheduled.' : 'Quote saved. Add a technician and a date to schedule it.'}
+        </p>
+      ) : savedFromEdit ? (
+        <p role="status" className="mb-4 rounded-lg bg-success-soft p-3 text-base font-medium text-success">
+          Saved.
         </p>
       ) : null}
 
@@ -161,6 +172,8 @@ export function JobPage() {
           ) : null}
           <p className="mt-3 text-base text-muted-foreground">The price is fixed when the job is made. Later price changes do not change it.</p>
         </section>
+
+        {job.status === 'quoted' || job.status === 'scheduled' ? <JobActions job={job} onDone={setDone} /> : null}
 
         {job.status === 'completed' ? (
           <section aria-labelledby="done" className="rounded-xl border p-4">

@@ -253,6 +253,15 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: managing jobs ✅
+```
+/jobs?view=today|tomorrow|overdue|confirm|quotes|day  [&date=][&tech=]   --GET /jobs (status, date_from/to, technician_id, confirmed; 50 a page)-->  cards --> /jobs/:id
+/jobs/:id  "What you can do":  Schedule / Change  -->  /jobs/:id/edit  --PATCH /jobs/:id (only what changed)-->  back to the job ("Saved.")
+                               Confirm / Undo     --POST /jobs/:id/confirm | unconfirm-->  (sends nothing to the customer)
+                               Cancel (asks first) --POST /jobs/:id/cancel-->  final
+```
+Every Home number opens the list it counts. After a change the job in the cache is replaced and the jobs lists, Home and that customer's visits are refetched. Server rules the screen relies on: only a quoted or scheduled job can change; a technician or date can be changed, never cleared; moving the date clears the confirmation and moves the day-before reminder; a new technician's current pay rate is copied in; cancelling skips the job's reminders.
+
 ### Frontend: making a job ✅
 ```
 Customer page "New job" --> /jobs/new?customer=ID          Calculator "Make a job from this quote" --> /jobs/new (services + areas come along)
