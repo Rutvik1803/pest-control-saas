@@ -14,6 +14,11 @@ Current streak: 1 day
 |---|---|---|
 | 2026-12-17 | 30 | Confirmed the stack, wrote the questions for my friend, got his answers |
 
+## Frontend progress (started 2026-12-21)
+- Decisions: same repo (`frontend/`), REST (no GraphQL), shadcn/ui + Tailwind, TanStack Query, English only. The 28-step build list was agreed in chat.
+- **Step 1 done:** Vite + React + TypeScript project runs (`npm run dev`), builds, lints; strict TypeScript; install scripts disabled; `npm audit` 0 vulnerabilities. Not yet committed.
+- **Next: step 2** (dev proxy to the API, a small API client, types generated from `docs/openapi.json`).
+
 ## Where we stopped
 - His answers (including follow-ups) are in `docs/friend-answers.md`.
 - The business is **one-time jobs with a 2-3 year warranty**, not recurring contracts.

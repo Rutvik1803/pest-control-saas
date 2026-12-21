@@ -24,6 +24,17 @@ uvicorn app.main:app --reload
 
 Then open http://127.0.0.1:8000/health. You should see `{"status":"ok"}`.
 
+## Run the frontend locally
+
+Needs **Node 20.19 or newer** (`node -v`). The app is in `frontend/` (React + TypeScript + Vite).
+
+```bash
+cd frontend
+npm install        # install scripts are switched off on purpose (see frontend/.npmrc)
+npm run dev        # http://localhost:5173
+npm run lint && npm run build
+```
+
 ## What a bill looks like
 
 ![A sample bill, made-up data](docs/images/sample-bill.png)

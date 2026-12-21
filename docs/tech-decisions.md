@@ -138,6 +138,13 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **Gotcha we hit:** browsers send the API's own address as `Origin` when you press "Try it out", and our CSRF check refused it. In development we now also allow the API's own address. Another website is still refused (tested).
 - **Limit:** the "Authorize" padlock doesn't do anything for our cookie login. Use `POST /auth/login` instead, as the page's description explains. The spec must be exported in development mode, because production uses a different cookie name.
 
+### Frontend foundation (`frontend/`)
+- **Vite + React 19 + TypeScript, in the same repo.** One repo because the screens and the API change together and `docs/openapi.json` is shared (see system-design). Vite is the standard fast build tool; the scaffold was pinned (`create-vite@9.4.1`) so it can be reproduced.
+- **TypeScript strict, plus `noUncheckedIndexedAccess`.** The scaffold did not set `strict` explicitly, so we did. Many bugs (a missing value used as if it were there) are then caught when building, not by a user.
+- **`.npmrc` with `ignore-scripts=true`.** npm packages can run code on your machine the moment they are installed; this is a common supply-chain attack. Blocking it costs nothing for our packages. `engine-strict` refuses an unsupported Node version, and `save-exact` writes exact versions.
+- **`.gitignore` blocks `.env` files** (only `.env.example`, with no secrets, is tracked). Rule: only public values may go in a `VITE_` variable, because they end up in code anyone can read.
+- **oxlint** (the scaffold's linter) now; security-focused lint rules are added when the first screens exist.
+
 ### Request limits and rate limits (`app/limits.py`)
 Plain middleware, no extra package. **Size:** a declared length over the limit is refused with 413 immediately; chunked bodies are counted as they arrive and stopped at the limit. FastAPI turns exceptions inside body reading into a 400, so the guard records that the limit was exceeded and answers 413 itself (problems-and-fixes entry 28). **Rate:** a sliding one-minute window per address, in memory; much lower for login. Chosen because it needs nothing new to run and fails safe; the cost is that it is per process, so several servers would need a shared store (Redis) or the proxy's own limit. Proxy headers are trusted only by explicit setting, otherwise anyone could fake an address and dodge the limit.
 
