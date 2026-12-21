@@ -154,6 +154,8 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **The server refuses bad jobs itself, with no crash:** no lines, 21 lines, an area of 0, an unknown service, customer or technician, the owner's id as a technician, notes over 2,000 characters or with a NUL, a date that is not a date, in the past, or more than 366 days ahead.
 - [x] **The technician's pay is copied into the job and cannot be rewritten later** (a later pay change left the job's pay alone), and the day-before confirmation reminder is really created for a scheduled job.
 - [x] **Hand-over data is not trusted:** the services passed from the calculator to the new-job form are read strictly, and anything unexpected is ignored.
+- [x] **Every push is tested automatically on a clean machine** (`docs/ci.md`), including both browser suites against a throwaway database, the backend scanners (bandit, pip-audit), `npm audit`, and a **secret scan of the whole history**.
+- [x] **The CI workflow itself is hardened:** read-only repository access, no secrets, no deployment, third-party actions pinned to verified commit hashes (Dependabot proposes updates), exact library versions (`constraints.txt`, `package-lock.json`).
 - [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
 - [x] Clear all cached customer data when the session ends (done in step 6).
 

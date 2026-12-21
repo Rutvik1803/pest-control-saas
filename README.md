@@ -6,7 +6,7 @@ A multi-tenant web app for small pest control businesses: customers, quotes, sch
 
 Status and next task: see [PROGRESS.md](PROGRESS.md).
 
-**Docs:** [Deployment](docs/deployment.md) · [API endpoints](docs/api-endpoints.md) · [System design](docs/system-design.md) · [Tech decisions](docs/tech-decisions.md) · [Problems and fixes](docs/problems-and-fixes.md) · [Security plan](docs/security.md) · [Friend's workflow](docs/friend-answers.md)
+**Docs:** [CI](docs/ci.md) · [Deployment](docs/deployment.md) · [API endpoints](docs/api-endpoints.md) · [System design](docs/system-design.md) · [Tech decisions](docs/tech-decisions.md) · [Problems and fixes](docs/problems-and-fixes.md) · [Security plan](docs/security.md) · [Friend's workflow](docs/friend-answers.md)
 
 ## Run the backend locally
 
