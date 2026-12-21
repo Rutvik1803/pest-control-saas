@@ -137,6 +137,9 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **Technician pay is hidden from staff by the server, and the screen draws nothing for it.** Proven on the real backend: the staff member's `GET /overview` returns `null` for both pay numbers and the page has no "Technician pay" anywhere; a technician's request for the overview is refused (403).
 - [x] **The screen shows what the server counts.** With real jobs, a real bill (₹1,000.00) and a real pay rate (₹150.00) created through the real API, every number on the screen matched the server's, in a real browser.
 - [x] **Rules enforced by a test (`codeRules.test.ts`):** no browser storage, no network calls outside the API client, no hard-coded web addresses, no raw HTML or eval, no console output in app code.
+- [x] **Customers are protected end to end, proven on the real backend through the screen:** another business's customers never appear in the list or search, and asking for one by id gives the same 404 as a customer that does not exist (editing it too); a technician is steered away and the server refuses both reading and adding (403); staff can add.
+- [x] **Customer data is treated as hostile text.** A name like `<img src=x onerror=...>` or an address like `<script>` is stored and shown as plain text, in the list, after a reload, with no script running; search text such as `'; DROP TABLE customers; --` and a lone `%` is harmless (a lone `%` finds only names that contain a percent sign). The server also refuses NUL characters, over-long text and bad phone numbers with a 422 (never a 500).
+- [x] **Private notes stay private:** the list never renders the notes, and the form says only the office sees them.
 - [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
 - [x] Clear all cached customer data when the session ends (done in step 6).
 

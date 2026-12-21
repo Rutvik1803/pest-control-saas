@@ -253,6 +253,14 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: customers ✅
+```
+Customers --GET /api/customers?q=&offset=&limit=50--> list (name, call link, place, "No WhatsApp"), 50 at a time, "Show more"
+   search box (waits 300 ms, cancels stale requests, keeps ?q= in the address)
+Add customer --GET ?q=<phone> (is this number already here?)--> warning, or --POST /api/customers--> back to the list with "Added …"
+```
+Owner and staff only (a technician is steered away, and the server refuses). The customer's own page (details, edit, history) comes next.
+
 ### Frontend: the Home overview ✅
 ```
 Home (owner / staff) --GET /api/overview--> counts for today, tomorrow, overdue, unconfirmed, unbilled, unpaid (+total), reminders due, warranties ending, [owner only: technician pay owed]

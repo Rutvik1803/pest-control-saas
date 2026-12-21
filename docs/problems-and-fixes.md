@@ -51,6 +51,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 39 | A redirect race lost the "session ended" notice, seen only in a real browser | **Real bug, found by the browser tests** | Medium |
 | 40 | Five slips in my own test setup (fixtures, timing, equivalent mutants) | Wrong tests | Low |
 | 41 | I repeated the `beforeEach` mistake from entry 37, so I made it a rule | Repeated mistake | Low |
+| 42 | Small catches building Customers (a real duplicate warning, two same-named buttons, races) | Mixed | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -339,6 +340,12 @@ These came out of testing and are tracked in [security.md](security.md):
 - **My first test expected the wrong grouping** for a 16-digit amount (I counted by hand wrongly); the code was right. I re-derived the rule (last three digits, then pairs) and fixed the test.
 - **The second real-backend run collided with the first** (same business, same service name). Test data now has a unique name per run, and a failed setup call prints the server's answer.
 - **All 15 planted bugs were caught, each on the first try**: staff shown technician pay, western grouping, a made-up number for a bad amount, money through floating point, wrong order, no all-clear message, loading not announced, old numbers dropped on a failed refresh, "1 overdue jobs", wrong link, a thumb-too-small button, and each of the three code rules.
+
+## 42. Small catches building Customers
+- **My own test tripped the new duplicate warning, for real.** The second run of a real-backend test (the desktop size, in the same business) used the same phone number as the first, and the form correctly stopped to ask "Is this a different person?". The feature worked; my test data did not. Every run now uses a fresh number. It is a small proof that the warning fires against a real database.
+- **Two buttons with the same name.** The search box's X and the "nothing matched" message both said "Clear search". Two identical names confuse screen-reader users and tests alike. The message button now says "Show all customers", which also says what it does.
+- **Two more timing races in my own tests**, both of the form "do the next thing before the last one finished": typing into the search box before the page had returned to the list, and (earlier in the project) loading a page before sign-in completed. The fix is the same: wait for the thing you depend on.
+- **Three planted bugs did not compile** (removing a line left an unused variable), so the harness reported them as invalid instead of "caught". I redid them in forms that compile. Of 17 real experiments, all 17 were then caught: no debounce, no Show more, Show more after a short page, notes shown in the list, a call link from any text, no duplicate warning, a partial number counted as a duplicate, the phone not cleaned, names of any length, control characters allowed, the list not refreshed after adding, opt-out never saved, double submit, server field reasons dropped, small text on tablets, a search that cannot be cancelled, technicians allowed into the screens.
 
 ---
 

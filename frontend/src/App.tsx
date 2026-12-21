@@ -5,6 +5,8 @@ import { AccountPage } from '@/features/auth/AccountPage'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
 import { RequireAuth, RequireRole } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { CustomersPage } from '@/features/customers/CustomersPage'
+import { NewCustomerPage } from '@/features/customers/NewCustomerPage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
 import { More } from '@/pages/More'
 import { Placeholder } from '@/pages/Placeholder'
@@ -22,7 +24,8 @@ export default function App() {
           {/* Owner and staff */}
           <Route element={<RequireRole allow={['owner', 'staff']} />}>
             <Route index element={<OverviewPage />} />
-            <Route path="customers" element={<Placeholder title="Customers" step="step 9" />} />
+            <Route path="customers" element={<CustomersPage />} />
+            <Route path="customers/new" element={<NewCustomerPage />} />
             <Route path="jobs" element={<Placeholder title="Jobs" step="step 12" />} />
             <Route path="money" element={<Placeholder title="Money" step="step 17" />} />
             <Route path="more" element={<More />} />

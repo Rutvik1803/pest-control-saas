@@ -10,7 +10,7 @@ import { createQueryClient } from '@/lib/queryClient'
 export function Where() {
   const location = useLocation()
   return (
-    <div data-testid="where" data-state={JSON.stringify(location.state ?? null)}>
+    <div data-testid="where" data-search={location.search} data-state={JSON.stringify(location.state ?? null)}>
       {location.pathname}
     </div>
   )

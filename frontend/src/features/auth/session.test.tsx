@@ -10,6 +10,9 @@ import { fetchMe, logout, type SessionUser } from './api'
 import { SESSION_KEY } from './sessionContext'
 
 vi.mock('./api', () => ({ fetchMe: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }))
+// The screens inside the app are not under test here, so their data calls just wait.
+vi.mock('@/features/overview/api', () => ({ fetchOverview: vi.fn(() => new Promise(() => undefined)) }))
+vi.mock('@/features/customers/api', () => ({ listCustomers: vi.fn(() => new Promise(() => undefined)), createCustomer: vi.fn(), PAGE_SIZE: 50 }))
 
 // Capture the handler the session registers for "the server says your session is gone".
 let sessionLost: (() => void) | undefined

@@ -21,8 +21,25 @@ export const SAMPLE_OVERVIEW: Overview = {
   technicians_owed_jobs: 9, technicians_owed_total: '4500.00',
 }
 
+export type FakeCustomer = {
+  id: number; name: string; phone: string; address: string | null; area: string | null; notes: string | null
+  whatsapp_opt_out: boolean; created_at: string
+}
+export const customer = (n: number, over: Partial<FakeCustomer> = {}): FakeCustomer => ({
+  id: n, name: `Customer ${String(n).padStart(3, '0')}`, phone: `98765${String(10000 + n)}`, address: null, area: null, notes: null,
+  whatsapp_opt_out: false, created_at: '2026-12-01T10:00:00Z', ...over,
+})
+export const SAMPLE_CUSTOMERS: FakeCustomer[] = [
+  customer(1, { name: 'Asha Patel', phone: '9876500001', area: 'Bopal', address: '4, Lake View, Bopal' }),
+  customer(2, { name: 'Mehul Shah', phone: '9876500002', area: 'Satellite', address: '12, Shyamal Society', notes: 'PRIVATE NOTE: pays late' }),
+  customer(3, { name: 'Ravi Desai', phone: '+919876500003', area: 'Navrangpura', whatsapp_opt_out: true }),
+]
+
 /** What the fake server currently believes. Tests change `user` to sign people in, out, or let a session "expire". */
-export type FakeSession = { user: User | null; overview: Overview; overviewStatus: number; overviewDelayMs: number }
+export type FakeSession = {
+  user: User | null; overview: Overview; overviewStatus: number; overviewDelayMs: number
+  customers: FakeCustomer[]; customersStatus: number; customerSearches: string[]; customerPosts: Record<string, unknown>[]
+}
 
 /**
  * Every test gets a fake API, so these checks never depend on the backend being up and always see the same
@@ -32,7 +49,7 @@ export type FakeSession = { user: User | null; overview: Overview; overviewStatu
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [] })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -52,6 +69,31 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         // Like the real server: only the owner gets the technician-pay numbers.
         const owed = session.user.role === 'owner' ? {} : { technicians_owed_jobs: null, technicians_owed_total: null }
         return route.fulfill({ json: { ...session.overview, ...owed } })
+      }
+      if (path === '/api/customers') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        if (session.customersStatus !== 200) return route.fulfill({ status: session.customersStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        const url = new URL(route.request().url())
+        if (route.request().method() === 'POST') {
+          const body = route.request().postDataJSON() as Record<string, unknown>
+          session.customerPosts.push(body)
+          if (body['phone'] === '1111111111') {
+            return route.fulfill({ status: 422, json: { detail: [{ loc: ['body', 'phone'], msg: 'That number cannot be used.', type: 'value_error' }] } })
+          }
+          const made: FakeCustomer = { ...customer(session.customers.length + 100), name: String(body['name']), phone: String(body['phone']), area: (body['area'] as string) || null, address: (body['address'] as string) || null, notes: (body['notes'] as string) || null, whatsapp_opt_out: Boolean(body['whatsapp_opt_out']) }
+          session.customers.push(made)
+          return route.fulfill({ status: 201, json: made })
+        }
+        const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+        const limit = Number(url.searchParams.get('limit') ?? 50)
+        const offset = Number(url.searchParams.get('offset') ?? 0)
+        session.customerSearches.push(url.searchParams.get('q') ?? '')
+        const digits = q.replace(/[ -]/g, '')
+        const found = session.customers
+          .filter((c) => !q || c.name.toLowerCase().includes(q) || (c.area ?? '').toLowerCase().includes(q) || c.phone.includes(digits))
+          .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
+        return route.fulfill({ json: found.slice(offset, offset + limit) })
       }
       if (path === '/api/auth/logout') {
         session.user = null
