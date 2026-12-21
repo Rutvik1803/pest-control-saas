@@ -253,6 +253,13 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: the Home overview ✅
+```
+Home (owner / staff) --GET /api/overview--> counts for today, tomorrow, overdue, unconfirmed, unbilled, unpaid (+total), reminders due, warranties ending, [owner only: technician pay owed]
+  -> "Visits" (today, tomorrow)  ->  "Needs attention" (only lines with something to do, most urgent first)  ->  "Technician pay" (owner only)
+```
+Every line is a link into the section that deals with it. Refreshes when the app comes back to the front, or on the Refresh button.
+
 ### Frontend: signing in 🚧
 ```
 Login form --POST /api/auth/login--> FastAPI: checks phone + password, lockout, audit

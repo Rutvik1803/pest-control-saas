@@ -18,7 +18,9 @@ function fakeNetwork(reply: () => Response | Promise<Response>) {
   return { api, sent }
 }
 
-afterEach(() => setSessionLostHandler(undefined))
+afterEach(() => {
+  setSessionLostHandler(undefined)
+})
 
 describe('the API client', () => {
   it('only ever uses a relative address on this site, never an absolute one', () => {

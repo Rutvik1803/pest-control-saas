@@ -134,6 +134,9 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **No open redirect.** After signing in the app returns only to pages inside itself; `//evil.example`, full addresses, backslash tricks, control characters and `javascript:` are ignored (tested with two defences removed).
 - [x] **Change password ends the person's other devices** (proven with two real browser profiles) while this one stays signed in; the old password stops working; the refused password is cleared from the screen.
 - [x] **Nothing sensitive in browser storage:** localStorage, sessionStorage and `document.cookie` are empty after signing in, after signing out, and after a session expires (checked in the browser tests).
+- [x] **Technician pay is hidden from staff by the server, and the screen draws nothing for it.** Proven on the real backend: the staff member's `GET /overview` returns `null` for both pay numbers and the page has no "Technician pay" anywhere; a technician's request for the overview is refused (403).
+- [x] **The screen shows what the server counts.** With real jobs, a real bill (₹1,000.00) and a real pay rate (₹150.00) created through the real API, every number on the screen matched the server's, in a real browser.
+- [x] **Rules enforced by a test (`codeRules.test.ts`):** no browser storage, no network calls outside the API client, no hard-coded web addresses, no raw HTML or eval, no console output in app code.
 - [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
 - [x] Clear all cached customer data when the session ends (done in step 6).
 

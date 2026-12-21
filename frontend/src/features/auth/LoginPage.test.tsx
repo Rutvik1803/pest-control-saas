@@ -166,8 +166,12 @@ describe('the login screen', () => {
 })
 
 describe('too many attempts', () => {
-  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
-  afterEach(() => vi.useRealTimers())
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   it('locks the button with a countdown, then lets the person try again', async () => {
     mockLogin.mockImplementation(() => Promise.reject(new ApiError(429, 'Too many attempts. Please wait 3 seconds and try again.', {}, 3)))

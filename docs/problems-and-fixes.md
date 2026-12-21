@@ -50,6 +50,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 38 | The real rate limit stopped my real-backend test (and showed the screen handles it) | Proof by accident | Low |
 | 39 | A redirect race lost the "session ended" notice, seen only in a real browser | **Real bug, found by the browser tests** | Medium |
 | 40 | Five slips in my own test setup (fixtures, timing, equivalent mutants) | Wrong tests | Low |
+| 41 | I repeated the `beforeEach` mistake from entry 37, so I made it a rule | Repeated mistake | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -326,6 +327,18 @@ These came out of testing and are tracked in [security.md](security.md):
 - **A bug-planting experiment that changed nothing.** Removing the `//evil.example` check did not matter because a second, independent check also blocks it, so there was nothing to catch. I removed both and the test caught it. (Same idea as entry 36: ask whether the planted change really changes behaviour.)
 - **Three experiments that did not even compile** (my planted bug broke the build or narrowing), so nothing was tested. The harness flagged each as "invalid" and I redid them with changes that compile.
 **Result.** 15 of 15 session bugs caught: signed-out visitors seeing private pages, any role opening any screen, the cache not wiped on sign-out, sign-out never telling the server, `//evil.example` and backslash redirects, a failed sign-out pretending to work, the notice never shown, no re-check on return, technicians getting the office menu, a password left on screen, a weaker minimum than the server, 4xx answers being retried, sign-out remembering the page, and signed-in people still seeing the sign-in form.
+
+## 41. I repeated the `beforeEach` mistake from entry 37, so I made it a rule
+**What we saw.** Writing the overview tests, two of them failed with the mocked error itself as the failure, exactly like entry 37. This time I recognised it within a minute: `beforeEach(() => mockFetch.mockReset())` returns the mock, and Vitest runs a returned function as cleanup.
+**Why it happened again.** A note in a journal does not stop the same one-line habit; I wrote the same arrow-function shorthand out of habit.
+**How we fixed it.** Braces, and then a **rule test** that fails if any test hook returns a value (`codeRules.test.ts`). It found three older hooks that returned something; all are now braced. Planting the bad line again made the rule fail, as it should.
+**Lesson.** If I make the same mistake twice, write a test for it. (Same as the backend's rule tests: problems 6, 13, 14, 16.)
+
+### Smaller things this step
+- **Link names ran together** ("visits todayScheduled…"): label and hint were separate blocks with no space between them, which some screen readers read as one word. Added an explicit space.
+- **My first test expected the wrong grouping** for a 16-digit amount (I counted by hand wrongly); the code was right. I re-derived the rule (last three digits, then pairs) and fixed the test.
+- **The second real-backend run collided with the first** (same business, same service name). Test data now has a unique name per run, and a failed setup call prints the server's answer.
+- **All 15 planted bugs were caught, each on the first try**: staff shown technician pay, western grouping, a made-up number for a bad amount, money through floating point, wrong order, no all-clear message, loading not announced, old numbers dropped on a failed refresh, "1 overdue jobs", wrong link, a thumb-too-small button, and each of the three code rules.
 
 ---
 
