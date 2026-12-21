@@ -28,6 +28,7 @@ from app.auth import (
 )
 from app.money import money
 from app.quotes import BigId, QuoteLineIn, price_lines
+from app.reminder_rules import create_warranty_reminder, skip_pending, sync_confirmation
 from app.timeutil import today_local
 from app.validation import SafeText
 
@@ -243,6 +244,8 @@ def _complete(conn: Connection, me: CurrentUser, request: Request, job_id: int, 
              "WHERE job_id = :id AND business_id = :b"),
         {"today": today, "id": job_id, "b": me.business_id},
     )
+    skip_pending(conn, me.business_id, job_id, ["job_confirmation"], me.id)  # the visit happened
+    create_warranty_reminder(conn, me.business_id, job_id)                    # remind before the warranty ends
     audit(conn, me.business_id, me.id, "job_completed", client_ip(request), "job", job_id)
 
 
@@ -287,6 +290,8 @@ def create_job(body: NewJobIn, request: Request, me: CurrentUser = Depends(offic
             {"b": me.business_id, "job": job_id, "service": line["service_id"], "area": line["area_sqft"],
              "rate": line["rate_per_sqft"], "amount": line["amount"], "warranty": line["warranty_months"]},
         )
+    if status == "scheduled":
+        sync_confirmation(conn, me.business_id, job_id, body.scheduled_date, me.id, date_changed=False)
     audit(conn, me.business_id, me.id, "job_created", client_ip(request), "job", job_id, {"status": status})
     return load_job(conn, me, job_id)
 
@@ -307,6 +312,7 @@ def list_jobs(
     date_to: Annotated[date | None, Query(description="Up to this date (inclusive)")] = None,
     technician_id: Annotated[BigId | None, Query()] = None,
     customer_id: Annotated[BigId | None, Query()] = None,
+    confirmed: Annotated[bool | None, Query(description="true = the customer confirmed the visit, false = not yet")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     me: CurrentUser = Depends(office),
@@ -326,9 +332,10 @@ def list_jobs(
              "AND (CAST(:date_to AS date) IS NULL OR j.scheduled_date <= :date_to) "
              "AND (CAST(:tech AS bigint) IS NULL OR j.technician_id = :tech) "
              "AND (CAST(:cust AS bigint) IS NULL OR j.customer_id = :cust) "
+             "AND (CAST(:confirmed AS boolean) IS NULL OR j.customer_confirmed = :confirmed) "
              "ORDER BY j.scheduled_date NULLS LAST, j.id LIMIT :limit OFFSET :offset"),
         {"b": me.business_id, "status": status, "date_from": date_from, "date_to": date_to,
-         "tech": technician_id, "cust": customer_id, "limit": limit, "offset": offset},
+         "tech": technician_id, "cust": customer_id, "confirmed": confirmed, "limit": limit, "offset": offset},
     ).mappings().all()
     return [_summary(r, me.role) for r in rows]
 
@@ -384,6 +391,7 @@ def change_job(
         text("UPDATE jobs SET "
              "technician_id = CASE WHEN :set_tech THEN :tech ELSE technician_id END, "
              "technician_cut = CASE WHEN :set_tech THEN :cut ELSE technician_cut END, "
+             "customer_confirmed = CASE WHEN :set_day AND CAST(:day AS date) IS DISTINCT FROM scheduled_date THEN false ELSE customer_confirmed END, "
              "scheduled_date = CASE WHEN :set_day THEN :day ELSE scheduled_date END, "
              "notes = CASE WHEN :set_notes THEN :notes ELSE notes END, "
              "status = :status "
@@ -393,6 +401,10 @@ def change_job(
          "set_day": "scheduled_date" in sent, "day": body.scheduled_date,
          "set_notes": "notes" in sent, "notes": body.notes},
     )
+    became_scheduled = job["status"] == "quoted" and status == "scheduled"
+    date_changed = "scheduled_date" in sent and new_day != job["scheduled_date"]
+    if status == "scheduled" and (became_scheduled or date_changed):
+        sync_confirmation(conn, me.business_id, job_id, new_day, me.id, date_changed=date_changed)
     audit(conn, me.business_id, me.id, "job_updated", client_ip(request), "job", job_id, {"status": status})
     return load_job(conn, me, job_id)
 
@@ -413,7 +425,54 @@ def cancel_job(job_id: JobId, request: Request, me: CurrentUser = Depends(office
     if row is None:
         load_job(conn, me, job_id)  # raises 404 if it doesn't exist
         raise HTTPException(status_code=409, detail="Only a quoted or scheduled job can be cancelled.")
+    skip_pending(conn, me.business_id, job_id, ["job_confirmation", "warranty_expiry"], me.id)
     audit(conn, me.business_id, me.id, "job_cancelled", client_ip(request), "job", job_id)
+    return load_job(conn, me, job_id)
+
+
+def _set_confirmation(conn: Connection, me: CurrentUser, request: Request, job_id: int, confirmed: bool) -> None:
+    """Record what the person read in WhatsApp. Pressing it again changes nothing and is not recorded twice."""
+    job = conn.execute(
+        text("SELECT status, customer_confirmed FROM jobs WHERE id = :id AND business_id = :b FOR UPDATE"),
+        {"id": job_id, "b": me.business_id},
+    ).mappings().first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    if job["status"] != "scheduled":
+        raise HTTPException(status_code=409, detail="Only a scheduled job can be confirmed or unconfirmed.")
+    if job["customer_confirmed"] != confirmed:
+        conn.execute(text("UPDATE jobs SET customer_confirmed = :c WHERE id = :id AND business_id = :b"),
+                     {"c": confirmed, "id": job_id, "b": me.business_id})
+        audit(conn, me.business_id, me.id, "job_confirmed" if confirmed else "job_unconfirmed", client_ip(request), "job", job_id)
+    if confirmed:  # no need to ask a customer who has already said yes
+        skip_pending(conn, me.business_id, job_id, ["job_confirmation"], me.id)
+
+
+@router.post(
+    "/{job_id}/confirm",
+    response_model=JobOut,
+    summary="The customer confirmed the visit",
+    description=(
+        "Owner or staff. Your friend reads the customer's YES in his own WhatsApp (or hears it on the phone) and taps this "
+        "to record it. **It sends nothing to the customer.** It also skips the job's pending reminder, because there is no "
+        "need to ask again. If the visit is later moved to another date, the confirmation is cleared."
+    ),
+    responses={**OFFICE, **NOT_FOUND, **CONFLICT},
+)
+def confirm_job(job_id: JobId, request: Request, me: CurrentUser = Depends(office), conn: Connection = TenantDb):
+    _set_confirmation(conn, me, request, job_id, True)
+    return load_job(conn, me, job_id)
+
+
+@router.post(
+    "/{job_id}/unconfirm",
+    response_model=JobOut,
+    summary="Undo a confirmation recorded by mistake",
+    description="Owner or staff. Sends nothing to the customer.",
+    responses={**OFFICE, **NOT_FOUND, **CONFLICT},
+)
+def unconfirm_job(job_id: JobId, request: Request, me: CurrentUser = Depends(office), conn: Connection = TenantDb):
+    _set_confirmation(conn, me, request, job_id, False)
     return load_job(conn, me, job_id)
 
 

@@ -23,6 +23,7 @@ from app.auth import (
     require_same_origin,
     TenantDb,
 )
+from app.reminder_rules import skip_pending_for_customer
 from app.validation import Phone, SafeText
 
 router = APIRouter(prefix="/customers", tags=["customers"], dependencies=[Depends(require_same_origin)])
@@ -71,6 +72,7 @@ class CustomerIn(CustomerBase):
     area: SafeText | None = Field(default=None, max_length=100, examples=["Satellite"],
                                   description="Neighbourhood. Searchable.")
     notes: SafeText | None = Field(default=None, max_length=2000)
+    whatsapp_opt_out: bool = Field(default=False, description="true = this customer said STOP: they get no WhatsApp reminders.")
 
 
 class CustomerUpdate(CustomerBase):
@@ -81,12 +83,13 @@ class CustomerUpdate(CustomerBase):
     address: SafeText | None = Field(default=None, max_length=500)
     area: SafeText | None = Field(default=None, max_length=100)
     notes: SafeText | None = Field(default=None, max_length=2000)
+    whatsapp_opt_out: bool | None = Field(default=None, description="true = no more WhatsApp reminders for this customer.")
 
     @model_validator(mode="after")
     def at_least_one_valid_change(self):
         if not self.model_fields_set:
             raise ValueError("Nothing to update.")
-        for required in ("name", "phone"):
+        for required in ("name", "phone", "whatsapp_opt_out"):
             if required in self.model_fields_set and getattr(self, required) is None:
                 raise ValueError(f"{required} cannot be cleared.")
         return self
@@ -99,6 +102,7 @@ class CustomerOut(BaseModel):
     address: str | None
     area: str | None
     notes: str | None
+    whatsapp_opt_out: bool
     created_at: datetime
 
 
@@ -124,9 +128,9 @@ def add_customer(
     conn: Connection = TenantDb,
 ):
     row = conn.execute(
-        text("INSERT INTO customers (business_id, name, phone, address, area, notes) "
-             "VALUES (:b, :name, :phone, :address, :area, :notes) "
-             "RETURNING id, name, phone, address, area, notes, created_at"),
+        text("INSERT INTO customers (business_id, name, phone, address, area, notes, whatsapp_opt_out) "
+             "VALUES (:b, :name, :phone, :address, :area, :notes, :whatsapp_opt_out) "
+             "RETURNING id, name, phone, address, area, notes, whatsapp_opt_out, created_at"),
         {"b": me.business_id, **body.model_dump()},
     ).mappings().one()
     audit(conn, me.business_id, me.id, "customer_created", client_ip(request), "customer", row["id"])
@@ -153,7 +157,7 @@ def search_customers(
 ):
     term = (q or "").strip()
     rows = conn.execute(
-        text("SELECT id, name, phone, address, area, notes, created_at FROM customers "
+        text("SELECT id, name, phone, address, area, notes, whatsapp_opt_out, created_at FROM customers "
              "WHERE business_id = :b "
              "AND (name ILIKE :pat ESCAPE '\\' OR area ILIKE :pat ESCAPE '\\' OR phone ILIKE :phone_pat ESCAPE '\\') "
              "ORDER BY name, id LIMIT :limit OFFSET :offset"),
@@ -172,7 +176,7 @@ def search_customers(
 )
 def get_customer(customer_id: CustomerId, me: CurrentUser = Depends(office), conn: Connection = TenantDb):
     row = conn.execute(
-        text("SELECT id, name, phone, address, area, notes, created_at FROM customers "
+        text("SELECT id, name, phone, address, area, notes, whatsapp_opt_out, created_at FROM customers "
              "WHERE id = :id AND business_id = :b"),
         {"id": customer_id, "b": me.business_id},
     ).mappings().first()
@@ -204,13 +208,16 @@ def edit_customer(
              "phone = CASE WHEN :set_phone THEN :phone ELSE phone END, "
              "address = CASE WHEN :set_address THEN :address ELSE address END, "
              "area = CASE WHEN :set_area THEN :area ELSE area END, "
-             "notes = CASE WHEN :set_notes THEN :notes ELSE notes END "
+             "notes = CASE WHEN :set_notes THEN :notes ELSE notes END, "
+             "whatsapp_opt_out = CASE WHEN :set_whatsapp_opt_out THEN :whatsapp_opt_out ELSE whatsapp_opt_out END "
              "WHERE id = :id AND business_id = :b "
-             "RETURNING id, name, phone, address, area, notes, created_at"),
+             "RETURNING id, name, phone, address, area, notes, whatsapp_opt_out, created_at"),
         {"id": customer_id, "b": me.business_id, **values,
-         **{f"set_{field}": field in changed for field in ("name", "phone", "address", "area", "notes")}},
+         **{f"set_{field}": field in changed for field in ("name", "phone", "address", "area", "notes", "whatsapp_opt_out")}},
     ).mappings().first()
     if row is None:
         raise HTTPException(status_code=404, detail="Customer not found.")
+    if "whatsapp_opt_out" in changed and row["whatsapp_opt_out"]:
+        skip_pending_for_customer(conn, me.business_id, customer_id, me.id)  # they said STOP: nothing more goes out
     audit(conn, me.business_id, me.id, "customer_updated", client_ip(request), "customer", customer_id)
     return row

@@ -16,6 +16,7 @@ from app.jobs import my_router as my_jobs_router
 from app.jobs import router as jobs_router
 from app.payouts import router as payouts_router
 from app.quotes import router as quotes_router
+from app.reminders import router as reminders_router
 from app.services import router as services_router
 from app.timeouts import RequestTimeoutMiddleware
 from app.users import router as users_router
@@ -54,6 +55,7 @@ app = FastAPI(
         {"name": "invoices", "description": "The bill for a completed job: numbering, payment, and a printable page with the warranty."},
         {"name": "business", "description": "Your business's name, phone, address, UPI id, and terms, printed on every bill."},
         {"name": "technician payouts", "description": "Owner only: what each technician is owed, paying them for completed jobs, and undoing a mistake."},
+        {"name": "whatsapp reminders", "description": "Today's WhatsApp reminders: open each with the message typed, then mark it sent. Nothing is sent by the app."},
         {"name": "system", "description": "Health checks for monitoring."},
     ],
     # The interactive API docs help in development but should not be public in production.
@@ -116,6 +118,7 @@ app.include_router(job_invoice_router)
 app.include_router(invoices_router)
 app.include_router(business_router)
 app.include_router(payouts_router)
+app.include_router(reminders_router)
 
 
 @app.get("/health", tags=["system"], summary="Is the server alive?")

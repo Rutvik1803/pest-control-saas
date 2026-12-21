@@ -97,7 +97,7 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 35 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+        check("openapi lists all 44 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
                                                     "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
                                                     "/customers", "/customers/{customer_id}", "/services", "/services/{service_id}",
                                                     "/quotes/calculate", "/users/{user_id}/pay", "/jobs", "/jobs/{job_id}",
@@ -108,7 +108,11 @@ def main():
                                                     "/jobs/{job_id}/invoice", "/payouts/summary", "/payouts/jobs",
                                                     "/payouts/jobs/{job_id}", "/payouts/pay", "/payouts/history",
                                                     "/payouts/{payout_id}", "/payouts/{payout_id}/receipt",
-                                                    "/payouts/{payout_id}/void"}, str(paths))
+                                                    "/payouts/{payout_id}/void", "/reminders", "/reminders/settings",
+                                                    "/reminders/{reminder_id}", "/reminders/{reminder_id}/sent",
+                                                    "/reminders/{reminder_id}/skip", "/reminders/{reminder_id}/reopen",
+                                                    "/reminders/{reminder_id}/opt-out", "/jobs/{job_id}/confirm",
+                                                    "/jobs/{job_id}/unconfirm"}, str(paths))
         if "server" in r.headers:
             note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
 
@@ -713,6 +717,173 @@ def main():
               view_keys <= {"id", "status", "scheduled_date", "customer", "items", "notes", "completion_notes", "completed_at"}
               and not any(w in k for k in view_keys for w in ("paid", "cut", "pay", "amount", "rate", "total")), str(view_keys))
 
+        section("7g. WhatsApp reminders (click-to-send)")
+        from urllib.parse import parse_qs, urlparse
+        def mine(rid_customer):
+            return [x for x in j(boss.get("/reminders", params={"when": "all", "status": "all", "limit": 100})) if x["customer"]["id"] == rid_customer]
+        st = j(boss.get("/reminders/settings"))
+        check("settings start with built-in wording, 30 days, country code 91", st["warranty_lead_days"] == 30 and st["country_code"] == "91" and "{customer_name}" in st["placeholders"]
+              and "Ramesh Shah" in st["confirmation_preview"])
+        check("an unknown blank in the wording is refused (422)", boss.patch("/reminders/settings", json={"confirmation_text": "Hi {price}"}).status_code == 422)
+        check("NUL / empty / too long wording refused (422)", all(boss.patch("/reminders/settings", json=b).status_code == 422 for b in
+              ({"confirmation_text": "a\u0000b"}, {"confirmation_text": "   "}, {"confirmation_text": "x" * 601}, {}, {"warranty_lead_days": 0}, {"country_code": "+91"})))
+        check("staff can read settings but not change them; technician sees nothing (403)", stf3.get("/reminders/settings").status_code == 200
+              and stf3.patch("/reminders/settings", json={"warranty_lead_days": 5}).status_code == 403 and tech3.get("/reminders/settings").status_code == 403)
+        check("owner writes Gujarati wording", boss.patch("/reminders/settings", json={"confirmation_text": "નમસ્તે {customer_name}, {date} ના રોજ {service} માટે મુલાકાત."}).status_code == 200)
+
+        rc = j(boss.post("/customers", json={"name": "Reminder Test", "phone": "9000099911"}))["id"]
+        rj = j(boss.post("/jobs", json={"customer_id": rc, "lines": line, "technician_id": tmain["id"], "scheduled_date": tomorrow}))["id"]
+        [rem] = [x for x in mine(rc) if x["kind"] == "job_confirmation"]
+        check("a visit tomorrow makes a pending confirmation due today", rem["status"] == "pending" and rem["due_on"] == today and rem["scheduled_date"] == tomorrow)
+        check("it shows in Today's reminders", rem["id"] in [x["id"] for x in j(boss.get("/reminders"))])
+        check("the owner's Gujarati wording is used", rem["message"].startswith("નમસ્તે Reminder Test,"), rem["message"][:40])
+        qs = parse_qs(urlparse(rem["whatsapp_link"]).query)
+        check("link opens wa.me/91... with exactly the message, one parameter only",
+              rem["whatsapp_link"].startswith("https://wa.me/919000099911?text=") and qs["text"][0] == rem["message"] and list(qs) == ["text"])
+        check("message has no money and no technician", not any(w in rem["message"] for w in ("₹", "3000", "650", "technician")))
+        check("technician cannot see or handle reminders (403)", tech3.get("/reminders").status_code == 403 and tech3.post(f"/reminders/{rem['id']}/sent").status_code == 403)
+        check("anonymous cannot see reminders (401)", client().get("/reminders").status_code == 401)
+        boss.patch("/reminders/settings", json={"confirmation_text": None})
+        check("null goes back to the built-in wording", j(boss.get("/reminders/settings"))["confirmation_text"].startswith("Hello {customer_name}"))
+
+        tricky = {"{date}": "9000099912", "A & B?text=hacked&x=1": "9000099913", "<script>alert(1)</script>": "9000099914"}
+        ok_links = True
+        for nm, ph in tricky.items():
+            cid = j(boss.post("/customers", json={"name": nm, "phone": ph}))["id"]
+            boss.post("/jobs", json={"customer_id": cid, "lines": line, "technician_id": tmain["id"], "scheduled_date": tomorrow})
+            r_ = [x for x in mine(cid) if x["kind"] == "job_confirmation"][0]
+            q_ = parse_qs(urlparse(r_["whatsapp_link"]).query)
+            ok_links = ok_links and f"Hello {nm}," in r_["message"] and q_["text"][0] == r_["message"] and list(q_) == ["text"] and " " not in r_["whatsapp_link"]
+        check("names like {date}, 'A & B?text=hacked', and <script> neither rewrite the message nor smuggle link parameters", ok_links)
+        short_c = j(boss.post("/customers", json={"name": "Short Phone", "phone": "12345"}))["id"]
+        boss.post("/jobs", json={"customer_id": short_c, "lines": line, "technician_id": tmain["id"], "scheduled_date": tomorrow})
+        sr = [x for x in mine(short_c) if x["kind"] == "job_confirmation"][0]
+        check("a phone number too short to dial gives no link and says why", sr["whatsapp_link"] is None and "too short" in (sr["link_problem"] or ""))
+
+        def press(_):
+            with client() as oc:
+                login(oc, A["phone"], A["pw"])
+                return oc.post(f"/reminders/{rem['id']}/sent").status_code
+        with cf.ThreadPoolExecutor(8) as ex:
+            codes = list(ex.map(press, range(8)))
+        check("8 simultaneous 'sent' presses: exactly one wins (200), the rest 409", sorted(codes) == [200] + [409] * 7, str(sorted(codes)))
+        check("the reminder is sent once, by one person", db.execute("SELECT status, sent_at IS NOT NULL, handled_by IS NOT NULL FROM reminders WHERE id=%s", (rem["id"],)).fetchone() == ("sent", True, True))
+        missed = []
+        for _ in range(6):
+            boss.post(f"/reminders/{rem['id']}/reopen")
+            rs = boss.post(f"/reminders/{rem['id']}/sent")
+            stored = db.execute("SELECT status FROM reminders WHERE id=%s", (rem["id"],)).fetchone()[0]
+            if rs.status_code != 200 or stored != "sent":
+                missed.append(stored)
+        check("'sent' is already saved when the response arrives (6 times)", missed == [], str(missed))
+        check("skipping a sent reminder is refused (409); reopen then skip works", boss.post(f"/reminders/{rem['id']}/skip").status_code == 409
+              and boss.post(f"/reminders/{rem['id']}/reopen").status_code == 200 and j(boss.post(f"/reminders/{rem['id']}/skip"))["status"] == "skipped")
+
+        boss.post(f"/reminders/{rem['id']}/reopen")
+        moved = boss.patch(f"/jobs/{rj}", json={"scheduled_date": (today_local() + _dt.timedelta(days=4)).isoformat()})
+        again = db.execute("SELECT status, due_on FROM reminders WHERE id=%s", (rem["id"],)).fetchone()
+        check("rescheduling to +4 days moves the reminder to +3 and keeps it pending", moved.status_code == 200
+              and again == ("pending", today_local() + _dt.timedelta(days=3)), str(again))
+        boss.post(f"/reminders/{rem['id']}/sent")
+        boss.patch(f"/jobs/{rj}", json={"scheduled_date": (today_local() + _dt.timedelta(days=6)).isoformat()})
+        check("moving the visit after it was reminded makes the reminder pending again", db.execute("SELECT status FROM reminders WHERE id=%s", (rem["id"],)).fetchone()[0] == "pending")
+        boss.post(f"/jobs/{rj}/cancel")
+        check("cancelling the job skips its reminder", db.execute("SELECT status FROM reminders WHERE id=%s", (rem["id"],)).fetchone()[0] == "skipped")
+
+        wc = j(boss.post("/customers", json={"name": "Warranty Test", "phone": "9000099915"}))["id"]
+        wj = j(boss.post("/jobs", json={"customer_id": wc, "lines": line, "technician_id": tmain["id"], "scheduled_date": today}))["id"]
+        assert main_c.post(f"/my/jobs/{wj}/complete", json={}).status_code == 200
+        [wr] = [x for x in mine(wc) if x["kind"] == "warranty_expiry"]
+        ends = add_months(today_local(), 24)
+        check("completing a job with a warranty makes a warranty reminder 30 days before it ends",
+              wr["status"] == "pending" and wr["due_on"] == (ends - _dt.timedelta(days=30)).isoformat() and ends.strftime("%d %b %Y") in wr["message"] and "Drilling" in wr["message"], str(wr["due_on"]))
+        check("a warranty reminder due in two years is 'upcoming', not in today's list", wr["id"] not in [x["id"] for x in j(boss.get("/reminders"))]
+              and wr["id"] in [x["id"] for x in j(boss.get("/reminders", params={"when": "upcoming"}))])
+
+        oc_ = j(boss.post("/customers", json={"name": "Opt Out Test", "phone": "9000099916"}))["id"]
+        oj = j(boss.post("/jobs", json={"customer_id": oc_, "lines": line, "technician_id": tmain["id"], "scheduled_date": tomorrow}))["id"]
+        check("before opting out there is a pending reminder", any(x["status"] == "pending" for x in mine(oc_)))
+        check("opting a customer out skips their pending reminders", j(boss.patch(f"/customers/{oc_}", json={"whatsapp_opt_out": True}))["whatsapp_opt_out"] is True
+              and all(x["status"] == "skipped" for x in mine(oc_)))
+        boss.post("/jobs", json={"customer_id": oc_, "lines": line, "technician_id": tmain["id"], "scheduled_date": tomorrow})
+        check("and no new reminders are made for them", all(x["status"] == "skipped" for x in mine(oc_)) and len(mine(oc_)) == 1)
+        check("bad opt-out values -> 422", all(boss.patch(f"/customers/{oc_}", json={"whatsapp_opt_out": v}).status_code == 422 for v in (None, "maybe", [1])))
+
+        # --- the two manual buttons: "customer confirmed" and "customer said STOP" (they only RECORD; nothing is sent) ---
+        cc = j(boss.post("/customers", json={"name": "Confirm Test", "phone": "9000099921"}))["id"]
+        cj = j(boss.post("/jobs", json={"customer_id": cc, "lines": line, "technician_id": tmain["id"], "scheduled_date": tomorrow}))["id"]
+        other_unconfirmed = j(boss.post("/jobs", json={"customer_id": cc, "lines": line, "technician_id": tmain["id"], "scheduled_date": tomorrow}))["id"]
+        rc1 = boss.post(f"/jobs/{cj}/confirm")
+        check("confirming a scheduled visit records it (200)", rc1.status_code == 200 and j(rc1)["customer_confirmed"] is True)
+        check("it is already saved when the response arrives", db.execute("SELECT customer_confirmed FROM jobs WHERE id=%s", (cj,)).fetchone()[0] is True)
+        check("confirming skipped that job's pending reminder",
+              db.execute("SELECT status FROM reminders WHERE job_id=%s AND kind='job_confirmation'", (cj,)).fetchone()[0] == "skipped")
+        flt = lambda flag: [x["id"] for x in j(boss.get("/jobs", params={"date_from": tomorrow, "date_to": tomorrow, "confirmed": flag, "limit": 100}))]  # noqa: E731
+        check("the job list can show confirmed and not-yet-confirmed visits", cj in flt("true") and cj not in flt("false") and other_unconfirmed in flt("false"))
+        check("bad confirmed filter -> 422", boss.get("/jobs", params={"confirmed": "maybe"}).status_code == 422)
+
+        def press_confirm(_):
+            with client() as oc:
+                login(oc, A["phone"], A["pw"])
+                return oc.post(f"/jobs/{other_unconfirmed}/confirm").status_code
+        with cf.ThreadPoolExecutor(8) as ex:
+            codes = list(ex.map(press_confirm, range(8)))
+        check("8 simultaneous confirm presses: all 200 and it is recorded once", codes == [200] * 8
+              and db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND action='job_confirmed' AND entity_id=%s", (A["b"], other_unconfirmed)).fetchone()[0] == 1, str(codes))
+        check("unconfirm clears it", j(boss.post(f"/jobs/{cj}/unconfirm"))["customer_confirmed"] is False)
+        boss.post(f"/jobs/{cj}/confirm")
+        boss.patch(f"/jobs/{cj}", json={"scheduled_date": (today_local() + _dt.timedelta(days=3)).isoformat()})
+        check("moving the visit clears the confirmation and asks the customer again",
+              db.execute("SELECT customer_confirmed FROM jobs WHERE id=%s", (cj,)).fetchone()[0] is False
+              and db.execute("SELECT status FROM reminders WHERE job_id=%s AND kind='job_confirmation'", (cj,)).fetchone()[0] == "pending")
+        check("only a scheduled visit can be confirmed (completed -> 409, missing -> 404)", boss.post(f"/jobs/{wj}/confirm").status_code == 409
+              and boss.post("/jobs/999999999/confirm").status_code == 404)
+        check("technician cannot confirm (403); staff can (200)", tech3.post(f"/jobs/{cj}/confirm").status_code == 403 and stf3.post(f"/jobs/{cj}/confirm").status_code == 200)
+        check("B cannot confirm A's job (404, same as missing)", bboss.post(f"/jobs/{cj}/confirm").status_code == 404 and bboss.post(f"/jobs/{cj}/unconfirm").status_code == 404)
+        check("confirm from an evil origin -> 403", boss.post(f"/jobs/{cj}/unconfirm", headers={"Origin": EVIL}).status_code == 403)
+        check("bad job ids on confirm -> 422", all(boss.post(f"/jobs/{b_}/confirm").status_code == 422 for b_ in ("abc", "0", "99999999999999999999")))
+
+        sc = j(boss.post("/customers", json={"name": "Stop Test", "phone": "9000099922"}))["id"]
+        boss.post("/jobs", json={"customer_id": sc, "lines": line, "technician_id": tmain["id"], "scheduled_date": tomorrow})
+        boss.post("/jobs", json={"customer_id": sc, "lines": line, "technician_id": tmain["id"], "scheduled_date": (today_local() + _dt.timedelta(days=2)).isoformat()})
+        stop_target = [x for x in mine(sc) if x["status"] == "pending"][0]["id"]
+
+        def press_stop(_):
+            with client() as oc:
+                login(oc, A["phone"], A["pw"])
+                return oc.post(f"/reminders/{stop_target}/opt-out").status_code
+        with cf.ThreadPoolExecutor(8) as ex:
+            codes = list(ex.map(press_stop, range(8)))
+        check("8 simultaneous STOP presses: all 200", codes == [200] * 8, str(codes))
+        check("the customer is flagged and every pending reminder for them is skipped",
+              db.execute("SELECT whatsapp_opt_out FROM customers WHERE id=%s", (sc,)).fetchone()[0] is True
+              and db.execute("SELECT count(*) FROM reminders WHERE customer_id=%s AND status='pending'", (sc,)).fetchone()[0] == 0)
+        check("the opt-out is recorded once in the audit log", db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND action='customer_opted_out' AND entity_id=%s", (A["b"], sc)).fetchone()[0] == 1)
+        boss.post("/jobs", json={"customer_id": sc, "lines": line, "technician_id": tmain["id"], "scheduled_date": tomorrow})
+        check("no new reminders are made for a customer who said STOP", db.execute("SELECT count(*) FROM reminders WHERE customer_id=%s AND status='pending'", (sc,)).fetchone()[0] == 0)
+        check("STOP on a missing reminder -> 404; bad ids -> 422", boss.post("/reminders/999999999/opt-out").status_code == 404
+              and all(boss.post(f"/reminders/{b_}/opt-out").status_code == 422 for b_ in ("abc", "0", "99999999999999999999")))
+        check("technician cannot press STOP (403); B cannot press it for A (404); evil origin 403",
+              tech3.post(f"/reminders/{stop_target}/opt-out").status_code == 403 and bboss.post(f"/reminders/{stop_target}/opt-out").status_code == 404
+              and boss.post(f"/reminders/{stop_target}/opt-out", headers={"Origin": EVIL}).status_code == 403)
+
+        r_real, r_none = bboss.get(f"/reminders/{rem['id']}"), bboss.get("/reminders/999999999")
+        check("B opening A's reminder -> 404, same as missing", r_real.status_code == 404 and j(r_real) == j(r_none))
+        check("B cannot mark, skip, or reopen A's reminders (404)", all(c == 404 for c in (bboss.post(f"/reminders/{rem['id']}/sent").status_code,
+              bboss.post(f"/reminders/{rem['id']}/skip").status_code, bboss.post(f"/reminders/{rem['id']}/reopen").status_code)))
+        check("B's list and settings are its own", all(x["customer"]["name"] != "Reminder Test" for x in j(bboss.get("/reminders", params={"when": "all", "status": "all"})))
+              and j(bboss.get("/reminders/settings"))["warranty_lead_days"] == 30)
+        ev = [boss.post(f"/reminders/{rem['id']}/sent", headers={"Origin": EVIL}).status_code, boss.post(f"/reminders/{rem['id']}/skip", headers={"Origin": EVIL}).status_code,
+              boss.patch("/reminders/settings", json={"warranty_lead_days": 5}, headers={"Origin": EVIL}).status_code]
+        check("reminder changes from an evil origin -> 403", ev == [403] * 3, str(ev))
+        hostile = [boss.get("/reminders/abc"), boss.get("/reminders/0"), boss.get("/reminders/99999999999999999999"), boss.get("/reminders", params={"status": "done"}),
+                   boss.get("/reminders", params={"when": "soon"}), boss.get("/reminders", params={"limit": 101}), boss.post("/reminders/abc/sent")]
+        check("hostile ids and filters -> 422, never a 5xx", all(r_.status_code == 422 for r_ in hostile), str([r_.status_code for r_ in hostile]))
+        check("SQL-looking wording is stored as plain text", boss.patch("/reminders/settings", json={"warranty_text": "'; DROP TABLE reminders;-- {customer_name}"}).status_code == 200
+              and boss.get("/reminders").status_code == 200)
+        boss.patch("/reminders/settings", json={"warranty_text": None})
+        check("reminder actions are audited", db.execute("SELECT count(DISTINCT action) FROM audit_log WHERE business_id=%s AND action IN ('reminder_sent','reminder_skipped','reminder_reopened','reminder_settings_updated')", (A["b"],)).fetchone()[0] == 4)
+
         section("8. CSRF and CORS")
         for path, body in (("/auth/login", {"phone": A["phone"], "password": A["pw"]}), ("/auth/logout", None),
                            ("/users", {"name": "n", "phone": rand_phone(), "password": "a-long-password", "role": "staff"})):
@@ -732,7 +903,7 @@ def main():
         actions = dict(rows)
         check("audit has login_success, login_failed, user_created, user_deactivated, user_reactivated",
               all(a in actions for a in ("login_success", "login_failed", "user_created", "user_deactivated", "user_reactivated")), str(actions))
-        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated','invoice_created','invoice_paid','business_updated','technician_paid','payout_voided','job_pay_corrected')", (A["b"],)).fetchone()[0]
+        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated','invoice_created','invoice_paid','business_updated','technician_paid','payout_voided','job_pay_corrected','reminder_settings_updated')", (A["b"],)).fetchone()[0]
         check("audit rows carry no free-form personal data", leaks == 0)
         check("no plaintext password anywhere in users table",
               db.execute("SELECT count(*) FROM users WHERE business_id=ANY(%s) AND password_hash NOT LIKE '$argon2%%'", ([A["b"], B["b"]],)).fetchone()[0] == 0)
