@@ -128,9 +128,14 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **Sign-in screen, proven in a real browser against the real backend:** the session is an `HttpOnly`, `SameSite=Lax` cookie that scripts on the page cannot see (`document.cookie`, localStorage and sessionStorage are all empty after signing in); every failure shows the same message (wrong password, unknown phone, locked account); five wrong passwords lock the account and even the right password then gets the same plain message, with no session created; one account's lockout does not affect another's.
 - [x] **Credentials never leave the form:** not in the address bar, not in storage, not shown after a rejected attempt (the password field is cleared), and sent only to our own address. Hostile text typed in or returned by the server is shown as plain text.
 - [x] **No double sends and a visible cool-down** after "too many attempts".
-- [ ] After sign-in the app does not yet know who you are or protect pages (step 6): until then `/login` is the only real screen and the rest are placeholders.
+- [x] **Pages are protected and tidy by role.** Signed-out visitors never see private content, not even briefly. Technicians are steered to their day. This is convenience: **the server refuses office data to a technician (403) even for a hand-made request**, tested in a real browser against the real backend.
+- [x] **Signing out really signs out.** The server deletes the session; a cookie copied before logout is refused afterwards (replayed in a real browser). The app then wipes every cached answer, so the next person on a shared phone sees nothing. If the server could not be told, the app does not pretend: it stays signed in and says so.
+- [x] **Sessions that end behind our back are noticed:** any 401, and every return to the app, re-checks. The person is sent to sign in with a plain notice, and what they were doing is remembered.
+- [x] **No open redirect.** After signing in the app returns only to pages inside itself; `//evil.example`, full addresses, backslash tricks, control characters and `javascript:` are ignored (tested with two defences removed).
+- [x] **Change password ends the person's other devices** (proven with two real browser profiles) while this one stays signed in; the old password stops working; the refused password is cleared from the screen.
+- [x] **Nothing sensitive in browser storage:** localStorage, sessionStorage and `document.cookie` are empty after signing in, after signing out, and after a session expires (checked in the browser tests).
 - [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
-- [ ] Clear all cached customer data when the session ends (step 6).
+- [x] Clear all cached customer data when the session ends (done in step 6).
 
 ## AI features (later)
 - Send the minimum to the model: no names, phones, or addresses unless truly needed.

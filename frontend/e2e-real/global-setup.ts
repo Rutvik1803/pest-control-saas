@@ -16,17 +16,21 @@ type Account = { business_id: number; phone: string; password: string }
  * fails the run if any row is left behind.
  */
 export default function globalSetup() {
-  // A (one per browser size) is used to test lockout, B for normal sign-in.
-  const accounts = { aPhone: make(), aDesktop: make(), b: make() }
-  Object.assign(process.env, {
-    REAL_A_PHONE_PHONE: accounts.aPhone.phone, REAL_A_PHONE_PASSWORD: accounts.aPhone.password,
-    REAL_A_DESKTOP_PHONE: accounts.aDesktop.phone, REAL_A_DESKTOP_PASSWORD: accounts.aDesktop.password,
-    REAL_B_PHONE: accounts.b.phone, REAL_B_PASSWORD: accounts.b.password,
-  })
+  // One account per purpose, because some tests change or lock the account they use.
+  //   A_*: lockout   B: plain sign-in   C_*: password changes   T: a technician in B's business (read-only)
+  const accounts: Record<string, Account> = {
+    A_PHONE: make(), A_DESKTOP: make(), B: make(), C_PHONE: make(), C_DESKTOP: make(),
+  }
+  accounts['T'] = JSON.parse(script('add-user', String(accounts['B']!.business_id), 'technician')) as Account
+  for (const [name, account] of Object.entries(accounts)) {
+    process.env[`REAL_${name}_PHONE`] = account.phone
+    process.env[`REAL_${name}_PASSWORD`] = account.password
+  }
   return () => {
-    for (const account of Object.values(accounts)) {
+    for (const [name, account] of Object.entries(accounts)) {
+      if (name === 'T') continue // removed together with its business (B)
       const left = JSON.parse(script('delete', String(account.business_id))) as { rows_left: number }
-      if (left.rows_left !== 0) throw new Error(`Temporary account ${account.business_id} was not fully removed`)
+      if (left.rows_left !== 0) throw new Error(`Temporary account ${name} (${account.business_id}) was not fully removed`)
     }
     console.log('Temporary accounts removed; no rows left.')
   }

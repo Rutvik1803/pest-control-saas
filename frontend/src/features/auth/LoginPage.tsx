@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Eye, EyeOff, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useNavigate } from 'react-router'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 
 import { ApiError } from '@/api/client'
+import { PasswordInput } from '@/components/PasswordInput'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,6 +13,8 @@ import { usePageTitle } from '@/lib/usePageTitle'
 
 import { login } from './api'
 import { loginSchema, type LoginValues } from './loginSchema'
+import { roleHome, safeRedirect } from './redirect'
+import { useSession } from './sessionContext'
 
 /** What to say for each way sign-in can fail. Wrong phone, wrong password, locked and disabled all look the same on purpose. */
 function messageFor(error: unknown): string {
@@ -24,9 +27,13 @@ function messageFor(error: unknown): string {
 export function LoginPage() {
   usePageTitle('Sign in')
   const navigate = useNavigate()
+  const location = useLocation()
+  const { state, signIn } = useSession()
   const [problem, setProblem] = useState<string | null>(null)
-  const [showPassword, setShowPassword] = useState(false)
   const [waitSeconds, setWaitSeconds] = useState(0)
+
+  // Set by the app when it sent the person here: where they were going, and whether their session ended.
+  const routerState = (location.state ?? {}) as { from?: unknown; expired?: boolean }
 
   const {
     register,
@@ -43,11 +50,15 @@ export function LoginPage() {
     return () => clearTimeout(timer)
   }, [waitSeconds])
 
+  // Already signed in: no sign-in form, go where this person belongs.
+  if (state.status === 'signedIn') return <Navigate to={safeRedirect(routerState.from, roleHome(state.user.role))} replace />
+
   async function onSubmit(values: LoginValues) {
     setProblem(null)
     try {
-      await login(values)
-      navigate('/', { replace: true }) // role-based landing page arrives in step 6
+      const user = await login(values)
+      signIn(user)
+      navigate(safeRedirect(routerState.from, roleHome(user.role)), { replace: true })
     } catch (error) {
       setProblem(messageFor(error))
       if (error instanceof ApiError && error.status === 429) setWaitSeconds(error.retryAfterSeconds ?? 30)
@@ -66,6 +77,12 @@ export function LoginPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
           <p className="text-base text-muted-foreground">Use the phone number and password your business gave you.</p>
         </div>
+
+        {routerState.expired && !problem ? (
+          <p role="status" className="mb-4 rounded-lg bg-info-soft p-3 text-base font-medium text-info">
+            Your session ended. Please sign in again.
+          </p>
+        ) : null}
 
         {problem ? (
           <p role="alert" className="mb-4 rounded-lg bg-destructive-soft p-3 text-base font-medium text-destructive">
@@ -97,31 +114,13 @@ export function LoginPage() {
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="password">Password</Label>
-            <div className="relative">
-              <Input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                className="pr-12"
-                aria-invalid={errors.password ? true : undefined}
-                aria-describedby={errors.password ? 'password-error' : undefined}
-                {...register('password')}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="absolute top-0 right-0"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                aria-pressed={showPassword}
-                onClick={() => setShowPassword((v) => !v)}
-              >
-                {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-              </Button>
-            </div>
+            <PasswordInput
+              id="password"
+              autoComplete="current-password"
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={errors.password ? 'password-error' : undefined}
+              {...register('password')}
+            />
             {errors.password ? (
               <p id="password-error" className="text-base text-destructive">
                 {errors.password.message}

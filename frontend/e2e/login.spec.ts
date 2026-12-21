@@ -1,33 +1,12 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
-
 import { expect, test } from './fixtures'
+import { acceptGood, fakeLogin, GOOD, OWNER_USER, signInViaForm, type LoginBody, type Reply } from './helpers'
 
-const GOOD = { phone: '9876543210', password: 'correct horse battery' }
-const USER = { id: 1, name: 'Asha', role: 'owner', business_id: 3 }
+test.use({ role: null }) // these tests start signed out
 
-type Reply = { status: number; json: unknown; headers?: Record<string, string> } | 'network-down'
-
-/** Replaces the fake sign-in answer for one test. Registered after the shared fake API, so it takes precedence. */
-async function fakeLogin(page: Page, reply: (body: { phone: string; password: string }) => Reply) {
-  const bodies: { phone: string; password: string }[] = []
-  await page.route((url) => url.pathname === '/api/auth/login', async (route) => {
-    const body = route.request().postDataJSON() as { phone: string; password: string }
-    bodies.push(body)
-    const r = reply(body)
-    if (r === 'network-down') return route.abort('connectionrefused')
-    return route.fulfill(r)
-  })
-  return bodies
-}
-const wrong: Reply = { status: 401, json: { detail: 'Invalid phone or password.' } }
-const accept = (b: { phone: string; password: string }): Reply => (b.password === GOOD.password ? { status: 200, json: USER } : wrong)
-
-async function signIn(page: Page, phone = GOOD.phone, password = GOOD.password) {
-  await page.getByLabel('Phone number').fill(phone)
-  await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
-}
+const USER = OWNER_USER
+const accept = (b: LoginBody): Reply => acceptGood(b)
+const signIn = signInViaForm
 
 test.describe('the sign-in screen', () => {
   test.beforeEach(async ({ page, requests }) => {
@@ -64,17 +43,17 @@ test.describe('the sign-in screen', () => {
     expect(await scan()).toEqual([])
   })
 
-  test('shows both messages when empty and sends nothing', async ({ page }) => {
-    const bodies = await fakeLogin(page, accept)
+  test('shows both messages when empty and sends nothing', async ({ page, session }) => {
+    const bodies = await fakeLogin(page, session, accept)
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.getByText('Enter your phone number.')).toBeVisible()
     await expect(page.getByText('Enter your password.')).toBeVisible()
     expect(bodies).toHaveLength(0)
   })
 
-  test('the keyboard can do everything: tab order, Enter to send, show and hide with Space', async ({ page }) => {
+  test('the keyboard can do everything: tab order, Enter to send, show and hide with Space', async ({ page, session }) => {
     test.skip(test.info().project.name !== 'desktop', 'keyboard flow is the same on every size')
-    const bodies = await fakeLogin(page, accept)
+    const bodies = await fakeLogin(page, session, accept)
     await page.getByLabel('Phone number').focus()
     await page.keyboard.type(GOOD.phone)
     await page.keyboard.press('Tab')
@@ -90,8 +69,8 @@ test.describe('the sign-in screen', () => {
     expect(bodies).toEqual([GOOD])
   })
 
-  test('signs in, goes home, and leaves nothing in browser storage', async ({ page }) => {
-    const bodies = await fakeLogin(page, accept)
+  test('signs in, goes home, and leaves nothing in browser storage', async ({ page, session }) => {
+    const bodies = await fakeLogin(page, session, accept)
     const login = page.waitForRequest((r) => r.url().endsWith('/api/auth/login'))
     await signIn(page)
     const sent = await login
@@ -106,8 +85,8 @@ test.describe('the sign-in screen', () => {
     expect(stored).toEqual({ local: {}, session: {}, cookie: '' }) // no tokens, no password, nothing for scripts to steal
   })
 
-  test('a wrong password: generic message, phone kept, password cleared and focused', async ({ page }) => {
-    await fakeLogin(page, accept)
+  test('a wrong password: generic message, phone kept, password cleared and focused', async ({ page, session }) => {
+    await fakeLogin(page, session, accept)
     await signIn(page, GOOD.phone, 'wrong password')
     await expect(page.getByRole('alert')).toHaveText('Invalid phone or password.')
     await expect(page).toHaveURL(/\/login$/)
@@ -118,33 +97,33 @@ test.describe('the sign-in screen', () => {
     expect(violations.map((v) => v.id)).toEqual([]) // the red message is readable
   })
 
-  test('too many attempts: a countdown, a locked button, then it works again', async ({ page }) => {
-    await fakeLogin(page, () => ({ status: 429, json: { detail: 'x' }, headers: { 'retry-after': '2' } }))
+  test('too many attempts: a countdown, a locked button, then it works again', async ({ page, session }) => {
+    await fakeLogin(page, session, () => ({ status: 429, json: { detail: 'x' }, headers: { 'retry-after': '2' } }))
     await signIn(page)
     await expect(page.getByRole('alert')).toContainText('Too many attempts. Please wait 2 seconds');
     await expect(page.getByRole('button', { name: /try again in/i })).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled({ timeout: 6000 })
   })
 
-  test('when the server cannot be reached, says so plainly', async ({ page }) => {
-    await fakeLogin(page, () => 'network-down')
+  test('when the server cannot be reached, says so plainly', async ({ page, session }) => {
+    await fakeLogin(page, session, () => 'network-down')
     await signIn(page)
     await expect(page.getByRole('alert')).toContainText("can't reach the server")
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   })
 
-  test('a server error shows a fixed sentence, never the details', async ({ page }) => {
-    await fakeLogin(page, () => ({ status: 500, json: { detail: 'psycopg.OperationalError: password for app_user@10.0.0.5' } }))
+  test('a server error shows a fixed sentence, never the details', async ({ page, session }) => {
+    await fakeLogin(page, session, () => ({ status: 500, json: { detail: 'psycopg.OperationalError: password for app_user@10.0.0.5' } }))
     await signIn(page)
     const alert = page.getByRole('alert')
     await expect(alert).toContainText('Something went wrong on our side')
     await expect(alert).not.toContainText(/psycopg|app_user|10\.0/)
   })
 
-  test('hostile text is shown as plain text and sent as typed', async ({ page }) => {
+  test('hostile text is shown as plain text and sent as typed', async ({ page, session }) => {
     const evil = '<img src=x onerror="window.__pwned=1">'
     const shortEvil = '"><img src=x>' // short enough to pass the phone length rule, so it really is sent
-    const bodies = await fakeLogin(page, () => ({ status: 401, json: { detail: `Bad: ${evil} <b>bold</b>` } }))
+    const bodies = await fakeLogin(page, session, () => ({ status: 401, json: { detail: `Bad: ${evil} <b>bold</b>` } }))
     await signIn(page, shortEvil, `'; DROP TABLE users; -- ${evil}`)
     await expect(page.getByRole('alert')).toContainText('<b>bold</b>') // the tags are visible as characters
     expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
@@ -153,11 +132,12 @@ test.describe('the sign-in screen', () => {
     expect(bodies[0]?.password).toBe(`'; DROP TABLE users; -- ${evil}`)
   })
 
-  test('cannot be double-sent while waiting', async ({ page }) => {
+  test('cannot be double-sent while waiting', async ({ page, session }) => {
     let calls = 0
     await page.route((url) => url.pathname === '/api/auth/login', async (route) => {
       calls += 1
       await new Promise((r) => setTimeout(r, 600))
+      session.user = USER
       await route.fulfill({ status: 200, json: USER })
     })
     await page.getByLabel('Phone number').fill(GOOD.phone)

@@ -1,4 +1,5 @@
 import { ShieldCheck } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
 
 import { cn } from '@/lib/utils'
@@ -12,7 +13,7 @@ const BRAND = 'Pest Control'
  * Phone: a slim top bar and a bottom bar with big tap targets (kept clear of the home indicator).
  * Tablet and up: a side menu on the left, no bottom bar.
  */
-export function AppShell({ items }: { items: NavItem[] }) {
+export function AppShell({ items, footer }: { items: NavItem[]; footer?: ReactNode }) {
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14rem_1fr]">
       <a
@@ -45,6 +46,7 @@ export function AppShell({ items }: { items: NavItem[] }) {
             </NavLink>
           ))}
         </nav>
+        {footer ? <div className="mt-auto border-t pt-3">{footer}</div> : null}
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">

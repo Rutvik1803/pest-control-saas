@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 
 import { expect, test } from './fixtures'
 
-const ROUTES = ['/', '/customers', '/jobs', '/money', '/more', '/login', '/no-such-page']
+const ROUTES = ['/', '/customers', '/jobs', '/money', '/more', '/no-such-page']
 const TABLET_WIDTH = 768 // the layout switches from bottom tabs to a side menu here
 
 test.describe('layout', () => {
@@ -80,6 +80,7 @@ test.describe('layout', () => {
     void requests
     test.skip(page.viewportSize()!.width < TABLET_WIDTH && test.info().project.name !== 'phone', 'one phone is enough')
     await page.goto('/')
+    await expect(page.getByRole('main')).toBeVisible() // wait for the page: it first checks who is signed in
     await page.keyboard.press('Tab')
     const skip = page.getByRole('link', { name: 'Skip to content' })
     await expect(skip).toBeFocused()

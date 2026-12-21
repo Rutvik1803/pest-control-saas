@@ -48,6 +48,8 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 36 | Two mistakes in my own browser-test setup | Wrong tests | Low |
 | 37 | Five login tests failed because of one line in my own test | Wrong test (tooling gotcha) | Low |
 | 38 | The real rate limit stopped my real-backend test (and showed the screen handles it) | Proof by accident | Low |
+| 39 | A redirect race lost the "session ended" notice, seen only in a real browser | **Real bug, found by the browser tests** | Medium |
+| 40 | Five slips in my own test setup (fixtures, timing, equivalent mutants) | Wrong tests | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -309,6 +311,21 @@ These came out of testing and are tracked in [security.md](security.md):
 **How we fixed it.** The throwaway test server runs with a higher login limit, and each browser size gets its own lockout account. The default limit stays covered by the backend's tests.
 **Lesson.** Real systems push back on tests the way they push back on attackers. Read the failure before raising a limit, here it confirmed the intended behaviour.
 **Also this step.** My first deliberate-bug harness flagged "experiment invalid" for removing the password-clearing line: deleting it left an unused variable, which fails the build, so nothing was tested. I redid it with a change that compiles. 12 of 12 login bugs were then caught, including a password saved to storage, cookies sent to any site, small text that makes phones zoom, a server message rendered as HTML, and a locked account being revealed.
+
+## 39. A redirect race lost the "session ended" notice, seen only in a real browser
+**What we saw.** The browser test for an expired session reached the sign-in page but without the notice "Your session ended". The unit test for the same behaviour passed.
+**Why.** Two parts of the app both reacted to "nobody is signed in": the route guard redirected to sign-in, and the session code also navigated there (with the notice). Which redirect won depended on the order two effects ran in and how the browser's history updates, which differs between the test router (in memory) and a real browser. The unit tests used the in-memory router, so they could not see it.
+**How we fixed it.** One owner for the decision. The session code now records *why* nobody is signed in (visitor, expired, signed out), and the route guard does the only redirect, carrying that reason. Unit tests, 174 browser tests and the real-backend tests all pass on it.
+**What stops it coming back.** Browser tests for the expiry notice (fake API and real backend), and a rule written in the code: never let two components navigate for the same event.
+**Lesson.** The same lesson as entry 14, again from a different corner: a test double (here a router) can hide a bug in how things really order themselves, so the important flows need a test in the real thing.
+
+## 40. Five slips in my own test setup
+- **A fake API that was only installed when a test asked for it.** Two tests forgot to ask, so their calls went to the real proxy. Fixtures are lazy. Now the fake API is an "auto" fixture, installed for every test.
+- **A test pressed Tab before the page existed.** The app now shows "Checking your sign-in…" first, so the skip-link test pressed Tab too early. It now waits for the page.
+- **A helper raced the login request** (real-backend tests): it clicked Sign in and immediately loaded the next page. It now waits for the server's answer.
+- **A bug-planting experiment that changed nothing.** Removing the `//evil.example` check did not matter because a second, independent check also blocks it, so there was nothing to catch. I removed both and the test caught it. (Same idea as entry 36: ask whether the planted change really changes behaviour.)
+- **Three experiments that did not even compile** (my planted bug broke the build or narrowing), so nothing was tested. The harness flagged each as "invalid" and I redid them with changes that compile.
+**Result.** 15 of 15 session bugs caught: signed-out visitors seeing private pages, any role opening any screen, the cache not wiped on sign-out, sign-out never telling the server, `//evil.example` and backslash redirects, a failed sign-out pretending to work, the notice never shown, no re-check on return, technicians getting the office menu, a password left on screen, a weaker minimum than the server, 4xx answers being retried, sign-out remembering the page, and signed-in people still seeing the sign-in form.
 
 ---
 

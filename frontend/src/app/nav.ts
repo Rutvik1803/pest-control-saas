@@ -1,5 +1,7 @@
 import { CalendarDays, ClipboardList, Ellipsis, House, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react'
 
+import type { Role } from '@/features/auth/api'
+
 export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean }
 
 /** Owner and staff: five places, so the phone's bottom bar never gets crowded. Everything else lives under "More". */
@@ -16,3 +18,8 @@ export const technicianNav: NavItem[] = [
   { to: '/today', label: 'Today', icon: ClipboardList },
   { to: '/account', label: 'Account', icon: UserRound },
 ]
+
+/** The menu for each kind of user. Convenience only: the server decides what each role may actually do. */
+export function navFor(role: Role): NavItem[] {
+  return role === 'technician' ? technicianNav : officeNav
+}

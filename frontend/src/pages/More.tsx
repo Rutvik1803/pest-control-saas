@@ -1,0 +1,30 @@
+import { ChevronRight } from 'lucide-react'
+import { Link } from 'react-router'
+
+import { PageHeader } from '@/components/PageHeader'
+import { usePageTitle } from '@/lib/usePageTitle'
+
+const LINKS = [{ to: '/account', label: 'Account', hint: 'Your details, change password, sign out' }]
+
+export function More() {
+  usePageTitle('More')
+  return (
+    <>
+      <PageHeader title="More" />
+      <ul className="flex max-w-xl flex-col gap-2">
+        {LINKS.map((link) => (
+          <li key={link.to}>
+            <Link to={link.to} className="flex min-h-14 items-center justify-between gap-3 rounded-xl border p-4 hover:bg-accent">
+              <span>
+                <span className="block text-base font-medium">{link.label}</span>
+                <span className="block text-base text-muted-foreground">{link.hint}</span>
+              </span>
+              <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-6 text-muted-foreground">Reminders, warranties, team and business settings arrive in later steps.</p>
+    </>
+  )
+}

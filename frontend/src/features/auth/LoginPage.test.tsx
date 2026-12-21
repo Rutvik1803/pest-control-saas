@@ -1,24 +1,30 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/client'
+import { renderApp } from '@/test/renderApp'
 
-import { login } from './api'
+import { fetchMe, login, type SessionUser } from './api'
 import { LoginPage } from './LoginPage'
 
-vi.mock('./api', () => ({ login: vi.fn() }))
+vi.mock('./api', () => ({ login: vi.fn(), fetchMe: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }))
 const mockLogin = vi.mocked(login)
+const mockFetchMe = vi.mocked(fetchMe)
 
-function show() {
-  return render(
-    <MemoryRouter initialEntries={['/login']}>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/" element={<h1>Signed in home</h1>} />
-      </Routes>
-    </MemoryRouter>,
+const OWNER: SessionUser = { id: 1, name: 'Asha', role: 'owner', business_id: 3 }
+const TECH: SessionUser = { id: 3, name: 'Imran', role: 'technician', business_id: 3 }
+
+function show(entry: Parameters<typeof renderApp>[1] = '/login') {
+  return renderApp(
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/" element={<h1>Signed in home</h1>} />
+      <Route path="/customers" element={<h1>Customers page</h1>} />
+      <Route path="/today" element={<h1>Today page</h1>} />
+    </Routes>,
+    entry,
   )
 }
 const phone = () => screen.getByLabelText('Phone number') as HTMLInputElement
@@ -33,6 +39,8 @@ async function fill(user: ReturnType<typeof userEvent.setup>, p = '9876543210', 
 // Braces matter: a function RETURNED from beforeEach is run by Vitest as cleanup, and mockReset() returns the mock itself.
 beforeEach(() => {
   mockLogin.mockReset()
+  mockFetchMe.mockReset()
+  mockFetchMe.mockResolvedValue(null) // nobody is signed in
 })
 
 describe('the login screen', () => {
@@ -59,7 +67,7 @@ describe('the login screen', () => {
   })
 
   it('sends the phone and password, then moves on', async () => {
-    mockLogin.mockResolvedValue({ id: 1, name: 'Asha', role: 'owner', business_id: 3 })
+    mockLogin.mockResolvedValue(OWNER)
     const user = userEvent.setup()
     show()
     await fill(user, '  9876543210 ', 'correct horse battery')
@@ -69,7 +77,7 @@ describe('the login screen', () => {
   })
 
   it('works with the Enter key', async () => {
-    mockLogin.mockResolvedValue({ id: 1, name: 'Asha', role: 'owner', business_id: 3 })
+    mockLogin.mockResolvedValue(OWNER)
     const user = userEvent.setup()
     show()
     await user.type(phone(), '9876543210')
@@ -188,5 +196,62 @@ describe('too many attempts', () => {
     await screen.findByRole('button', { name: /try again in/i })
     await user.type(password(), 'pw{Enter}')
     expect(mockLogin).toHaveBeenCalledTimes(1)
+  })
+})
+
+
+describe('where signing in leads', () => {
+  it('returns to the page the person was trying to reach', async () => {
+    mockLogin.mockResolvedValue(OWNER)
+    const user = userEvent.setup()
+    show({ pathname: '/login', state: { from: { pathname: '/customers', search: '', hash: '' } } })
+    await fill(user)
+    await user.click(submit())
+    expect(await screen.findByRole('heading', { name: 'Customers page' })).toBeInTheDocument()
+  })
+
+  it('ignores an address that would lead to another site, and goes home instead', async () => {
+    mockLogin.mockResolvedValue(OWNER)
+    const user = userEvent.setup()
+    show({ pathname: '/login', state: { from: '//evil.example/phish' } })
+    await fill(user)
+    await user.click(submit())
+    expect(await screen.findByRole('heading', { name: 'Signed in home' })).toBeInTheDocument()
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
+  })
+
+  it('takes a technician to their day', async () => {
+    mockLogin.mockResolvedValue(TECH)
+    const user = userEvent.setup()
+    show()
+    await fill(user)
+    await user.click(submit())
+    expect(await screen.findByRole('heading', { name: 'Today page' })).toBeInTheDocument()
+  })
+
+  it('skips the form when someone is already signed in', async () => {
+    mockFetchMe.mockResolvedValue(OWNER)
+    show()
+    expect(await screen.findByRole('heading', { name: 'Signed in home' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Password')).toBeNull()
+  })
+})
+
+describe('after a session ended', () => {
+  it('says so, politely, and hides the notice once a real problem appears', async () => {
+    mockLogin.mockImplementation(() => Promise.reject(new ApiError(401, 'Invalid phone or password.')))
+    const user = userEvent.setup()
+    show({ pathname: '/login', state: { expired: true } })
+    expect(await screen.findByRole('status')).toHaveTextContent('Your session ended. Please sign in again.')
+    await fill(user)
+    await user.click(submit())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid phone or password.')
+    expect(screen.queryByText(/session ended/i)).toBeNull()
+  })
+
+  it('shows no such notice on a normal visit', async () => {
+    show()
+    await screen.findByRole('heading', { name: 'Sign in' })
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })

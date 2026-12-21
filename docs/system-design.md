@@ -260,7 +260,20 @@ Login form --POST /api/auth/login--> FastAPI: checks phone + password, lockout, 
    401: ONE message for wrong password / unknown phone / locked / disabled  -> shown as-is
    429: too many attempts from this address -> button counts down the server's Retry-After
 ```
-The browser keeps the cookie and sends it by itself; the app's code never sees it. Step 6 adds "who am I" (`GET /api/auth/me`), route guards per role, logout, and handling of an expired session.
+The browser keeps the cookie and sends it by itself; the app's code never sees it.
+
+**Knowing who is signed in (built):** on every page load the app asks `GET /api/auth/me`. 200 = the user and role; 401 = nobody. Nothing private is drawn until that answer arrives.
+```
+open any address -> "Checking your sign-in…" -> me?
+   nobody          -> /login (remembers the page you wanted)   -> sign in -> back to that page
+   owner / staff   -> office screens (Home, Customers, Jobs, Money, More, Account)
+   technician      -> Today and Account only; office addresses redirect to /today
+```
+**Ending a session, three ways, all the same result** (every cached answer wiped, back to /login):
+1. the person presses **Sign out** (the server deletes the session first; if that fails they stay signed in and are told),
+2. **any request answered 401** (expired, signed out elsewhere, password changed),
+3. **coming back to the app** triggers a fresh `me` check that finds nobody (a notice says "Your session ended").
+The role menus and redirects are convenience; the server enforces every permission.
 
 ### Frontend: layout on phones and tablets 🚧
 One shell (`AppShell`) wraps every signed-in screen and adapts to the screen: **phone** = slim top bar plus a bottom bar of five big tabs (Home, Customers, Jobs, Money, More), kept clear of the phone's home indicator; **tablet and wider (768 px+)** = a side menu on the left and no bottom bar. Content is capped at a readable width. Owner and staff share five tabs (everything else sits under More); **technicians get only Today and Account** (`src/app/nav.ts`, wired to roles at sign-in, step 6). Accessibility basics are in the shell: a "Skip to content" link, labelled navigation landmarks, the current page marked for screen readers, visible focus rings, and 44 px minimum targets. Checked at 390 px and 360 px phone widths, 820 px tablet and 1280 px desktop.
