@@ -7,6 +7,8 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 
 | Method | Path | What it does | Login needed | Area | Responses |
 |---|---|---|---|---|---|
+| GET | `/audit` | Who did what | yes | audit log | 200, 401, 403, 422 |
+| POST | `/auth/change-password` | Change my password | yes | auth | 200, 400, 401, 422 |
 | POST | `/auth/login` | Log in | no | auth | 200, 401, 403, 422 |
 | POST | `/auth/logout` | Log out | no | auth | 200, 403 |
 | GET | `/auth/me` | Who am I? | yes | auth | 200, 401 |
@@ -16,6 +18,8 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | POST | `/customers` | Add a customer | yes | customers | 201, 401, 403, 422 |
 | GET | `/customers/{customer_id}` | Get one customer | yes | customers | 200, 401, 403, 404, 422 |
 | PATCH | `/customers/{customer_id}` | Edit a customer | yes | customers | 200, 401, 403, 404, 422 |
+| POST | `/customers/{customer_id}/erase` | Erase a customer's personal data | yes | privacy | 200, 401, 403, 404, 409, 422 |
+| GET | `/customers/{customer_id}/export` | Everything we hold about a customer | yes | privacy | 200, 401, 403, 404, 422 |
 | GET | `/health` | Is the server alive? | no | system | 200 |
 | GET | `/invoices` | List invoices | yes | invoices | 200, 401, 403, 422 |
 | GET | `/invoices/{invoice_id}` | Get one invoice | yes | invoices | 200, 401, 403, 404, 422 |
@@ -30,10 +34,16 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | POST | `/jobs/{job_id}/complete` | Mark a job done (office) | yes | jobs | 200, 401, 403, 404, 409, 422 |
 | POST | `/jobs/{job_id}/confirm` | The customer confirmed the visit | yes | jobs | 200, 401, 403, 404, 409, 422 |
 | POST | `/jobs/{job_id}/invoice` | Make the bill for a completed job | yes | invoices | 201, 401, 403, 404, 409, 422 |
+| GET | `/jobs/{job_id}/photos` | Photos on a job (office) | yes | job photos | 200, 401, 403, 404, 422 |
+| POST | `/jobs/{job_id}/photos` | Add a photo to a job (office) | yes | job photos, job photos | 201, 401, 403, 404, 409, 413, 422 |
+| GET | `/jobs/{job_id}/report` | The printable service report | yes | service report | 200, 401, 403, 404, 409, 422 |
 | POST | `/jobs/{job_id}/unconfirm` | Undo a confirmation recorded by mistake | yes | jobs | 200, 401, 403, 404, 409, 422 |
 | GET | `/my/jobs` | My jobs for a day | yes | my jobs (technician) | 200, 401, 403, 422 |
 | GET | `/my/jobs/{job_id}` | One of my jobs | yes | my jobs (technician) | 200, 401, 403, 404, 422 |
 | POST | `/my/jobs/{job_id}/complete` | I finished this job | yes | my jobs (technician) | 200, 401, 403, 404, 409, 422 |
+| GET | `/my/jobs/{job_id}/photos` | Photos on my job | yes | job photos, my jobs (technician) | 200, 401, 403, 404, 422 |
+| POST | `/my/jobs/{job_id}/photos` | Add a photo to my job | yes | job photos, my jobs (technician) | 201, 401, 403, 404, 409, 413, 422 |
+| GET | `/overview` | Today at a glance | yes | overview | 200, 401, 403, 422 |
 | GET | `/payouts/history` | Payout history | yes | technician payouts | 200, 401, 403, 404, 422 |
 | GET | `/payouts/jobs` | The completed jobs behind a technician's balance | yes | technician payouts | 200, 401, 403, 404, 422 |
 | PATCH | `/payouts/jobs/{job_id}` | Correct the pay on one completed job | yes | technician payouts | 200, 401, 403, 404, 409, 422 |
@@ -42,7 +52,10 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | GET | `/payouts/{payout_id}` | One payout receipt | yes | technician payouts | 200, 401, 403, 404, 422 |
 | GET | `/payouts/{payout_id}/receipt` | The printable payout receipt | yes | technician payouts | 200, 401, 403, 404, 422 |
 | POST | `/payouts/{payout_id}/void` | Void a payout recorded by mistake | yes | technician payouts | 200, 401, 403, 404, 409, 422 |
+| GET | `/photos/{photo_id}` | Download a photo | yes | job photos | 200, 401, 403, 404, 422 |
+| DELETE | `/photos/{photo_id}` | Delete a photo | yes | job photos | 204, 401, 403, 404, 422 |
 | POST | `/quotes/calculate` | Calculate the price | yes | quotes | 200, 401, 403, 404, 422 |
+| GET | `/ready` | Is the server ready? (checks the database) | no | system | 200 |
 | GET | `/reminders` | Today's reminders | yes | whatsapp reminders | 200, 401, 403, 422 |
 | GET | `/reminders/settings` | Reminder wording and timing | yes | whatsapp reminders | 200, 401, 403 |
 | PATCH | `/reminders/settings` | Change reminder wording and timing | yes | whatsapp reminders | 200, 401, 403, 422 |
@@ -59,3 +72,5 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | POST | `/users/{user_id}/deactivate` | Switch a team member's access off | yes | team | 200, 400, 401, 403, 404, 422 |
 | PATCH | `/users/{user_id}/pay` | Set a technician's pay per job | yes | team | 200, 400, 401, 403, 404, 422 |
 | POST | `/users/{user_id}/reactivate` | Switch a team member's access back on | yes | team | 200, 401, 403, 404, 422 |
+| POST | `/users/{user_id}/reset-password` | Set a new password for a team member | yes | team | 200, 400, 401, 403, 404, 422 |
+| GET | `/warranties` | Is this house under warranty? | yes | warranties | 200, 401, 403, 422 |

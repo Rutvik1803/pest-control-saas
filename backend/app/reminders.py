@@ -26,7 +26,11 @@ from app.reminder_rules import (
     skip_pending_for_customer,
     DEFAULT_CONFIRMATION,
     DEFAULT_COUNTRY_CODE,
+    DEFAULT_FOLLOWUP,
+    DEFAULT_FOLLOWUP_DAYS,
     DEFAULT_LEAD_DAYS,
+    DEFAULT_PAYMENT,
+    DEFAULT_PAYMENT_DAYS,
     DEFAULT_WARRANTY,
     PLACEHOLDERS,
     list_services,
@@ -37,6 +41,7 @@ from app.reminder_rules import (
     whatsapp_link,
     whatsapp_number,
 )
+from app.invoices import inr
 from app.timeutil import today_local
 from app.validation import SafeText
 
@@ -46,7 +51,7 @@ owner_only = require_role("owner")
 office = require_role("owner", "staff")
 
 ReminderId = Annotated[int, Path(ge=1, le=2**63 - 1, description="Reminder id")]
-Kind = Literal["job_confirmation", "warranty_expiry"]
+Kind = Literal["job_confirmation", "warranty_expiry", "followup", "payment_due"]
 Status = Literal["pending", "sent", "skipped"]
 
 OFFICE = {**NOT_LOGGED_IN, 403: {"model": ErrorOut, "description": "Only the owner and office staff handle reminders."}}
@@ -80,10 +85,16 @@ class ReminderSettingsOut(BaseModel):
     confirmation_text: str
     warranty_text: str
     warranty_lead_days: int
+    followup_text: str
+    followup_days: int = Field(description="Days after a completed job to ask if everything is fine. 0 = off (the default).")
+    payment_text: str
+    payment_days: int = Field(description="Days after a bill is made to remind about it if still unpaid. 0 = off (the default).")
     country_code: str
     placeholders: list[str] = Field(description="The blanks you may use in the texts, written like {customer_name}.")
     confirmation_preview: str = Field(description="The confirmation text with example details, so you can see how it reads.")
     warranty_preview: str
+    followup_preview: str
+    payment_preview: str
 
 
 class ReminderSettingsUpdate(BaseModel):
@@ -92,9 +103,13 @@ class ReminderSettingsUpdate(BaseModel):
     confirmation_text: SafeText | None = Field(default=None, max_length=600, description="Use blanks such as {customer_name}, {date}, {service}.")
     warranty_text: SafeText | None = Field(default=None, max_length=600)
     warranty_lead_days: int | None = Field(default=None, ge=1, le=365, description="How many days before a warranty ends to remind the customer.")
+    followup_text: SafeText | None = Field(default=None, max_length=600)
+    followup_days: int | None = Field(default=None, ge=0, le=365, description="Days after a job to ask if everything is fine. 0 turns it off.")
+    payment_text: SafeText | None = Field(default=None, max_length=600, description="You can use {amount} and {invoice_number} here.")
+    payment_days: int | None = Field(default=None, ge=0, le=365, description="Days after a bill to remind about it if unpaid. 0 turns it off.")
     country_code: str | None = Field(default=None, pattern=r"^[0-9]{1,3}$", examples=["91"], description="Added to 10-digit numbers. India is 91.")
 
-    @field_validator("confirmation_text", "warranty_text", mode="after")
+    @field_validator("confirmation_text", "warranty_text", "followup_text", "payment_text", mode="after")
     @classmethod
     def only_known_blanks(cls, value):
         if value is None:
@@ -134,8 +149,13 @@ def _present(conn: Connection, business_id: int, rows, settings: dict) -> list[d
         else:
             earliest = None
             names = [i["name"] for i in items]
-            template = settings["confirmation_text"]
+            template = {"followup": settings["followup_text"], "payment_due": settings["payment_text"]}.get(row["kind"], settings["confirmation_text"])
+        bill = conn.execute(
+            text("SELECT invoice_number, amount FROM invoices WHERE business_id = :b AND job_id = :job"),
+            {"b": business_id, "job": row["job_id"]},
+        ).mappings().first() if row["kind"] == "payment_due" and row["job_id"] else None
         message = render(template, {
+            "amount": inr(bill["amount"]) if bill else "", "invoice_number": bill["invoice_number"] if bill else "",
             "customer_name": row["c_name"], "business_name": settings["business_name"],
             "date": pretty_date(row["scheduled_date"]), "service": list_services(names),
             "expires_on": pretty_date(earliest),
@@ -170,10 +190,13 @@ def _fetch(conn: Connection, business_id: int, reminder_id: int) -> dict:
 def _settings_out(conn: Connection, business_id: int) -> dict:
     s = load_settings(conn, business_id)
     sample = {"customer_name": "Ramesh Shah", "business_name": s["business_name"], "service": "Cockroach treatment",
-              "date": pretty_date(today_local() + timedelta(days=1)), "expires_on": pretty_date(today_local() + timedelta(days=30))}
+              "date": pretty_date(today_local() + timedelta(days=1)), "expires_on": pretty_date(today_local() + timedelta(days=30)),
+              "amount": inr("3000"), "invoice_number": "INV-00012"}
     return {"confirmation_text": s["confirmation_text"], "warranty_text": s["warranty_text"], "warranty_lead_days": s["lead_days"],
+            "followup_text": s["followup_text"], "followup_days": s["followup_days"], "payment_text": s["payment_text"], "payment_days": s["payment_days"],
             "country_code": s["country_code"], "placeholders": [f"{{{p}}}" for p in PLACEHOLDERS],
-            "confirmation_preview": render(s["confirmation_text"], sample), "warranty_preview": render(s["warranty_text"], sample)}
+            "confirmation_preview": render(s["confirmation_text"], sample), "warranty_preview": render(s["warranty_text"], sample),
+            "followup_preview": render(s["followup_text"], sample), "payment_preview": render(s["payment_text"], sample)}
 
 
 @router.get(
@@ -201,7 +224,9 @@ def get_settings(me: CurrentUser = Depends(office), conn: Connection = TenantDb)
 def change_settings(body: ReminderSettingsUpdate, request: Request, me: CurrentUser = Depends(owner_only), conn: Connection = TenantDb):
     sent = body.model_fields_set
     keys = {"confirmation_text": "reminder_confirmation_text", "warranty_text": "reminder_warranty_text",
-            "warranty_lead_days": "reminder_lead_days", "country_code": "reminder_country_code"}
+            "warranty_lead_days": "reminder_lead_days", "country_code": "reminder_country_code",
+            "followup_text": "reminder_followup_text", "followup_days": "reminder_followup_days",
+            "payment_text": "reminder_payment_text", "payment_days": "reminder_payment_days"}
     patch = {keys[f]: getattr(body, f) for f in sent if getattr(body, f) is not None}
     remove = [keys[f] for f in sent if getattr(body, f) is None]   # null = back to the built-in value
     conn.execute(

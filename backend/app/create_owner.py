@@ -12,7 +12,7 @@ from getpass import getpass
 import psycopg
 
 from app.config import settings
-from app.security import MIN_PASSWORD_LENGTH, hash_password
+from app.security import MIN_PASSWORD_LENGTH, hash_password, password_problem
 
 
 def main() -> int:
@@ -29,6 +29,10 @@ def main() -> int:
         return 1
     if len(password) < MIN_PASSWORD_LENGTH:
         print(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+        return 1
+    issue = password_problem(password, phone=phone)
+    if issue:
+        print(issue)
         return 1
     if password != getpass("Type the password again: "):
         print("Passwords did not match.")

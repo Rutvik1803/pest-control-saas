@@ -204,7 +204,7 @@ The owner needs to know what he owes each technician, to pay them, and to hand o
 
 ### WhatsApp reminders (free, click-to-send) ✅
 Customers get a WhatsApp message before a visit and before a warranty ends. **The app never sends anything by itself.** For each reminder it builds a `wa.me` link with the message already typed, a person taps it, WhatsApp opens on their phone, and *they* press Send. Then they mark it sent. It costs nothing, needs no approvals, and a human sees every message, which matches the rule that a person approves anything a customer receives.
-- **Two reminders now:** a **day-before confirmation** ("our technician visits you on 19 Dec, please reply YES") and a **warranty-expiry reminder** (30 days before the earliest warranty on a job ends, "we can treat your home again"). A follow-up after a job is allowed by the data model but not built.
+- **Two reminders now:** a **day-before confirmation** ("our technician visits you on 19 Dec, please reply YES") and a **warranty-expiry reminder** (30 days before the earliest warranty on a job ends, "we can treat your home again"). A **follow-up** after a completed job and a **payment-due** reminder for an unpaid bill are also built, but **off by default** (days set to 0) until the owner turns them on.
 - **No scheduler to run.** Reminders are created at the moment something happens, inside the same transaction as the change: scheduling a job creates the confirmation, rescheduling moves it (and makes it pending again even if it was already sent, because the customer must hear the new date), cancelling skips it, completing skips the confirmation and creates the warranty reminder. A reminder shows in "Today's reminders" once its date arrives. A visit today or in the past gets no confirmation (the day before is gone). A short warranty is due now, never in the past.
 - **Today's reminders (`GET /reminders`):** the pending ones that are due, each with the customer, the message with their details filled in, and the link. `when=upcoming` shows what is coming; `status` shows sent or skipped. Owner and staff only: technicians do not contact customers.
 - **Mark them:** `POST /reminders/{id}/sent`, `/skip`, `/reopen`. "Sent" is one atomic step, so pressing it twice (or 8 phones at once) records it once.
@@ -240,16 +240,25 @@ There is **no self-signup in v1** (out of scope, and no public "create account" 
 4. Owners cannot deactivate themselves or another owner, so a business can't lock itself out by accident.
 
 Because `users` has no row-level security, every query in `app/users.py` filters by the owner's business in the SQL, and tests prove it.
-**Not built yet:** password change, owner-initiated password reset for a team member, and real self-signup (Phase C, needs phone verification).
+Passwords: anyone can change their own (`POST /auth/change-password`, which ends their other sessions); the owner can reset a team member's (`POST /users/{id}/reset-password`, which clears a lockout and ends their sessions); a locked-out owner is rescued by an administrator with `python -m app.reset_password`. **Not built yet:** self-service "forgot password" and real self-signup (Phase C, needs phone or email verification).
 
 **Why not JWT?** We started with a signed token (JWT), but a JWT can't be cancelled before it expires, so logout was weak. Current guidance favours server-side sessions for a first-party web app. We moved on 2026-12-17. The cost is one extra database lookup per request, which a single indexed query makes negligible here.
 
-**Known gaps** (tracked in [security.md](security.md)): no per-IP rate limit, no 2FA, no password reset, and no "active devices" screen yet.
+**Known gaps** (tracked in [security.md](security.md)): no 2FA, no self-service password reset, and no "active devices" screen yet. Per-address rate limits and request size limits are built (`app/limits.py`).
+
+### Finishing the backend: lookups, photos, privacy, operations ✅
+- **Warranty lookup** (`GET /warranties`): replaces the diary. Search by name, phone, area or address, filter covered / expiring / expired, with the days left and soonest-first ordering for expiring ones.
+- **Overview** (`GET /overview`): the counts a morning screen needs (jobs today and tomorrow, overdue, tomorrow's unconfirmed visits, completed but not billed, unpaid bills and total, reminders due, warranties expiring). What technicians are owed appears for the owner only; for staff it is `null`.
+- **Audit viewer** (`GET /audit`): owner only, read-only, filterable by action, entity, user and dates.
+- **Service report** (`GET /jobs/{id}/report`): a printable page for a completed job, with services, warranty and notes but **never prices, the technician or pay**. Same escaping and strict policy as the bill.
+- **Photos:** see section 8. A technician can add photos only to their own job; the office can add, list and delete; at most 12 per job (enforced under a row lock, so 20 simultaneous uploads give exactly 12 successes).
+- **Privacy:** `GET /customers/{id}/export` (everything we hold about a person, minus technician pay) and `POST /customers/{id}/erase` (needs `{"confirm":"ERASE"}`): replaces the name, clears phone, address, notes and job notes, deletes photos and files, skips reminders, sets opt-out. **Invoices and payments are kept** (the business must keep its accounts), now pointing at "Erased customer #id". An erased customer cannot be edited or booked.
+- **Operations:** `/health` (is it up) and `/ready` (can it reach the database); a Docker image running as a non-root user; `docs/deployment.md`; `scripts/backup_and_verify.py`, which dumps the database, restores it into a scratch database, compares row counts and a content fingerprint for every table, and only then says OK. **A backup that was never restored is only a hope**, so the script is the restore test.
 
 ## 8. Planned features and how they'll work 🔜
 
-- **Technician view:** built (see "Jobs"): own jobs for a day, mark done with a note. Still to build: photos and the phone-friendly frontend (PWA, online only in v1).
-- **Photos:** upload to private storage under a random key. Check type and size, re-encode, strip location data. Show via short-lived signed links. The database stores only the key.
+- **Technician view:** built (see "Jobs"): own jobs for a day, mark done with a note and photos. Still to build: the phone-friendly frontend (PWA, online only in v1).
+- **Photos:** built (`app/photos.py`, `images.py`, `storage.py`). Upload to a private folder under a random name; only JPEG/PNG/WebP, size and pixel limits, always re-encoded (strips location data). Served only through the API to the office or the assigned technician. The database stores the key. On a host with no permanent disk, move the folder to object storage (S3-style) later.
 - **Bill PDF file:** the bill page is built (see "Business details and invoices"). The PDF file comes next, with bundled fonts so Indian-language names print.
 - **Reminders:** a daily job creates `pending` reminders (day-before confirmation, follow-up, warranty expiry). A person taps a `wa.me` link with a pre-filled message. Free, and a human sends it.
 - **Technician cut:** `technician_cut` is a fixed amount per job, with `technician_paid_at` to track payout.

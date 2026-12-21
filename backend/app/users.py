@@ -25,7 +25,7 @@ from app.auth import (
     TenantDb,
 )
 from app.money import JobCut
-from app.security import MIN_PASSWORD_LENGTH, hash_password
+from app.security import MIN_PASSWORD_LENGTH, hash_password, password_problem
 from app.validation import Phone, SafeText
 
 router = APIRouter(prefix="/users", tags=["team"], dependencies=[Depends(require_same_origin)])
@@ -99,6 +99,9 @@ def add_member(
     me: CurrentUser = Depends(owner_only),
     conn: Connection = TenantDb,
 ):
+    issue = password_problem(body.password, phone=body.phone)
+    if issue:
+        raise HTTPException(status_code=422, detail=issue)
     try:
         row = conn.execute(
             text("INSERT INTO users (business_id, name, phone, password_hash, role, job_cut) "

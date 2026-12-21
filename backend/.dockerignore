@@ -1,0 +1,13 @@
+# Keep secrets, local data, and clutter OUT of the image.
+.venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.pytest_cache/
+uploads/
+backups/
+sample-output/
+tests/
+scripts/

@@ -22,3 +22,4 @@ uploads/
 
 # Locally generated sample bills (fake data, not for git)
 backend/sample-output/
+backend/backups/

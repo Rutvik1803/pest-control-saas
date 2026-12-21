@@ -46,7 +46,7 @@
   <div><strong>{{ customer.name }}</strong></div>
   {% if customer.address %}<div class="muted">{{ customer.address }}</div>{% endif %}
   {% if customer.area %}<div class="muted">{{ customer.area }}</div>{% endif %}
-  <div class="muted">Phone: {{ customer.phone }}</div>
+  {% if customer.phone %}<div class="muted">Phone: {{ customer.phone }}</div>{% endif %}
 
   <h2>Services</h2>
   <table>

@@ -138,6 +138,21 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **Gotcha we hit:** browsers send the API's own address as `Origin` when you press "Try it out", and our CSRF check refused it. In development we now also allow the API's own address. Another website is still refused (tested).
 - **Limit:** the "Authorize" padlock doesn't do anything for our cookie login. Use `POST /auth/login` instead, as the page's description explains. The spec must be exported in development mode, because production uses a different cookie name.
 
+### Request limits and rate limits (`app/limits.py`)
+Plain middleware, no extra package. **Size:** a declared length over the limit is refused with 413 immediately; chunked bodies are counted as they arrive and stopped at the limit. FastAPI turns exceptions inside body reading into a 400, so the guard records that the limit was exceeded and answers 413 itself (problems-and-fixes entry 28). **Rate:** a sliding one-minute window per address, in memory; much lower for login. Chosen because it needs nothing new to run and fails safe; the cost is that it is per process, so several servers would need a shared store (Redis) or the proxy's own limit. Proxy headers are trusted only by explicit setting, otherwise anyone could fake an address and dodge the limit.
+
+### Photos (`app/images.py`, `app/storage.py`, `app/photos.py`)
+Every upload is decoded and **re-saved as a fresh JPEG**. This is stronger than checking the file name or type: it removes location data and anything appended to the file, and a file that is not really an image fails to decode. Pillow is configured to refuse huge images before decoding (decompression bombs). Files live under random names in a private folder (never a customer-supplied name), written exclusively with owner-only permissions, and are served only through the API after the same business and assignment checks as the job. Alternative: object storage with signed links; deferred because one small business needs neither.
+
+### Passwords: change, reset, and a rescue command (`app/passwords.py`, `app/reset_password.py`)
+Changing a password ends all other sessions (a stolen session should not survive it). The current password is checked in its own committed transaction so a wrong guess still counts toward lockout. The owner can reset staff and technician passwords but not another owner's; a locked-out owner needs an administrator running the CLI (no email or SMS exists yet, and an unverified "forgot password" is a classic account-takeover door).
+
+### Customer erase keeps the accounts (`app/privacy.py`)
+Erase means **anonymise, not delete**: invoices and payments must remain for the business's records, so the person's details are blanked rather than the rows removed. Money rows reference the anonymised customer. The audit log records only counts.
+
+### Backup that proves itself (`scripts/backup_and_verify.py`)
+pg_dump, then restore into a scratch database, then compare every table's row count and an md5 fingerprint, and compare the migration version. I proved the fingerprint can detect a one-letter change. Backups are mode 600 and git-ignored.
+
 ### Generic login errors, dummy hash, lockout
 - **Why:** an attacker must not learn which phone numbers have accounts. We return one message and do equal work for unknown users. After 5 failures the account locks for 15 minutes.
 - **Gotcha we hit and fixed:** the failure counter must be committed **before** the 401 is raised. Raising inside the transaction rolls the counter back and gives unlimited guesses.

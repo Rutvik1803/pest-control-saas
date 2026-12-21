@@ -6,7 +6,7 @@ A multi-tenant web app for small pest control businesses: customers, quotes, sch
 
 Status and next task: see [PROGRESS.md](PROGRESS.md).
 
-**Docs:** [API endpoints](docs/api-endpoints.md) · [System design](docs/system-design.md) · [Tech decisions](docs/tech-decisions.md) · [Problems and fixes](docs/problems-and-fixes.md) · [Security plan](docs/security.md) · [Friend's workflow](docs/friend-answers.md)
+**Docs:** [Deployment](docs/deployment.md) · [API endpoints](docs/api-endpoints.md) · [System design](docs/system-design.md) · [Tech decisions](docs/tech-decisions.md) · [Problems and fixes](docs/problems-and-fixes.md) · [Security plan](docs/security.md) · [Friend's workflow](docs/friend-answers.md)
 
 ## Run the backend locally
 
@@ -34,12 +34,14 @@ Made-up data only. Render your own with `python scripts/sample_bill.py` (in `bac
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest                                   # 550 tests (needs the Docker database up)
+pytest                                   # 738 tests (needs the Docker database up)
                                          # tip: on a laptop, run long test runs as `caffeinate -i pytest` so it cannot sleep mid-run
-python scripts/e2e_check.py              # 292 real-server and attack-style checks, uses temporary data
+python scripts/e2e_check.py              # 334 real-server and attack-style checks, uses temporary data
 pip install pip-audit bandit             # one-time
 pip-audit -r requirements.txt            # known-vulnerable dependencies
 bandit -q -r app                         # insecure code patterns (no output = clean)
+python scripts/backup_and_verify.py      # backup + restore into a scratch database + compare (see docs/deployment.md)
+python -m app.reset_password             # administrator command: reset a locked-out owner's password
 ```
 
 ## API docs (Swagger)

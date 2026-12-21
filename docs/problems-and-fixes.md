@@ -4,7 +4,7 @@ A journal of what went wrong, how we found it, how we backtracked, and what now 
 
 Related: [tech-decisions.md](tech-decisions.md) (what we use and why) · [system-design.md](system-design.md) (how it fits together) · [security.md](security.md) (checklist)
 
-All entries so far are from 2026-12-17.
+Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 
 ## Index
 
@@ -37,6 +37,10 @@ All entries so far are from 2026-12-17.
 | 25 | With the database frozen, a request hung forever | **Real weakness, found by an experiment** | Medium |
 | 26 | Two things in my experiments and checks were wrong | Wrong experiments | Low |
 | 27 | Three of my reminder tests expected the wrong thing | Wrong expectations | Low |
+| 28 | An oversized chunked request got 400 instead of 413 | Test did not match reality | Low |
+| 29 | A check failed because macOS paths have two names | Wrong check | Low |
+| 30 | My bug-planting harness silently did nothing (zsh) | Wrong experiment | Low |
+| 31 | The new rate limit stopped my own script (it works) | Proof by accident | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -237,6 +241,22 @@ These came out of testing and are tracked in [security.md](security.md):
 **How we fixed it.** Changed the tests, not the code, after checking each against the rule it was meant to prove.
 **Lesson.** Write the rule in one sentence before writing the test, then check the test against the sentence. All three mistakes were me assuming something the rule never said.
 
+## 28. An oversized chunked request got a 400, not the 413 I promised
+**What we saw.** The real-server script failed one check: a too-large body sent *in chunks* (no declared length) came back as 400 "There was an error parsing the body". Declared-length oversize was a correct 413. The unit test for the chunked case had passed.
+**Why.** The unit test used a tiny probe app whose handler read the body directly. On a real JSON route FastAPI reads the body inside its own `try`, catches *any* exception (including the "too big" stop my guard raised) and answers 400 itself, so my 413 never got out. The request was still refused and never processed, but the answer was wrong and the test didn't look at a real route.
+**How we fixed it.** The guard now remembers that the limit was exceeded, throws away whatever the app answers, and sends the 413 itself.
+**What stops it coming back.** A pytest on a real JSON route with a chunked body; I removed the fix on purpose and watched exactly that test fail (and printed "mutated code loads fine" first, per entry 26).
+**Lesson.** A probe app is only as honest as it is similar to the real thing. The same guard needs a test through the same framework path real requests take.
+
+## 29. One check was wrong because macOS paths have two names
+**What we saw.** "A path-traversal file name has no effect" failed although nothing bad had happened. **Why.** The check asked whether the uploads folder was a parent of each saved file, but the temp folder is `/var/...` while its resolved real path is `/private/var/...`, so the comparison could never be true. **Fix.** Compare against the resolved folder. **Lesson.** When a security check fails, prove whether the code or the check is wrong before touching either (entries 23 and 26 again). Here a 10-line diagnostic showed the check was wrong.
+
+## 30. My bug-planting harness silently did nothing
+**What we saw.** I planted 21 deliberate bugs, one at a time, to see whether the tests notice. The first run reported nothing, which looked like "all caught". But the line "mutated code loads fine" never printed. **Why.** The shell on this Mac (zsh) does not split an unquoted `$LIST` into words, unlike bash, so the file copy failed and no bug was ever planted. **How we fixed it.** Listed the files explicitly and re-ran: 20 of 21 were caught. The 21st ("a password reset does not clear the lockout") was reported as "experiment did not run" because my search pattern didn't match the code; I fixed the pattern and it was caught too. **Lesson.** An experiment must prove it ran. "No failures" is only evidence when something printed that the change was really applied (entries 9, 18, 20, 26).
+
+## 31. My own end-to-end script was stopped by the new rate limit
+**What we saw.** After adding the login rate limit, the old script's 30-guess brute-force test got 429 responses. That was the limit working, and it caught my own script. The script now starts its servers with very high limits, and one extra server runs with a tiny limit (3 logins a minute, 2 KB bodies) to prove the guards really act on a live server.
+
 ---
 
 ## Patterns across all of these
@@ -249,7 +269,8 @@ These came out of testing and are tracked in [security.md](security.md):
 6. **Test structure, not text, and prove the experiment ran.** (Problem 23 is the same slip as 17 again: I still reached for a text search.) Problems 17 and 18: assert the exact fields a response may contain, and make every "break it on purpose" run print that it executed.
 7. **Find hard evidence, and test the real failure.** Entries 24 and 25: the system's own sleep log explained the odd run, and freezing the real database found a hang that no unit test could.
 8. **After an automated edit, check the edit happened.** Problems 9, 18, and 20 were all "no error, but nothing changed". Look for the change itself.
-9. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
+9. **A test double must match the real path, and an experiment must prove it ran.** Entries 28 to 30: a probe app hid a wrong status code, and a zsh quirk made a whole round of bug-planting do nothing without any error.
+10. **Make rules automatic.** Problems 6, 13, 14, and 16 each ended with a test that enforces the rule.
 
 ## Short stories for interviews
 

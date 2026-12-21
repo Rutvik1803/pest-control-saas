@@ -264,7 +264,7 @@ def test_status_filters_and_paging(shop):
     assert len(reminders(shop, status="all", limit=2)) == 2 and len(reminders(shop, status="all", limit=2, offset=2)) == 1
 
 
-@pytest.mark.parametrize("params", [{"status": "done"}, {"when": "soon"}, {"kind": "followup"}, {"kind": "x"}, {"limit": 0}, {"limit": 101}, {"offset": -1}])
+@pytest.mark.parametrize("params", [{"status": "done"}, {"when": "soon"}, {"kind": "gossip"}, {"kind": "x"}, {"limit": 0}, {"limit": 101}, {"offset": -1}])
 def test_bad_list_filters_are_rejected(shop, params):
     assert shop.boss.get("/reminders", params=params).status_code == 422
 

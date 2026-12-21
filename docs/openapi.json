@@ -1,6 +1,83 @@
 {
   "components": {
     "schemas": {
+      "AuditOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "title": "Detail",
+            "type": "object"
+          },
+          "entity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WhoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "action",
+          "entity",
+          "entity_id",
+          "detail",
+          "ip",
+          "user"
+        ],
+        "title": "AuditOut",
+        "type": "object"
+      },
       "BillItem": {
         "properties": {
           "amount": {
@@ -50,6 +127,36 @@
           "warranty_ends_on"
         ],
         "title": "BillItem",
+        "type": "object"
+      },
+      "Body_add_photo_mine_my_jobs__job_id__photos_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_add_photo_mine_my_jobs__job_id__photos_post",
+        "type": "object"
+      },
+      "Body_add_photo_office_jobs__job_id__photos_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_add_photo_office_jobs__job_id__photos_post",
         "type": "object"
       },
       "BusinessOut": {
@@ -189,6 +296,29 @@
           }
         },
         "title": "BusinessUpdate",
+        "type": "object"
+      },
+      "ChangePasswordIn": {
+        "properties": {
+          "current_password": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "description": "At least 10 characters, and not an obvious one.",
+            "maxLength": 200,
+            "minLength": 10,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordIn",
         "type": "object"
       },
       "CompleteIn": {
@@ -572,6 +702,44 @@
         "title": "CutChange",
         "type": "object"
       },
+      "ErasureIn": {
+        "properties": {
+          "confirm": {
+            "const": "ERASE",
+            "description": "Type exactly \"ERASE\". This cannot be undone.",
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "ErasureIn",
+        "type": "object"
+      },
+      "ErasureOut": {
+        "properties": {
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "jobs_cleared": {
+            "title": "Jobs Cleared",
+            "type": "integer"
+          },
+          "photos_deleted": {
+            "title": "Photos Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "customer_id",
+          "jobs_cleared",
+          "photos_deleted"
+        ],
+        "title": "ErasureOut",
+        "type": "object"
+      },
       "ErrorOut": {
         "properties": {
           "detail": {
@@ -583,6 +751,62 @@
           "detail"
         ],
         "title": "ErrorOut",
+        "type": "object"
+      },
+      "ExportOut": {
+        "properties": {
+          "customer": {
+            "additionalProperties": true,
+            "title": "Customer",
+            "type": "object"
+          },
+          "exported_at": {
+            "format": "date-time",
+            "title": "Exported At",
+            "type": "string"
+          },
+          "invoices": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Invoices",
+            "type": "array"
+          },
+          "jobs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "photos": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Photos",
+            "type": "array"
+          },
+          "reminders": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Reminders",
+            "type": "array"
+          }
+        },
+        "required": [
+          "exported_at",
+          "customer",
+          "jobs",
+          "invoices",
+          "reminders",
+          "photos"
+        ],
+        "title": "ExportOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1391,6 +1615,97 @@
         "title": "NewMemberIn",
         "type": "object"
       },
+      "OverviewOut": {
+        "properties": {
+          "completed_not_invoiced": {
+            "description": "Finished jobs that have no bill yet.",
+            "title": "Completed Not Invoiced",
+            "type": "integer"
+          },
+          "jobs_today": {
+            "description": "Scheduled for today and not finished.",
+            "title": "Jobs Today",
+            "type": "integer"
+          },
+          "jobs_tomorrow": {
+            "title": "Jobs Tomorrow",
+            "type": "integer"
+          },
+          "overdue_jobs": {
+            "description": "Scheduled for an earlier day and still not completed or cancelled.",
+            "title": "Overdue Jobs",
+            "type": "integer"
+          },
+          "reminders_due": {
+            "description": "WhatsApp reminders waiting to be sent today.",
+            "title": "Reminders Due",
+            "type": "integer"
+          },
+          "technicians_owed_jobs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Owner only. Completed jobs not yet paid out.",
+            "title": "Technicians Owed Jobs"
+          },
+          "technicians_owed_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Owner only. What you owe technicians now.",
+            "title": "Technicians Owed Total"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "unconfirmed_tomorrow": {
+            "description": "Tomorrow's visits the customer has not confirmed: the ones to phone.",
+            "title": "Unconfirmed Tomorrow",
+            "type": "integer"
+          },
+          "unpaid_invoices": {
+            "title": "Unpaid Invoices",
+            "type": "integer"
+          },
+          "unpaid_total": {
+            "title": "Unpaid Total",
+            "type": "string"
+          },
+          "warranties_expiring": {
+            "description": "Warranties ending within `expiring_within_days`.",
+            "title": "Warranties Expiring",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "today",
+          "jobs_today",
+          "jobs_tomorrow",
+          "overdue_jobs",
+          "unconfirmed_tomorrow",
+          "completed_not_invoiced",
+          "unpaid_invoices",
+          "unpaid_total",
+          "reminders_due",
+          "warranties_expiring",
+          "technicians_owed_jobs",
+          "technicians_owed_total"
+        ],
+        "title": "OverviewOut",
+        "type": "object"
+      },
       "PayIn": {
         "properties": {
           "payment_method": {
@@ -1754,6 +2069,76 @@
         "title": "PersonBrief",
         "type": "object"
       },
+      "PhotoOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "uploaded_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By Name"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "created_at",
+          "uploaded_by_name",
+          "width",
+          "height",
+          "size_bytes",
+          "url"
+        ],
+        "title": "PhotoOut",
+        "type": "object"
+      },
       "QuoteIn": {
         "properties": {
           "lines": {
@@ -1936,7 +2321,9 @@
           "kind": {
             "enum": [
               "job_confirmation",
-              "warranty_expiry"
+              "warranty_expiry",
+              "followup",
+              "payment_due"
             ],
             "title": "Kind",
             "type": "string"
@@ -2035,6 +2422,32 @@
             "title": "Country Code",
             "type": "string"
           },
+          "followup_days": {
+            "description": "Days after a completed job to ask if everything is fine. 0 = off (the default).",
+            "title": "Followup Days",
+            "type": "integer"
+          },
+          "followup_preview": {
+            "title": "Followup Preview",
+            "type": "string"
+          },
+          "followup_text": {
+            "title": "Followup Text",
+            "type": "string"
+          },
+          "payment_days": {
+            "description": "Days after a bill is made to remind about it if still unpaid. 0 = off (the default).",
+            "title": "Payment Days",
+            "type": "integer"
+          },
+          "payment_preview": {
+            "title": "Payment Preview",
+            "type": "string"
+          },
+          "payment_text": {
+            "title": "Payment Text",
+            "type": "string"
+          },
           "placeholders": {
             "description": "The blanks you may use in the texts, written like {customer_name}.",
             "items": {
@@ -2060,10 +2473,16 @@
           "confirmation_text",
           "warranty_text",
           "warranty_lead_days",
+          "followup_text",
+          "followup_days",
+          "payment_text",
+          "payment_days",
           "country_code",
           "placeholders",
           "confirmation_preview",
-          "warranty_preview"
+          "warranty_preview",
+          "followup_preview",
+          "payment_preview"
         ],
         "title": "ReminderSettingsOut",
         "type": "object"
@@ -2100,6 +2519,59 @@
             ],
             "title": "Country Code"
           },
+          "followup_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Days after a job to ask if everything is fine. 0 turns it off.",
+            "title": "Followup Days"
+          },
+          "followup_text": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followup Text"
+          },
+          "payment_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Days after a bill to remind about it if unpaid. 0 turns it off.",
+            "title": "Payment Days"
+          },
+          "payment_text": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "You can use {amount} and {invoice_number} here.",
+            "title": "Payment Text"
+          },
           "warranty_lead_days": {
             "anyOf": [
               {
@@ -2128,6 +2600,22 @@
           }
         },
         "title": "ReminderSettingsUpdate",
+        "type": "object"
+      },
+      "ResetPasswordIn": {
+        "properties": {
+          "new_password": {
+            "description": "Tell it to the person privately. They can then change it themselves.",
+            "maxLength": 200,
+            "minLength": 10,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_password"
+        ],
+        "title": "ResetPasswordIn",
         "type": "object"
       },
       "ServiceIn": {
@@ -2480,6 +2968,137 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "WarrantyCustomer": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "address",
+          "area"
+        ],
+        "title": "WarrantyCustomer",
+        "type": "object"
+      },
+      "WarrantyOut": {
+        "properties": {
+          "area_sqft": {
+            "title": "Area Sqft",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/WarrantyCustomer"
+          },
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "service_name": {
+            "title": "Service Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expiring",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "warranty_ends_on": {
+            "format": "date",
+            "title": "Warranty Ends On",
+            "type": "string"
+          },
+          "warranty_months": {
+            "title": "Warranty Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "customer",
+          "job_id",
+          "completed_at",
+          "service_name",
+          "area_sqft",
+          "warranty_months",
+          "warranty_ends_on",
+          "days_left",
+          "status"
+        ],
+        "title": "WarrantyOut",
+        "type": "object"
+      },
+      "WhoOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "WhoOut",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -2498,6 +3117,268 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/audit": {
+      "get": {
+        "description": "Owner only. Newest first. Filter by action (for example `login_failed`, `invoice_paid`, `technician_paid`, `account_locked`), by what it was about, by person, or by date. Passwords and secrets are never recorded.",
+        "operationId": "read_audit_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "description": "From this day (inclusive), in the business time zone",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From this day (inclusive), in the business time zone",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "Up to this day (inclusive)",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Up to this day (inclusive)",
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditOut"
+                  },
+                  "title": "Response Read Audit Audit Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner can read the audit log."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Who did what",
+        "tags": [
+          "audit log"
+        ]
+      }
+    },
+    "/auth/change-password": {
+      "post": {
+        "description": "Any logged-in user. You must give your current password. All your other logins (other phones and computers) are ended, and this one stays. A wrong current password counts toward the same lockout as a wrong login.",
+        "operationId": "change_password_auth_change_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The current password is wrong (or the account is locked)."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The new password is too short, too common, or the same as the old one."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Change my password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/auth/login": {
       "post": {
         "description": "Checks the phone number and password. On success the server sets the session cookie (`HttpOnly`, valid 12 hours) and returns the user.\n\nEvery failure returns the same 401 message, so nobody can tell which phone numbers have accounts. After 5 wrong passwords in a row the account is locked for 15 minutes.",
@@ -3081,6 +3962,190 @@
         "summary": "Edit a customer",
         "tags": [
           "customers"
+        ]
+      }
+    },
+    "/customers/{customer_id}/erase": {
+      "post": {
+        "description": "Owner only. **Cannot be undone.** Replaces the customer's name, phone, address, area, and notes, deletes their photos (the files too), clears the notes on their jobs, skips their pending reminders, and marks them opted out. Jobs and bills stay, so your numbers still add up. Send `{\"confirm\": \"ERASE\"}` to proceed.",
+        "operationId": "erase_customer_customers__customer_id__erase_post",
+        "parameters": [
+          {
+            "description": "Customer id",
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "description": "Customer id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErasureIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasureOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such customer."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Already erased."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Confirmation missing."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Erase a customer's personal data",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/customers/{customer_id}/export": {
+      "get": {
+        "description": "Owner only. For answering a customer's request to see their data. Technician pay and photo files are not included (photos are listed).",
+        "operationId": "export_customer_customers__customer_id__export_get",
+        "parameters": [
+          {
+            "description": "Customer id",
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "description": "Customer id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the business owner."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such customer."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Everything we hold about a customer",
+        "tags": [
+          "privacy"
         ]
       }
     },
@@ -4445,6 +5510,295 @@
         ]
       }
     },
+    "/jobs/{job_id}/photos": {
+      "get": {
+        "description": "Owner or staff.",
+        "operationId": "photos_office_jobs__job_id__photos_get",
+        "parameters": [
+          {
+            "description": "Job id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "Job id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PhotoOut"
+                  },
+                  "title": "Response Photos Office Jobs  Job Id  Photos Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such job."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Photos on a job (office)",
+        "tags": [
+          "job photos"
+        ]
+      },
+      "post": {
+        "description": "Owner or staff. Send the photo as a multipart form field named `file` (JPEG, PNG, or WebP). It is checked, re-saved as a clean JPEG (location and other hidden data removed), and stored privately.",
+        "operationId": "add_photo_office_jobs__job_id__photos_post",
+        "parameters": [
+          {
+            "description": "Job id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "Job id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_photo_office_jobs__job_id__photos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed for your role."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such job (or not yours)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The job cannot take photos now, or it already has the maximum."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The photo is too large."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The file is not a valid JPEG, PNG, or WebP photo."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Add a photo to a job (office)",
+        "tags": [
+          "job photos",
+          "job photos"
+        ]
+      }
+    },
+    "/jobs/{job_id}/report": {
+      "get": {
+        "description": "Owner or staff, for a completed job. A page to print or save as PDF and give the customer: what was treated, the area, when the warranty ends, and the technician's note. It never shows prices, the technician, or their pay.",
+        "operationId": "service_report_jobs__job_id__report_get",
+        "parameters": [
+          {
+            "description": "Job id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "Job id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The report as a web page."
+          },
+          "401": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff."
+          },
+          "404": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such job."
+          },
+          "409": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The job is not completed yet."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "The printable service report",
+        "tags": [
+          "service report"
+        ]
+      }
+    },
     "/jobs/{job_id}/unconfirm": {
       "post": {
         "description": "Owner or staff. Sends nothing to the customer.",
@@ -4800,6 +6154,275 @@
         "summary": "I finished this job",
         "tags": [
           "my jobs (technician)"
+        ]
+      }
+    },
+    "/my/jobs/{job_id}/photos": {
+      "get": {
+        "description": "Technician only, for a job assigned to you.",
+        "operationId": "photos_mine_my_jobs__job_id__photos_get",
+        "parameters": [
+          {
+            "description": "Job id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "Job id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PhotoOut"
+                  },
+                  "title": "Response Photos Mine My Jobs  Job Id  Photos Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such job (or not yours)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Photos on my job",
+        "tags": [
+          "job photos",
+          "my jobs (technician)"
+        ]
+      },
+      "post": {
+        "description": "Technician only, for a job assigned to you that is scheduled or completed. Send the photo as a multipart form field named `file` (JPEG, PNG, or WebP).",
+        "operationId": "add_photo_mine_my_jobs__job_id__photos_post",
+        "parameters": [
+          {
+            "description": "Job id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "Job id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_photo_mine_my_jobs__job_id__photos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed for your role."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such job (or not yours)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The job cannot take photos now, or it already has the maximum."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The photo is too large."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The file is not a valid JPEG, PNG, or WebP photo."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Add a photo to my job",
+        "tags": [
+          "job photos",
+          "my jobs (technician)"
+        ]
+      }
+    },
+    "/overview": {
+      "get": {
+        "description": "Owner or staff. Counts of what needs attention. What is owed to technicians is shown to the owner only.",
+        "operationId": "overview_overview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expiring_within_days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Expiring Within Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Today at a glance",
+        "tags": [
+          "overview"
         ]
       }
     },
@@ -5549,6 +7172,160 @@
         ]
       }
     },
+    "/photos/{photo_id}": {
+      "delete": {
+        "description": "Owner or staff. Removes the photo and its file for good.",
+        "operationId": "delete_photo_photos__photo_id__delete",
+        "parameters": [
+          {
+            "description": "Photo id",
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "description": "Photo id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Photo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such photo."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Delete a photo",
+        "tags": [
+          "job photos"
+        ]
+      },
+      "get": {
+        "description": "Owner or staff for any photo in the business; a technician only for photos on their own jobs. Returns the JPEG. There is no public link: a login is always required.",
+        "operationId": "download_photos__photo_id__get",
+        "parameters": [
+          {
+            "description": "Photo id",
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "description": "Photo id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Photo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "image/jpeg": {}
+            },
+            "description": "The photo."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not allowed for your role."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such job (or not yours)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Download a photo",
+        "tags": [
+          "job photos"
+        ]
+      }
+    },
     "/quotes/calculate": {
       "post": {
         "description": "Owner or staff. Send the services and the square feet for each, and get the price per line and the total, using today's price list. Nothing is saved. Amounts are returned as text such as `\"3000.00\"` so no rounding error can creep in.\n\nThe owner can also pass a `technician_id` to see that technician's pay and what the business keeps.",
@@ -5626,6 +7403,26 @@
         ]
       }
     },
+    "/ready": {
+      "get": {
+        "description": "For the hosting platform: only send visitors here once the database answers. A database that is down\nbecomes a clean 503 through the same handler as everything else.",
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Is the server ready? (checks the database)",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/reminders": {
       "get": {
         "description": "Owner or staff. By default, the reminders that are **due now and still pending**: the day-before confirmations for tomorrow's visits and the warranty reminders that have come up. Each one has the message and a link that opens WhatsApp with it typed. Use `when=upcoming` to see what is coming, or `status` to see what was already sent.",
@@ -5682,7 +7479,9 @@
                 {
                   "enum": [
                     "job_confirmation",
-                    "warranty_expiry"
+                    "warranty_expiry",
+                    "followup",
+                    "payment_due"
                   ],
                   "type": "string"
                 },
@@ -6968,6 +8767,260 @@
           "team"
         ]
       }
+    },
+    "/users/{user_id}/reset-password": {
+      "post": {
+        "description": "Owner only, for a staff member or technician who forgot theirs. They are logged out everywhere and any lockout is cleared. Owners cannot be reset here: an owner changes their own password, and a locked-out owner asks whoever runs the server.",
+        "operationId": "reset_password_users__user_id__reset_password_post",
+        "parameters": [
+          {
+            "description": "Team member id",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "Team member id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "That person is an owner."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner can reset a team member's password."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such team member in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The password is too short, too common, or contains their phone number."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Set a new password for a team member",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/warranties": {
+      "get": {
+        "description": "Owner or staff. Type part of a name, phone number (the last 4 digits work), area or address, and see every warranty that customer has, with how many days are left. `status=covered` shows warranties still running, `expiring` those ending within `expiring_within_days`, `expired` those that have ended. A negative `days_left` means it ended that many days ago.",
+        "operationId": "lookup_warranties_get",
+        "parameters": [
+          {
+            "description": "Name, phone, area, or address",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name, phone, area, or address",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "covered",
+                "expiring",
+                "expired"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expiring_within_days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Expiring Within Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WarrantyOut"
+                  },
+                  "title": "Response Lookup Warranties Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff can look up warranties."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Is this house under warranty?",
+        "tags": [
+          "warranties"
+        ]
+      }
     }
   },
   "tags": [
@@ -7014,6 +9067,30 @@
     {
       "description": "Today's WhatsApp reminders: open each with the message typed, then mark it sent. Nothing is sent by the app.",
       "name": "whatsapp reminders"
+    },
+    {
+      "description": "Photos taken on site. Checked, re-saved as clean JPEGs, stored privately, and only served to people allowed to see them.",
+      "name": "job photos"
+    },
+    {
+      "description": "A printable report for the customer: what was treated, when, and until when it is covered.",
+      "name": "service report"
+    },
+    {
+      "description": "Owner only: export everything held about a customer, or erase their personal data.",
+      "name": "privacy"
+    },
+    {
+      "description": "Is this house under warranty? Search by name or phone.",
+      "name": "warranties"
+    },
+    {
+      "description": "Today at a glance for the office.",
+      "name": "overview"
+    },
+    {
+      "description": "Owner only: who did what, and when.",
+      "name": "audit log"
     },
     {
       "description": "Health checks for monitoring.",

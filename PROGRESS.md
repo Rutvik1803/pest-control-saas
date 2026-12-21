@@ -49,7 +49,17 @@ Current streak: 1 day
   - 522 tests and 273 real-server checks pass (8 phones pressing "sent" at once: exactly one wins). Thirteen reminder bugs deliberately introduced, all caught.
   - **Replies are not read by the app** (the free option cannot). Two **manual buttons** record what the owner read in his own WhatsApp: `POST /jobs/{id}/confirm` (customer confirmed; skips that job's reminder; cleared if the visit moves; `GET /jobs?confirmed=false` shows who still needs chasing) and `POST /reminders/{id}/opt-out` (customer said STOP; flags them and skips everything pending). Neither sends anything to the customer. 550 tests and 292 real-server checks pass. Eight more bugs deliberately introduced, all caught.
   - **Needs your friend:** the Gujarati wording, a decision on the days before expiry, and telling customers at booking that they will get WhatsApp messages (reply STOP to stop). **Test one link on a real phone** to check WhatsApp shows the whole message.
-- Known gaps (in `docs/security.md`): no request size limit, no per-IP rate limit, no 2FA, no password reset, lockout can be abused. Call `revoke_all_sessions` when passwords can be changed.
+- **Backend finished** (2026-12-21, not yet committed; migration 0009). The "what is left" list is done:
+  - **Warranty lookup** (`GET /warranties`), **overview** (`GET /overview`), **audit viewer** (`GET /audit`, owner only), **service report** page (`GET /jobs/{id}/report`, no prices or pay).
+  - **Job photos** (JPEG/PNG/WebP only, always re-encoded, random private file names, max 12 per job, technician only on own job).
+  - **Password change / reset** (+ `python -m app.reset_password` for a locked-out owner); weak passwords refused; other sessions end on change.
+  - **Request size limit** (1 MB; photos a bit over 8 MB) and **per-address rate limits** (login 20/min, all 600/min); an `account_locked` audit event.
+  - **Follow-up and payment-due reminders** (both **off by default**; the owner turns them on).
+  - **Customer export and erase** (owner only; invoices kept, person anonymised).
+  - **Deployment readiness:** `/ready`, Docker image (non-root), `docs/deployment.md`, `scripts/backup_and_verify.py` (restore-tested).
+  - **738 tests and 334 real-server checks pass** (4 e2e runs in a row, no data left behind). bandit and pip-audit clean. Bugs planted on purpose in each area, all caught. Found and fixed: chunked oversize bodies answered 400 instead of 413 (`docs/problems-and-fixes.md` 28 to 31).
+  - **Deliberately not built:** the real PDF file (use browser Print to PDF), GST, paid WhatsApp API, reading customer replies, 2FA, self-service "forgot password", object storage for photos, the frontend.
+  - **Still to do outside code:** deploy to a real host, test one WhatsApp link on a real phone, a privacy notice, an outside security review before a second business.
 - Security hardening added to the schema (composite foreign keys, row-level security, lockout columns, audit log). Security plan by phase is in `docs/security.md`.
 
 ## v1 scope (locked 2026-12-17)

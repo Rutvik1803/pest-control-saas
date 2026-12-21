@@ -7,6 +7,10 @@ from app.main import app
 from tests.helpers import World, dsn
 from tests.shop import Shop
 
+# The test suite makes hundreds of requests from one address. Rate limits are tested separately (tests/test_limits.py).
+settings.rate_limit_login_per_minute = 10**9
+settings.rate_limit_per_minute = 10**9
+
 
 @pytest.fixture
 def owner():

@@ -210,12 +210,15 @@ def edit_customer(
              "area = CASE WHEN :set_area THEN :area ELSE area END, "
              "notes = CASE WHEN :set_notes THEN :notes ELSE notes END, "
              "whatsapp_opt_out = CASE WHEN :set_whatsapp_opt_out THEN :whatsapp_opt_out ELSE whatsapp_opt_out END "
-             "WHERE id = :id AND business_id = :b "
+             "WHERE id = :id AND business_id = :b AND anonymized_at IS NULL "
              "RETURNING id, name, phone, address, area, notes, whatsapp_opt_out, created_at"),
         {"id": customer_id, "b": me.business_id, **values,
          **{f"set_{field}": field in changed for field in ("name", "phone", "address", "area", "notes", "whatsapp_opt_out")}},
     ).mappings().first()
     if row is None:
+        erased = conn.execute(text("SELECT 1 FROM customers WHERE id = :id AND business_id = :b"), {"id": customer_id, "b": me.business_id}).first()
+        if erased:
+            raise HTTPException(status_code=409, detail="This customer's data was erased and cannot be edited.")
         raise HTTPException(status_code=404, detail="Customer not found.")
     if "whatsapp_opt_out" in changed and row["whatsapp_opt_out"]:
         skip_pending_for_customer(conn, me.business_id, customer_id, me.id)  # they said STOP: nothing more goes out

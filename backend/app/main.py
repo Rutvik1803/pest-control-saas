@@ -3,6 +3,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from sqlalchemy.exc import DataError, InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
@@ -10,16 +11,26 @@ from app.auth import router as auth_router
 from app.business import router as business_router
 from app.config import settings
 from app.customers import router as customers_router
+from app.db import get_engine
 from app.invoices import job_invoice_router
 from app.invoices import router as invoices_router
 from app.jobs import my_router as my_jobs_router
 from app.jobs import router as jobs_router
+from app.audit_view import router as audit_router
+from app.overview import router as overview_router
+from app.passwords import router as password_router
+from app.passwords import team_router as password_team_router
 from app.payouts import router as payouts_router
+from app.photos import router as photos_router
+from app.privacy import router as privacy_router
 from app.quotes import router as quotes_router
 from app.reminders import router as reminders_router
+from app.reports import router as reports_router
 from app.services import router as services_router
+from app.limits import RateLimitMiddleware, RequestSizeLimitMiddleware
 from app.timeouts import RequestTimeoutMiddleware
 from app.users import router as users_router
+from app.warranties import router as warranties_router
 
 logger = logging.getLogger("app")
 is_production = settings.environment == "production"
@@ -56,6 +67,12 @@ app = FastAPI(
         {"name": "business", "description": "Your business's name, phone, address, UPI id, and terms, printed on every bill."},
         {"name": "technician payouts", "description": "Owner only: what each technician is owed, paying them for completed jobs, and undoing a mistake."},
         {"name": "whatsapp reminders", "description": "Today's WhatsApp reminders: open each with the message typed, then mark it sent. Nothing is sent by the app."},
+        {"name": "job photos", "description": "Photos taken on site. Checked, re-saved as clean JPEGs, stored privately, and only served to people allowed to see them."},
+        {"name": "service report", "description": "A printable report for the customer: what was treated, when, and until when it is covered."},
+        {"name": "privacy", "description": "Owner only: export everything held about a customer, or erase their personal data."},
+        {"name": "warranties", "description": "Is this house under warranty? Search by name or phone."},
+        {"name": "overview", "description": "Today at a glance for the office."},
+        {"name": "audit log", "description": "Owner only: who did what, and when."},
         {"name": "system", "description": "Health checks for monitoring."},
     ],
     # The interactive API docs help in development but should not be public in production.
@@ -69,6 +86,8 @@ app = FastAPI(
 # Added FIRST, so it sits innermost: a 504 it produces still passes through the CORS and security-header
 # layers below on its way out.
 app.add_middleware(RequestTimeoutMiddleware, seconds=settings.request_timeout_seconds)
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(RequestSizeLimitMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -119,8 +138,25 @@ app.include_router(invoices_router)
 app.include_router(business_router)
 app.include_router(payouts_router)
 app.include_router(reminders_router)
+app.include_router(password_router)
+app.include_router(password_team_router)
+app.include_router(photos_router)
+app.include_router(reports_router)
+app.include_router(privacy_router)
+app.include_router(warranties_router)
+app.include_router(overview_router)
+app.include_router(audit_router)
 
 
 @app.get("/health", tags=["system"], summary="Is the server alive?")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/ready", tags=["system"], summary="Is the server ready? (checks the database)")
+def ready():
+    """For the hosting platform: only send visitors here once the database answers. A database that is down
+    becomes a clean 503 through the same handler as everything else."""
+    with get_engine().connect() as conn:
+        conn.execute(text("SELECT 1"))
+    return {"status": "ready"}

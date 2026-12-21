@@ -1,6 +1,8 @@
 """Throwaway end-to-end + security probe. Starts its OWN dev and production servers, uses temporary
 businesses, and always cleans up. Run from backend/ with the venv active:  python scripts/e2e_check.py   (needs the Docker database up)"""
 import concurrent.futures as cf
+import shutil
+import tempfile
 import json
 import os
 import secrets
@@ -10,6 +12,10 @@ import sys
 import time
 
 sys.path.insert(0, os.getcwd())
+UPLOADS = tempfile.mkdtemp(prefix="e2e-uploads-")             # photos made by this check live here and are deleted at the end
+os.environ["UPLOAD_DIR"] = UPLOADS
+os.environ["RATE_LIMIT_LOGIN_PER_MINUTE"] = "1000000"         # this script makes hundreds of logins from one address;
+os.environ["RATE_LIMIT_PER_MINUTE"] = "1000000"               # the limits themselves are tested on a second server below
 import httpx  # noqa: E402
 import psycopg  # noqa: E402
 
@@ -97,7 +103,7 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 44 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+        check("openapi lists all 56 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
                                                     "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
                                                     "/customers", "/customers/{customer_id}", "/services", "/services/{service_id}",
                                                     "/quotes/calculate", "/users/{user_id}/pay", "/jobs", "/jobs/{job_id}",
@@ -112,7 +118,10 @@ def main():
                                                     "/reminders/{reminder_id}", "/reminders/{reminder_id}/sent",
                                                     "/reminders/{reminder_id}/skip", "/reminders/{reminder_id}/reopen",
                                                     "/reminders/{reminder_id}/opt-out", "/jobs/{job_id}/confirm",
-                                                    "/jobs/{job_id}/unconfirm"}, str(paths))
+                                                    "/jobs/{job_id}/unconfirm", "/auth/change-password", "/users/{user_id}/reset-password",
+                                                    "/warranties", "/overview", "/audit", "/jobs/{job_id}/photos", "/my/jobs/{job_id}/photos",
+                                                    "/photos/{photo_id}", "/jobs/{job_id}/report", "/customers/{customer_id}/export",
+                                                    "/customers/{customer_id}/erase", "/ready"}, str(paths))
         if "server" in r.headers:
             note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
 
@@ -884,6 +893,183 @@ def main():
         boss.patch("/reminders/settings", json={"warranty_text": None})
         check("reminder actions are audited", db.execute("SELECT count(DISTINCT action) FROM audit_log WHERE business_id=%s AND action IN ('reminder_sent','reminder_skipped','reminder_reopened','reminder_settings_updated')", (A["b"],)).fetchone()[0] == 4)
 
+        section("7h. Passwords, warranty lookup, overview, audit log, photos, reports, privacy, extra reminders")
+        import io
+        from pathlib import Path as _P
+        from PIL import Image as _Image
+
+        def jpeg(size=(60, 40), secret=None):
+            im, buf = _Image.new("RGB", size, (200, 30, 30)), io.BytesIO()
+            if secret:
+                ex = im.getexif(); ex[0x010E] = secret
+                im.save(buf, "JPEG", exif=ex)
+            else:
+                im.save(buf, "JPEG")
+            return buf.getvalue()
+
+        def image_as(fmt, size=(10, 10)):
+            buf = io.BytesIO(); _Image.new("RGB", size, (1, 2, 3)).save(buf, fmt); return buf.getvalue()
+
+        check("/ready answers 200 while the database is up", client().get("/ready").json() == {"status": "ready"})
+
+        # --- passwords ---
+        pw_phone, pw0 = rand_phone(), "first-e2e-passphrase-" + secrets.token_hex(3)
+        pw_user = j(boss.post("/users", json={"name": "Pw Test", "phone": pw_phone, "password": pw0, "role": "staff"}))["id"]
+        pc, pc2 = client(), client(); login(pc, pw_phone, pw0); login(pc2, pw_phone, pw0)
+        new_pw = "second-e2e-passphrase-" + secrets.token_hex(3)
+        r = pc.post("/auth/change-password", json={"current_password": pw0, "new_password": new_pw})
+        check("change password: this login stays, other logins end, the old password is refused, the new one works",
+              r.status_code == 200 and pc.get("/auth/me").status_code == 200 and pc2.get("/auth/me").status_code == 401
+              and login(client(), pw_phone, pw0).status_code == 401 and login(client(), pw_phone, new_pw).status_code == 200)
+        weak = [{"current_password": new_pw, "new_password": v} for v in ("short", "password123", "aaaaaaaaaaaa", new_pw, "x" + pw_phone + "yy")]
+        check("weak new passwords are refused (422): short, common, too simple, same as old, contains the phone",
+              all(pc.post("/auth/change-password", json=b_).status_code == 422 for b_ in weak))
+        bad5 = [pc.post("/auth/change-password", json={"current_password": "wrong-wrong-wrong", "new_password": new_pw + "x"}).status_code for _ in range(5)]
+        check("5 wrong current passwords: 400 each, then the account is locked", bad5 == [400] * 5 and login(client(), pw_phone, new_pw).status_code == 401, str(bad5))
+        check("the lock is recorded in the audit log", db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND action='account_locked' AND user_id=%s", (A["b"], pw_user)).fetchone()[0] == 1)
+        reset_pw = "third-e2e-passphrase-" + secrets.token_hex(3)
+        check("staff cannot reset a password (403), another business cannot (404), an evil origin cannot (403)",
+              stf3.post(f"/users/{pw_user}/reset-password", json={"new_password": reset_pw}).status_code == 403
+              and bboss.post(f"/users/{pw_user}/reset-password", json={"new_password": reset_pw}).status_code == 404
+              and boss.post(f"/users/{pw_user}/reset-password", json={"new_password": reset_pw}, headers={"Origin": EVIL}).status_code == 403)
+        check("the owner resets it: lock cleared, old logins ended, the new password works",
+              boss.post(f"/users/{pw_user}/reset-password", json={"new_password": reset_pw}).status_code == 200
+              and pc.get("/auth/me").status_code == 401 and login(client(), pw_phone, reset_pw).status_code == 200)
+        check("an owner cannot be reset through the API (400); weak team passwords are refused (422)",
+              boss.post(f"/users/{A['u']}/reset-password", json={"new_password": reset_pw}).status_code == 400
+              and boss.post("/users", json={"name": "x", "phone": rand_phone(), "password": "password123", "role": "staff"}).status_code == 422)
+
+        # --- warranty lookup ---
+        wl = j(boss.get("/warranties", params={"q": "Warranty Test"}))
+        check("warranty lookup by name finds the customer, with days left and a status", bool(wl) and wl[0]["customer"]["name"] == "Warranty Test" and wl[0]["days_left"] > 600 and wl[0]["status"] == "active")
+        check("...by the last digits of the phone, and the status filters work", j(boss.get("/warranties", params={"q": "99915"}))[0]["customer"]["name"] == "Warranty Test"
+              and j(boss.get("/warranties", params={"status": "expired"})) == [] and len(j(boss.get("/warranties", params={"status": "covered", "limit": 100}))) >= 1)
+        check("technician cannot look up warranties (403); B sees none; hostile input refused (422)", tech3.get("/warranties").status_code == 403
+              and j(bboss.get("/warranties", params={"q": "Warranty"})) == [] and boss.get("/warranties", params={"q": "a\u0000b"}).status_code == 422
+              and boss.get("/warranties", params={"status": "owing"}).status_code == 422)
+
+        # --- overview ---
+        ov, ovs = j(boss.get("/overview")), j(stf3.get("/overview"))
+        check("overview: counts for the office, and what is owed to technicians for the owner only",
+              ov["today"] == today and isinstance(ov["jobs_today"], int) and ov["technicians_owed_total"] is not None
+              and ovs["technicians_owed_total"] is None and ovs["technicians_owed_jobs"] is None)
+        check("technician cannot see the overview (403); another business sees only its own", tech3.get("/overview").status_code == 403 and j(bboss.get("/overview"))["jobs_today"] == 0
+              and boss.get("/overview", params={"expiring_within_days": 0}).status_code == 422)
+
+        # --- audit log ---
+        au = j(boss.get("/audit", params={"limit": 200}))
+        check("the audit log lists who did what, newest first", bool(au) and au[0]["id"] > au[-1]["id"] and any(e["action"] == "password_reset" and e["user"] for e in au))
+        check("it holds no passwords or hashes", not any(w in str(au) for w in (pw0, new_pw, reset_pw, "argon2", "password_hash")))
+        check("staff and technician cannot read it (403); it is read only (405); another business sees none of it",
+              stf3.get("/audit").status_code == 403 and tech3.get("/audit").status_code == 403 and boss.post("/audit").status_code == 405
+              and not ({e["id"] for e in j(bboss.get("/audit", params={"limit": 200}))} & {e["id"] for e in au}))
+        check("filters work and bad ones are refused (422)", all(e["action"] == "password_reset" for e in j(boss.get("/audit", params={"action": "password_reset"})))
+              and boss.get("/audit", params={"limit": 201}).status_code == 422 and boss.get("/audit", params={"date_from": "nope"}).status_code == 422)
+
+        # --- photos: real multipart uploads ---
+        pj = j(boss.post("/jobs", json={"customer_id": cust["id"], "lines": line, "technician_id": tmain["id"], "scheduled_date": today}))["id"]
+        def up(c, job, data, name="p.jpg", ctype="image/jpeg", path="my/jobs"):
+            return c.post(f"/{path}/{job}/photos", files={"file": (name, data, ctype)})
+        r = up(main_c, pj, jpeg(secret="SECRET-GPS-HOME-ADDRESS"))
+        photo = j(r)
+        check("a technician uploads a photo to their own job (201)", r.status_code == 201 and photo["width"] == 60 and photo["url"] == f"/photos/{photo['id']}")
+        dl = boss.get(photo["url"])
+        check("the office downloads it: a JPEG, with the hidden data removed", dl.status_code == 200 and dl.headers["content-type"] == "image/jpeg"
+              and b"SECRET" not in dl.content and _Image.open(io.BytesIO(dl.content)).format == "JPEG" and dl.headers["cache-control"] == "private, no-store")
+        key = db.execute("SELECT storage_key FROM job_photos WHERE id=%s", (photo["id"],)).fetchone()[0]
+        check("the file sits under a random name inside the private folder", (_P(UPLOADS) / key).is_file() and _re.fullmatch(r"\d+/[0-9a-f]{32}\.jpg", key) is not None)
+        before_files = len(list(_P(UPLOADS).rglob("*")))
+        refused = {"text": up(main_c, pj, b"not a photo"), "html": up(main_c, pj, b"<script>alert(1)</script>"), "gif": up(main_c, pj, image_as("GIF")),
+                   "bomb": up(main_c, pj, image_as("PNG", (7000, 7000)), name="b.png", ctype="image/png"), "empty": up(main_c, pj, b"")}
+        check("fake and dangerous files are refused (422) and nothing is stored", all(r_.status_code == 422 for r_ in refused.values())
+              and len(list(_P(UPLOADS).rglob("*"))) == before_files, str({k: v.status_code for k, v in refused.items()}))
+        odd = up(main_c, pj, jpeg(), name="../../../etc/passwd.jpg")
+        check("a path-traversal file name has no effect (the name is ignored)", odd.status_code == 201 and not _P(UPLOADS).parent.joinpath("etc").exists()
+              and all(_P(UPLOADS).resolve() in p_.resolve().parents for p_ in _P(UPLOADS).rglob("*.jpg")))
+        pj2 = j(boss.post("/jobs", json={"customer_id": cust["id"], "lines": line, "technician_id": tmain["id"], "scheduled_date": today}))["id"]
+        def up_race(_):
+            with client() as pc_:
+                login(pc_, tmain["phone"], tmain["pw"])
+                return up(pc_, pj2, jpeg()).status_code
+        with cf.ThreadPoolExecutor(20) as ex:
+            codes = list(ex.map(up_race, range(20)))
+        check("20 simultaneous uploads to one job: exactly 12 accepted, 8 refused (409)", sorted(codes) == [201] * 12 + [409] * 8, str(sorted(codes)))
+        check("the database agrees: 12 photos on that job", db.execute("SELECT count(*) FROM job_photos WHERE job_id=%s", (pj2,)).fetchone()[0] == 12)
+        check("another technician cannot add to or see that job's photos (404)", up(other_c, pj, jpeg()).status_code == 404 and other_c.get(photo["url"]).status_code == 404)
+        check("another business cannot see or delete it (404); a visitor cannot (401)", bboss.get(photo["url"]).status_code == 404
+              and bboss.delete(photo["url"]).status_code == 404 and client().get(photo["url"]).status_code == 401)
+        check("a technician cannot delete (403); an evil origin cannot upload or delete (403)", main_c.delete(photo["url"]).status_code == 403
+              and main_c.post(f"/my/jobs/{pj}/photos", files={"file": ("p.jpg", jpeg(), "image/jpeg")}, headers={"Origin": EVIL}).status_code == 403
+              and boss.delete(photo["url"], headers={"Origin": EVIL}).status_code == 403)
+        check("the office deletes it: the row and the file are gone", boss.delete(photo["url"]).status_code == 204 and not (_P(UPLOADS) / key).exists() and boss.get(photo["url"]).status_code == 404)
+        quoted_id = j(boss.post("/jobs", json={"customer_id": cust["id"], "lines": line}))["id"]
+        check("a photo on a quoted job is refused (409)", up(boss, quoted_id, jpeg(), path="jobs").status_code == 409)
+
+        # --- the service report ---
+        rep = boss.get(f"/jobs/{wj}/report")
+        check("service report: HTML, no prices, a strict policy, not cached", rep.status_code == 200 and "SERVICE REPORT" in rep.text and "₹" not in rep.text
+              and "default-src 'none'" in rep.headers["content-security-policy"] and rep.headers["cache-control"] == "no-store")
+        check("no report for an unfinished job (409); a technician cannot (403); another business gets 404",
+              boss.get(f"/jobs/{cj}/report").status_code == 409 and tech3.get(f"/jobs/{wj}/report").status_code == 403 and bboss.get(f"/jobs/{wj}/report").status_code == 404)
+
+        # --- the follow-up and payment reminders (off until the owner turns them on) ---
+        fc = j(boss.post("/customers", json={"name": "Extra Reminders", "phone": "9000099931"}))["id"]
+        fj = j(boss.post("/jobs", json={"customer_id": fc, "lines": line, "technician_id": tmain["id"], "scheduled_date": today}))["id"]
+        main_c.post(f"/my/jobs/{fj}/complete", json={})
+        check("with the settings off (the default), completing a job makes no follow-up", not [x for x in mine(fc) if x["kind"] == "followup"])
+        boss.patch("/reminders/settings", json={"followup_days": 7, "payment_days": 3})
+        fj2 = j(boss.post("/jobs", json={"customer_id": fc, "lines": line, "technician_id": tmain["id"], "scheduled_date": today}))["id"]
+        main_c.post(f"/my/jobs/{fj2}/complete", json={})
+        inv2 = j(boss.post(f"/jobs/{fj2}/invoice"))
+        by_kind = {x["kind"]: x for x in mine(fc) if x["job_id"] == fj2}
+        check("turned on: completing makes a follow-up (+7 days), billing makes a payment reminder (+3) with the amount and number",
+              by_kind.get("followup", {}).get("due_on") == (today_local() + _dt.timedelta(days=7)).isoformat()
+              and by_kind.get("payment_due", {}).get("due_on") == (today_local() + _dt.timedelta(days=3)).isoformat()
+              and "₹3,000.00" in by_kind["payment_due"]["message"] and inv2["invoice_number"] in by_kind["payment_due"]["message"])
+        boss.post(f"/invoices/{inv2['id']}/pay", json={"payment_method": "cash"})
+        check("paying the bill skips the payment reminder", [x["status"] for x in mine(fc) if x["kind"] == "payment_due" and x["job_id"] == fj2] == ["skipped"])
+        boss.patch("/reminders/settings", json={"followup_days": None, "payment_days": None})
+
+        # --- privacy: export and erase ---
+        ec = j(boss.post("/customers", json={"name": "Erase Me", "phone": "9000099932", "address": "Secret Street 9", "notes": "private note"}))["id"]
+        ej = j(boss.post("/jobs", json={"customer_id": ec, "lines": line, "technician_id": tmain["id"], "scheduled_date": today, "notes": "gate code 4321"}))["id"]
+        main_c.post(f"/my/jobs/{ej}/complete", json={"notes": "customer lives alone"})
+        eph = j(up(boss, ej, jpeg(), path="jobs"))
+        ekey = db.execute("SELECT storage_key FROM job_photos WHERE id=%s", (eph["id"],)).fetchone()[0]
+        einv = j(boss.post(f"/jobs/{ej}/invoice"))
+        ex = j(boss.get(f"/customers/{ec}/export"))
+        check("export holds the details, the job, the bill, and the photo list, but no technician pay and no photo file",
+              ex["customer"]["name"] == "Erase Me" and len(ex["jobs"]) == 1 and len(ex["invoices"]) == 1 and len(ex["photos"]) == 1
+              and "technician_cut" not in str(ex) and "storage_key" not in str(ex))
+        check("export and erase are owner only (403); another business gets 404; a wrong confirmation is refused (422)",
+              stf3.get(f"/customers/{ec}/export").status_code == 403 and tech3.post(f"/customers/{ec}/erase", json={"confirm": "ERASE"}).status_code == 403
+              and bboss.get(f"/customers/{ec}/export").status_code == 404 and bboss.post(f"/customers/{ec}/erase", json={"confirm": "ERASE"}).status_code == 404
+              and boss.post(f"/customers/{ec}/erase", json={"confirm": "yes"}).status_code == 422 and boss.post(f"/customers/{ec}/erase", json={"confirm": "ERASE"}, headers={"Origin": EVIL}).status_code == 403)
+        er = boss.post(f"/customers/{ec}/erase", json={"confirm": "ERASE"})
+        seen = j(boss.get(f"/customers/{ec}"))
+        check("erase: personal data replaced, the photo file deleted, job notes cleared, the books intact",
+              er.status_code == 200 and j(er) == {"customer_id": ec, "jobs_cleared": 1, "photos_deleted": 1}
+              and seen["name"] == f"Erased customer #{ec}" and seen["phone"] == "" and seen["address"] is None and seen["notes"] is None and not (_P(UPLOADS) / ekey).exists()
+              and j(boss.get(f"/jobs/{ej}"))["notes"] is None and j(boss.get(f"/invoices/{einv['id']}"))["amount"] == "3000.00")
+        check("an erased customer cannot be erased again, edited, or given a new job (409)", boss.post(f"/customers/{ec}/erase", json={"confirm": "ERASE"}).status_code == 409
+              and boss.patch(f"/customers/{ec}", json={"name": "Back"}).status_code == 409
+              and boss.post("/jobs", json={"customer_id": ec, "lines": line}).status_code == 409)
+
+        # --- limits, on a second server with tiny limits ---
+        lim = start_server(8772, {"RATE_LIMIT_LOGIN_PER_MINUTE": "3", "RATE_LIMIT_PER_MINUTE": "1000000", "MAX_REQUEST_BYTES": "2000"})
+        try:
+            lc = client("http://127.0.0.1:8772")
+            codes = [lc.post("/auth/login", json={"phone": "0000011111", "password": "whatever-123"}).status_code for _ in range(5)]
+            check("login rate limit: 3 attempts answered (401), then 429", codes == [401, 401, 401, 429, 429], str(codes))
+            blocked = lc.post("/auth/login", json={"phone": "0000011111", "password": "whatever-123"})
+            check("the 429 says when to retry and keeps the security headers", int(blocked.headers["retry-after"]) >= 1 and blocked.headers.get("x-content-type-options") == "nosniff")
+            check("an oversized request is refused with 413 before it is read", lc.post("/auth/login", content=b"x" * 5000, headers={"content-type": "application/json"}).status_code == 413
+                  and lc.post("/customers", content=iter([b"x" * 1500, b"x" * 1500]), headers={"content-type": "application/json"}).status_code == 413)
+            check("/health and /ready are never limited", all(lc.get(u).status_code == 200 for u in ["/health", "/ready"] * 8))
+        finally:
+            lim.terminate()
+            lim.wait()
+
         section("8. CSRF and CORS")
         for path, body in (("/auth/login", {"phone": A["phone"], "password": A["pw"]}), ("/auth/logout", None),
                            ("/users", {"name": "n", "phone": rand_phone(), "password": "a-long-password", "role": "staff"})):
@@ -903,7 +1089,7 @@ def main():
         actions = dict(rows)
         check("audit has login_success, login_failed, user_created, user_deactivated, user_reactivated",
               all(a in actions for a in ("login_success", "login_failed", "user_created", "user_deactivated", "user_reactivated")), str(actions))
-        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated','invoice_created','invoice_paid','business_updated','technician_paid','payout_voided','job_pay_corrected','reminder_settings_updated')", (A["b"],)).fetchone()[0]
+        leaks = db.execute("SELECT count(*) FROM audit_log WHERE business_id=%s AND detail::text <> '{}' AND action NOT IN ('service_created','service_rate_changed','technician_pay_changed','job_created','job_updated','invoice_created','invoice_paid','business_updated','technician_paid','payout_voided','job_pay_corrected','reminder_settings_updated','photo_added','photo_deleted','customer_erased')", (A["b"],)).fetchone()[0]
         check("audit rows carry no free-form personal data", leaks == 0)
         check("no plaintext password anywhere in users table",
               db.execute("SELECT count(*) FROM users WHERE business_id=ANY(%s) AND password_hash NOT LIKE '$argon2%%'", ([A["b"], B["b"]],)).fetchone()[0] == 0)
@@ -936,6 +1122,7 @@ def main():
             for t in ("reminders", "invoices", "job_photos", "job_items", "payout_items", "jobs", "payouts", "services", "customers", "audit_log", "users"):
                 db.execute(f"DELETE FROM {t} WHERE business_id=%s", (biz["b"],))
             db.execute("DELETE FROM businesses WHERE id=%s", (biz["b"],))
+        shutil.rmtree(UPLOADS, ignore_errors=True)
         left = db.execute("SELECT (SELECT count(*) FROM businesses),(SELECT count(*) FROM users),(SELECT count(*) FROM sessions)").fetchone()
         print(f"\nCLEANUP rows left (businesses, users, sessions): {left}")
         db.close()

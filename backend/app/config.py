@@ -14,6 +14,20 @@ class Settings(BaseSettings):
     # Migrations connect as the table owner. Used only by Alembic, never by the running app.
     migration_database_url: str | None = None
 
+    # How big a request may be. Photos are the only large uploads.
+    max_request_bytes: int = 1_000_000
+    max_photo_bytes: int = 8_000_000
+    max_photos_per_job: int = 12
+    max_image_pixels: int = 40_000_000
+    # Where uploaded photos are kept (a private folder; never served directly). Use a persistent volume in production.
+    upload_dir: str = "uploads"
+
+    # Per visitor address, per minute. 0 turns a limit off. Login is limited much harder than the rest.
+    rate_limit_login_per_minute: int = 20
+    rate_limit_per_minute: int = 600
+    # true ONLY behind a proxy that sets X-Forwarded-For itself; otherwise anyone could fake their address.
+    trust_proxy_headers: bool = False
+
     # The longest any single request may take before the visitor gets a clean 504.
     request_timeout_seconds: int = 30
 

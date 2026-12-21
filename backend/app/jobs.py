@@ -28,7 +28,7 @@ from app.auth import (
 )
 from app.money import money
 from app.quotes import BigId, QuoteLineIn, price_lines
-from app.reminder_rules import create_warranty_reminder, skip_pending, sync_confirmation
+from app.reminder_rules import create_followup_reminder, create_warranty_reminder, skip_pending, sync_confirmation
 from app.timeutil import today_local
 from app.validation import SafeText
 
@@ -246,6 +246,7 @@ def _complete(conn: Connection, me: CurrentUser, request: Request, job_id: int, 
     )
     skip_pending(conn, me.business_id, job_id, ["job_confirmation"], me.id)  # the visit happened
     create_warranty_reminder(conn, me.business_id, job_id)                    # remind before the warranty ends
+    create_followup_reminder(conn, me.business_id, job_id)                    # "is everything fine?" (if turned on)
     audit(conn, me.business_id, me.id, "job_completed", client_ip(request), "job", job_id)
 
 
@@ -266,11 +267,13 @@ def _complete(conn: Connection, me: CurrentUser, request: Request, job_id: int, 
 def create_job(body: NewJobIn, request: Request, me: CurrentUser = Depends(office), conn: Connection = TenantDb):
     check_schedulable(body.scheduled_date)
     customer = conn.execute(
-        text("SELECT id FROM customers WHERE id = :id AND business_id = :b"),
+        text("SELECT id, anonymized_at FROM customers WHERE id = :id AND business_id = :b"),
         {"id": body.customer_id, "b": me.business_id},
-    ).first()
+    ).mappings().first()
     if customer is None:
         raise HTTPException(status_code=404, detail="Customer not found.")
+    if customer["anonymized_at"] is not None:
+        raise HTTPException(status_code=409, detail="This customer's data was erased. Add them as a new customer instead.")
     cut = Decimal("0")
     if body.technician_id is not None:
         cut = _active_technician(conn, me.business_id, body.technician_id)["job_cut"]

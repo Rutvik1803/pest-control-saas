@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Service report</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Gujarati", "Noto Sans Devanagari", Arial, sans-serif; color: #111; margin: 0; background: #f4f4f4; }
+  .page { max-width: 780px; margin: 16px auto; background: #fff; padding: 32px 36px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #111; padding-bottom: 12px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #555; margin: 22px 0 6px; }
+  .muted { color: #555; font-size: 13px; }
+  .right { text-align: right; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid #ddd; text-align: left; font-size: 14px; }
+  th { background: #f0f0f0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .notes { white-space: pre-line; font-size: 14px; background: #fafafa; border-left: 3px solid #bbb; padding: 8px 12px; }
+  .terms { white-space: pre-line; font-size: 13px; }
+  footer { margin-top: 28px; padding-top: 10px; border-top: 1px solid #ddd; font-size: 12px; color: #777; text-align: center; }
+  @media print { body { background: #fff; } .page { box-shadow: none; margin: 0; max-width: none; padding: 0; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1>{{ business.name }}</h1>
+      {% if business.address %}<div class="muted">{{ business.address }}</div>{% endif %}
+      {% if business.phone %}<div class="muted">Phone: {{ business.phone }}</div>{% endif %}
+    </div>
+    <div class="right">
+      <h1>SERVICE REPORT</h1>
+      <div><strong>Job #{{ report.job_id }}</strong></div>
+      <div class="muted">Service date: {{ service_date }}</div>
+    </div>
+  </header>
+
+  <h2>Customer</h2>
+  <div><strong>{{ customer.name }}</strong></div>
+  {% if customer.address %}<div class="muted">{{ customer.address }}</div>{% endif %}
+  {% if customer.area %}<div class="muted">{{ customer.area }}</div>{% endif %}
+  {% if customer.phone %}<div class="muted">Phone: {{ customer.phone }}</div>{% endif %}
+
+  <h2>Treatment done</h2>
+  <table>
+    <thead><tr><th>Service</th><th class="num">Area (sq ft)</th><th class="num">Warranty valid until</th></tr></thead>
+    <tbody>
+    {% for item in items %}
+      <tr><td>{{ item.service_name }}</td><td class="num">{{ item.area_sqft }}</td><td class="num">{{ item.valid_until or "No warranty" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if report.completion_notes %}
+  <h2>Notes from our technician</h2>
+  <div class="notes">{{ report.completion_notes }}</div>
+  {% endif %}
+
+  <h2>If pests come back</h2>
+  <div>Please contact us{% if business.phone %} on {{ business.phone }}{% endif %}. Keep this report: it shows what was treated and when your warranty ends.</div>
+
+  {% if business.warranty_terms %}
+  <h2>Terms</h2>
+  <div class="terms">{{ business.warranty_terms }}</div>
+  {% endif %}
+
+  <footer>Thank you for choosing {{ business.name }}.</footer>
+</div>
+</body>
+</html>

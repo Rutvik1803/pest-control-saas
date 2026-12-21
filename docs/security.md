@@ -87,6 +87,11 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] Sessions live on the server (`sessions` table). Only a SHA-256 hash of the token is stored, so a database leak doesn't expose live sessions.
 - [x] Account lockout: 5 wrong passwords lock the account for 15 minutes. Same generic error for every failure, so phone numbers can't be probed. Failed and successful logins go to `audit_log`.
 - [ ] Rate limit by IP on login and any public endpoint. Lockout alone doesn't stop one attacker trying one password on many accounts.
+- [x] **Request size and per-visitor rate limits** (`app/limits.py`): 1 MB per request (photos a little over 8 MB), refused with 413 before being read, whether or not the sender declares a length; 20 login attempts per minute and 600 requests per minute per address (429 with `Retry-After`; `/health` and `/ready` exempt). In memory per process: with several servers, add a shared store or the proxy's limit. `X-Forwarded-For` is trusted only when `TRUST_PROXY_HEADERS=true`.
+- [x] **Passwords can be changed and reset** (`/auth/change-password`, owner `POST /users/{id}/reset-password`, and `python -m app.reset_password` for a locked-out owner). Changing ends every other session; a weak password (common list, phone digits, same as current) is refused. All audited.
+- [x] **Photos are treated as hostile input** (`app/images.py`, `app/storage.py`): only JPEG/PNG/WebP, pixel limit checked before decoding, every photo re-encoded (strips location data and anything hidden after the image), random file names, private folder, served only to the office or the assigned technician with `no-store` and a sandbox policy. 12 photos per job.
+- [x] **Privacy tools** (`app/privacy.py`): owner-only customer export, and erase (anonymises the person, deletes their photos and files, keeps the money records). Needs a privacy notice before a second business (Phase C).
+- [x] **Audit viewer** (`GET /audit`, owner only, read-only) and an `account_locked` audit event.
 - [ ] **Lockout can be abused.** Anyone who knows the owner's phone number can lock them out by guessing wrong 5 times, repeating every 15 minutes. Fixes: rate limit by IP first, notify the owner when an account locks, and give a way to unlock that doesn't depend on logging in. (Partly done: an owner can unlock a team member with `POST /users/{id}/reactivate`. Nobody can unlock the owner yet.)
 - [ ] **Set `CORS_ORIGINS` in production** to the real frontend address (e.g. `["https://app.example.com"]`). The `Origin` check refuses anything not listed, so an unset value makes every login return 403. Verified: it does.
 - [x] Real logout: logout deletes the session on the server, so a copied cookie stops working at once (tested). `revoke_all_sessions` logs a user out of every device. **Call it when a password is changed or reset.**
@@ -101,9 +106,9 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [ ] Production uses a paid database. No real data on a free tier that expires.
 
 ### Phase C: before a second business signs up
-- [ ] Self-service password reset (the only way in must not be guessable).
+- [~] Password reset today is owner-initiated or by the admin command. Self-service reset by email or phone verification is still to build and must not be guessable.
 - [ ] Write a short privacy notice. India's DPDP Act 2023 applies once I handle customers' personal data for other businesses. I should check this with a qualified person, since I'm not a lawyer.
-- [ ] Customer data export and deletion on request.
+- [x] Customer data export and deletion on request (owner-run; see above).
 - [ ] Optional 2FA for the owner role.
 - [ ] A third-party penetration test or at least a full security review.
 

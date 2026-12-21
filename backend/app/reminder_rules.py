@@ -36,7 +36,19 @@ DEFAULT_WARRANTY = (
     "Reply STOP if you do not want these messages."
 )
 
-PLACEHOLDERS = ("customer_name", "business_name", "date", "service", "expires_on")
+DEFAULT_FOLLOWUP = (
+    "Hello {customer_name}, this is {business_name}. We visited you on {date} for {service}. Is everything fine? "
+    "If you see any pests again, please tell us and we will come back. Reply STOP if you do not want these messages."
+)
+DEFAULT_PAYMENT = (
+    "Hello {customer_name}, this is {business_name}. A gentle reminder that invoice {invoice_number} for {amount} "
+    "is still unpaid. Thank you! Reply STOP if you do not want these messages."
+)
+# Both extras are OFF until the owner turns them on (0 days = off), so nobody gets messages they did not ask for.
+DEFAULT_FOLLOWUP_DAYS = 0
+DEFAULT_PAYMENT_DAYS = 0
+
+PLACEHOLDERS = ("customer_name", "business_name", "date", "service", "expires_on", "amount", "invoice_number")
 _PLACEHOLDER = re.compile(r"\{([A-Za-z_]+)\}")
 
 
@@ -99,6 +111,10 @@ def load_settings(conn: Connection, business_id: int) -> dict:
         "confirmation_text": stored.get("reminder_confirmation_text") or DEFAULT_CONFIRMATION,
         "warranty_text": stored.get("reminder_warranty_text") or DEFAULT_WARRANTY,
         "lead_days": int(stored.get("reminder_lead_days") or DEFAULT_LEAD_DAYS),
+        "followup_text": stored.get("reminder_followup_text") or DEFAULT_FOLLOWUP,
+        "payment_text": stored.get("reminder_payment_text") or DEFAULT_PAYMENT,
+        "followup_days": int(stored.get("reminder_followup_days", DEFAULT_FOLLOWUP_DAYS)),   # 0 is a real value: off
+        "payment_days": int(stored.get("reminder_payment_days", DEFAULT_PAYMENT_DAYS)),
         "country_code": stored.get("reminder_country_code") or DEFAULT_COUNTRY_CODE,
     }
 
@@ -172,4 +188,34 @@ def create_warranty_reminder(conn: Connection, business_id: int, job_id: int) ->
              "VALUES (:b, :c, :job, 'warranty_expiry', :due) "
              "ON CONFLICT (business_id, job_id, kind) WHERE job_id IS NOT NULL DO NOTHING"),
         {"b": business_id, "c": job["customer_id"], "job": job_id, "due": due},
+    )
+
+
+def create_followup_reminder(conn: Connection, business_id: int, job_id: int) -> None:
+    """After a job is completed: ask the customer, some days later, whether everything is fine (if the owner turned this on)."""
+    days = load_settings(conn, business_id)["followup_days"]
+    job = _job_customer(conn, business_id, job_id)
+    if days <= 0 or job is None or job["whatsapp_opt_out"]:
+        return
+    conn.execute(
+        text("INSERT INTO reminders (business_id, customer_id, job_id, kind, due_on) VALUES (:b, :c, :job, 'followup', :due) "
+             "ON CONFLICT (business_id, job_id, kind) WHERE job_id IS NOT NULL DO NOTHING"),
+        {"b": business_id, "c": job["customer_id"], "job": job_id, "due": today_local() + timedelta(days=days)},
+    )
+
+
+def create_payment_reminder(conn: Connection, business_id: int, job_id: int, reset: bool) -> None:
+    """A gentle reminder for an unpaid bill, some days after it was made (if the owner turned this on).
+    reset=True is for a payment that was undone: the reminder is made pending again."""
+    days = load_settings(conn, business_id)["payment_days"]
+    job = _job_customer(conn, business_id, job_id)
+    invoice = conn.execute(text("SELECT status, amount FROM invoices WHERE job_id = :job AND business_id = :b"),
+                           {"job": job_id, "b": business_id}).mappings().first()
+    if days <= 0 or job is None or job["whatsapp_opt_out"] or invoice is None or invoice["status"] != "unpaid" or invoice["amount"] <= 0:
+        return
+    conn.execute(
+        text("INSERT INTO reminders (business_id, customer_id, job_id, kind, due_on) VALUES (:b, :c, :job, 'payment_due', :due) "
+             "ON CONFLICT (business_id, job_id, kind) WHERE job_id IS NOT NULL DO UPDATE "
+             "SET due_on = EXCLUDED.due_on, status = 'pending', sent_at = NULL, handled_by = NULL WHERE :reset"),
+        {"b": business_id, "c": job["customer_id"], "job": job_id, "due": today_local() + timedelta(days=days), "reset": reset},
     )

@@ -105,6 +105,22 @@ def audit(conn: Connection, business_id: int, user_id: int, action: str, ip: str
     )
 
 
+def record_failed_login(conn: Connection, user_id: int, business_id: int, now: datetime, ip: str | None, action: str) -> None:
+    """Count a wrong password. One atomic statement, so parallel guesses cannot slip past the counter. When it
+    reaches the limit the account locks, and the lock is recorded in the audit log so the owner can see it."""
+    locked_until = conn.execute(
+        text("""UPDATE users SET
+                  locked_until = CASE WHEN failed_login_count + 1 >= :max THEN :until ELSE locked_until END,
+                  failed_login_count = CASE WHEN failed_login_count + 1 >= :max THEN 0
+                                            ELSE failed_login_count + 1 END
+                WHERE id = :id RETURNING locked_until"""),
+        {"max": settings.max_failed_logins, "until": now + timedelta(minutes=settings.lockout_minutes), "id": user_id},
+    ).scalar_one()
+    audit(conn, business_id, user_id, action, ip)
+    if locked_until is not None and locked_until > now:
+        audit(conn, business_id, user_id, "account_locked", ip)
+
+
 def revoke_all_sessions(conn: Connection, user_id: int) -> None:
     """Log a user out of every device. Use after a password change or when an account is compromised."""
     conn.execute(text("DELETE FROM sessions WHERE user_id = :u"), {"u": user_id})
@@ -165,17 +181,7 @@ def login(body: LoginIn, request: Request, response: Response):
             audit(conn, user["business_id"], user["id"], "login_success", ip)
             token = _create_session(conn, user["id"], now)
         else:
-            # One atomic statement, so parallel guesses cannot slip past the counter.
-            conn.execute(
-                text("""UPDATE users SET
-                          locked_until = CASE WHEN failed_login_count + 1 >= :max THEN :until ELSE locked_until END,
-                          failed_login_count = CASE WHEN failed_login_count + 1 >= :max THEN 0
-                                                    ELSE failed_login_count + 1 END
-                        WHERE id = :id"""),
-                {"max": settings.max_failed_logins,
-                 "until": now + timedelta(minutes=settings.lockout_minutes), "id": user["id"]},
-            )
-            audit(conn, user["business_id"], user["id"], "login_failed", ip)
+            record_failed_login(conn, user["id"], user["business_id"], now, ip, "login_failed")
 
     if token is None:
         raise HTTPException(status_code=401, detail=LOGIN_ERROR)

@@ -35,6 +35,7 @@ from app.config import settings
 from app.customers import like_pattern
 from app.jobs import JobId, items_for
 from app.quotes import BigId
+from app.reminder_rules import create_payment_reminder, skip_pending
 from app.validation import SafeText
 
 router = APIRouter(prefix="/invoices", tags=["invoices"], dependencies=[Depends(require_same_origin)])
@@ -206,6 +207,7 @@ def create_invoice(job_id: JobId, request: Request, me: CurrentUser = Depends(of
         raise HTTPException(status_code=409, detail="This job already has an invoice.")
     audit(conn, me.business_id, me.id, "invoice_created", client_ip(request), "invoice", invoice_id,
           {"number": invoice_number})
+    create_payment_reminder(conn, me.business_id, job_id, reset=False)        # a gentle nudge if it stays unpaid (if turned on)
     return load_invoice(conn, me.business_id, invoice_id)
 
 
@@ -320,7 +322,9 @@ def pay(invoice_id: InvoiceId, body: PayIn, request: Request, me: CurrentUser = 
         raise HTTPException(status_code=409, detail="This invoice is already paid.")
     audit(conn, me.business_id, me.id, "invoice_paid", client_ip(request), "invoice", invoice_id,
           {"method": body.payment_method})
-    return load_invoice(conn, me.business_id, invoice_id)
+    result = load_invoice(conn, me.business_id, invoice_id)
+    skip_pending(conn, me.business_id, result["job_id"], ["payment_due"], me.id)   # paid: no need to remind
+    return result
 
 
 @router.post(
@@ -340,4 +344,6 @@ def undo_payment(invoice_id: InvoiceId, request: Request, me: CurrentUser = Depe
         load_invoice(conn, me.business_id, invoice_id)
         raise HTTPException(status_code=409, detail="This invoice is not paid.")
     audit(conn, me.business_id, me.id, "invoice_payment_undone", client_ip(request), "invoice", invoice_id)
-    return load_invoice(conn, me.business_id, invoice_id)
+    result = load_invoice(conn, me.business_id, invoice_id)
+    create_payment_reminder(conn, me.business_id, result["job_id"], reset=True)   # unpaid again: remind again
+    return result

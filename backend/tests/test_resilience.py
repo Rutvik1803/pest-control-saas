@@ -111,3 +111,23 @@ def test_the_real_app_has_the_time_limit_installed_innermost():
     stack = [m.cls for m in app.user_middleware]
     assert RequestTimeoutMiddleware in stack
     assert stack[-1] is RequestTimeoutMiddleware     # last in the list = closest to the endpoints
+
+
+# --- readiness ----------------------------------------------------------------------------------------------------------
+
+@needs_db
+def test_ready_checks_the_database_and_health_does_not():
+    from app.main import app
+
+    client = TestClient(app, raise_server_exceptions=False)
+    assert client.get("/ready").json() == {"status": "ready"} and client.get("/health").json() == {"status": "ok"}
+
+
+def test_ready_says_503_when_the_database_is_down_but_health_still_answers(monkeypatch):
+    import app.main as main
+
+    monkeypatch.setattr(main, "get_engine", lambda: make_engine(UNREACHABLE, connect_timeout=2, statement_timeout_ms=1000))
+    client = TestClient(main.app, raise_server_exceptions=False)
+    down = client.get("/ready")
+    assert down.status_code == 503 and "temporarily unavailable" in down.json()["detail"] and "127.0.0.1" not in down.text
+    assert client.get("/health").status_code == 200                              # alive, just not ready
