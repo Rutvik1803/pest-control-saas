@@ -23,7 +23,7 @@ test.describe('the quote calculator', () => {
     await expect(price(page)).toContainText('1,200 sq ft × ₹2.50 · 24 months warranty')
     await expect(price(page)).toContainText('₹3,000.00')
     await expect(price(page)).toContainText('Total to tell the customer₹3,000.00')
-    await expect(price(page)).toContainText('Nothing is saved')
+    await expect(main(page)).toContainText('Nothing is saved')
   })
 
   test('shows exactly the server\'s rounding: half a paisa rounds up, and the total is the sum of the rounded lines', async ({ page }) => {
@@ -78,15 +78,19 @@ test.describe('the quote calculator', () => {
     expect(await scan(page)).toEqual([])
   })
 
-  test('the total can be reached on a phone without hunting for it', async ({ page }) => {
+  test('on a phone, everything can be scrolled clear of the bottom bar, including the button to make a job', async ({ page }) => {
     test.skip(page.viewportSize()!.width >= 768, 'phones only')
     await page.goto('/quote')
     await quote(page, '1', '1200')
     await expect(price(page)).toContainText('₹3,000.00')
-    await price(page).scrollIntoViewIfNeeded()
-    const total = await price(page).getByText('₹3,000.00').last().boundingBox()
+    const last = main(page).getByRole('link', { name: 'Make a job from this quote' })
+    await expect(last).toBeVisible()
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    const box = (await last.boundingBox())!
     const bar = (await page.locator('nav[aria-label="Main"].fixed').boundingBox())!
-    expect(total!.y + total!.height).toBeLessThanOrEqual(bar.y) // not hidden behind the bottom bar
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y) // not hidden behind the bottom bar
+    const total = (await price(page).getByText('₹3,000.00').last().boundingBox())!
+    expect(total.y).toBeGreaterThanOrEqual(0) // and the total is on the page, reachable by scrolling
   })
 
   test('says so when the price list is empty, and shows a fixed sentence when the server fails', async ({ page, session }) => {
@@ -125,13 +129,13 @@ test.describe('the quote calculator', () => {
 })
 
 test.describe('technician pay', () => {
-  test('the owner can choose a technician to see their pay and what the business keeps; an inactive technician is not offered', async ({ page, session }) => {
+  test('the owner can choose a technician to see their pay and what the business keeps', async ({ page, session }) => {
     await page.goto('/quote')
     await quote(page, '1', '1200')
     await expect(price(page)).toContainText('₹3,000.00')
     await expect(price(page)).not.toContainText('Technician pay')
     const select = main(page).getByRole('combobox', { name: 'Show technician pay (optional)' })
-    await expect(select.getByRole('option')).toHaveText(['No technician', 'Imran Khan']) // "Left Company" is inactive
+    await expect(select.getByRole('option')).toHaveText(['No technician', 'Imran Khan', 'Zubin Mistry'])
     await select.selectOption('3')
     await expect(price(page)).toContainText('Technician pay₹150.00')
     await expect(price(page)).toContainText('You keep₹2,850.00')

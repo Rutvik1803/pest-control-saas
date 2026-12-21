@@ -1,17 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 
+import { Badge } from '@/components/Badge'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { JOB_STATUS } from '@/features/jobs/status'
 import { formatRupees, formatShortDate, warrantyTimeLeft } from '@/lib/format'
 
 import { listCustomerJobs, listWarranties, type JobSummary, type Warranty } from './api'
 import { newestFirst } from './newestFirst'
-
-function Badge({ tone, children }: { tone: 'success' | 'warning' | 'info' | 'quiet'; children: ReactNode }) {
-  const style = { success: 'bg-success-soft text-success', warning: 'bg-warning-soft text-warning', info: 'bg-info-soft text-info', quiet: 'bg-muted text-muted-foreground' }[tone]
-  return <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-sm font-medium', style)}>{children}</span>
-}
 
 /** One part of the history. It loads, fails and retries on its own, so a problem here never hides the customer's details. */
 function Section<T>({
@@ -81,10 +77,8 @@ export function WarrantiesSection({ customerId }: { customerId: number }) {
   )
 }
 
-const JOB_BADGE = { quoted: ['info', 'Quote'], scheduled: ['info', 'Scheduled'], completed: ['success', 'Done'], cancelled: ['quiet', 'Cancelled'] } as const
-
 function VisitRow({ job }: { job: JobSummary }) {
-  const [tone, label] = JOB_BADGE[job.status]
+  const [tone, label] = JOB_STATUS[job.status]
   return (
     <li className="rounded-xl border p-4">
       <div className="flex items-start justify-between gap-3">

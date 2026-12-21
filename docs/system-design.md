@@ -253,6 +253,14 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: making a job ✅
+```
+Customer page "New job" --> /jobs/new?customer=ID          Calculator "Make a job from this quote" --> /jobs/new (services + areas come along)
+/jobs/new:  customer (search, tap)  +  services and areas (live server price)  +  [technician, date]  +  notes
+            --POST /jobs-->  scheduled (technician AND date) | quote (anything less)   -->  /jobs/:id (read-only for now)
+```
+The price, warranty and the technician's pay are copied into the job when it is made. A scheduled job also gets its day-before WhatsApp confirmation prepared. Technician choices come from `GET /technicians` (names only). Dates use the business's own "today" from the server.
+
 ### Frontend: price list and quotes ✅
 ```
 Price list --GET /services (--include_inactive)-->  A to Z; owner: Add / Edit  --POST / PATCH (only changed fields)--> list refreshed

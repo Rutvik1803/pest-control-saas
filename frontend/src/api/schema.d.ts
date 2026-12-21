@@ -1046,6 +1046,26 @@ export interface paths {
         patch: operations["change_service_services__service_id__patch"];
         trace?: never;
     };
+    "/technicians": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Technicians a job can be given to
+         * @description Owner or staff. The active technicians of your business, A to Z, as an id and a name only: no phone number and no pay (the owner's team list has those). Use it to choose who does a job.
+         */
+        get: operations["list_technicians_technicians_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -2225,6 +2245,13 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "staff" | "technician";
+        };
+        /** TechnicianOut */
+        TechnicianOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** TechnicianSummary */
         TechnicianSummary: {
@@ -5831,6 +5858,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_technicians_technicians_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicianOut"][];
+                };
+            };
+            /** @description Not logged in, or the session has ended. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Only the owner and office staff schedule jobs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };

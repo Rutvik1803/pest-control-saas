@@ -103,7 +103,7 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 56 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+        check("openapi lists all 57 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
                                                     "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
                                                     "/customers", "/customers/{customer_id}", "/services", "/services/{service_id}",
                                                     "/quotes/calculate", "/users/{user_id}/pay", "/jobs", "/jobs/{job_id}",
@@ -121,7 +121,7 @@ def main():
                                                     "/jobs/{job_id}/unconfirm", "/auth/change-password", "/users/{user_id}/reset-password",
                                                     "/warranties", "/overview", "/audit", "/jobs/{job_id}/photos", "/my/jobs/{job_id}/photos",
                                                     "/photos/{photo_id}", "/jobs/{job_id}/report", "/customers/{customer_id}/export",
-                                                    "/customers/{customer_id}/erase", "/ready"}, str(paths))
+                                                    "/customers/{customer_id}/erase", "/ready", "/technicians"}, str(paths))
         if "server" in r.headers:
             note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
 
@@ -911,6 +911,18 @@ def main():
             buf = io.BytesIO(); _Image.new("RGB", size, (1, 2, 3)).save(buf, fmt); return buf.getvalue()
 
         check("/ready answers 200 while the database is up", client().get("/ready").json() == {"status": "ready"})
+
+        # --- the office's technician list: names only, never pay, never another business ---
+        tl_phone, tl_pw = rand_phone(), "tech-list-" + secrets.token_hex(6)
+        tl_id = j(boss.post("/users", json={"name": "Tech List", "phone": tl_phone, "password": tl_pw, "role": "technician", "job_cut": "731.50"}))["id"]
+        tl_client = client(); login(tl_client, tl_phone, tl_pw)
+        owner_list, staff_list, other_list = boss.get("/technicians"), stf3.get("/technicians"), bboss.get("/technicians")
+        check("owner and staff see the technician as id and name only; no phone, no pay anywhere in the answer",
+              owner_list.status_code == 200 and staff_list.status_code == 200
+              and any(t == {"id": tl_id, "name": "Tech List"} for t in j(owner_list)) and any(t == {"id": tl_id, "name": "Tech List"} for t in j(staff_list))
+              and all(set(t) == {"id", "name"} for t in j(staff_list)) and "731" not in staff_list.text and tl_phone not in staff_list.text)
+        check("another business never sees that technician; a technician and a signed-out visitor are refused",
+              all(t["id"] != tl_id for t in j(other_list)) and tl_client.get("/technicians").status_code == 403 and client().get("/technicians").status_code == 401)
 
         # --- passwords ---
         pw_phone, pw0 = rand_phone(), "first-e2e-passphrase-" + secrets.token_hex(3)

@@ -679,6 +679,7 @@
     --color-secondary-foreground: var(--secondary-foreground);
     --color-secondary: var(--secondary);
     --color-primary-foreground: var(--primary-foreground);
+    --color-primary-hover: var(--primary-hover);
     --color-primary: var(--primary);
     --color-popover-foreground: var(--popover-foreground);
     --color-popover: var(--popover);
@@ -704,6 +705,8 @@
     --popover-foreground: oklch(0.145 0 0);
     --primary: oklch(0.45 0.115 152);
     --primary-foreground: oklch(0.99 0.005 152);
+    /* Darker, not lighter, on hover: a paler green under white text falls below the 4.5:1 contrast minimum. */
+    --primary-hover: oklch(0.4 0.115 152);
     --secondary: oklch(0.965 0.012 152);
     --secondary-foreground: oklch(0.28 0.06 152);
     --muted: oklch(0.97 0.004 152);

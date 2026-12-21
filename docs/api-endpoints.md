@@ -67,6 +67,7 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | GET | `/services` | Show the price list | yes | price list | 200, 401, 403, 422 |
 | POST | `/services` | Add a service to the price list | yes | price list | 201, 401, 403, 409, 422 |
 | PATCH | `/services/{service_id}` | Change a service or its price | yes | price list | 200, 401, 403, 404, 409, 422 |
+| GET | `/technicians` | Technicians a job can be given to | yes | team | 200, 401, 403 |
 | GET | `/users` | List my team | yes | team | 200, 401, 403 |
 | POST | `/users` | Add a team member | yes | team | 201, 401, 403, 409, 422 |
 | POST | `/users/{user_id}/deactivate` | Switch a team member's access off | yes | team | 200, 400, 401, 403, 404, 422 |

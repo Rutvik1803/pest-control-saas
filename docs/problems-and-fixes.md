@@ -54,6 +54,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 42 | Small catches building Customers (a real duplicate warning, two same-named buttons, races) | Mixed | Low |
 | 43 | My bug-planting harness judged by searching output text, and a test asserted "absent" before the page had drawn | **Weak checks found by a not-caught result** | Medium |
 | 44 | Faded "old price" text failed the contrast rules, in a state my scans never visited | **Real accessibility bug** | Medium |
+| 45 | Four real bugs found while building jobs (a backend gap, hover contrast, a hidden error, a double label) | **Real bugs** | Medium |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -376,6 +377,16 @@ These came out of testing and are tracked in [security.md](security.md):
 - **Test selectors too loose again:** two "status" regions while a list loads, and a hostile-name search that matched the other screen size's service too. Both now filter on what they mean.
 - **The suite is now two screens bigger, and a long real run needs `caffeinate`** (the laptop slept once earlier).
 - **20 of 20 planted bugs caught** (a third decimal accepted, a rate above 1,000 accepted, a 1,200-month warranty, "2.5" counted as a price change, the price-change note shown when nothing changed, staff offered Add and Edit, staff allowed on the add page, staff offered the technician choice, technician pay shown to staff, stale pay after clearing the choice, an area of 500,000 accepted, a bad area sent to the server, the screen adding lines up itself, no pause before asking, no cancelling of slow requests, the price list not refreshed after adding, nothing saying "updating", small drop-down text, a duplicate name not shown under the name, switched-off services not editable).
+
+## 45. Four real bugs found while building jobs
+1. **A backend gap that blocked staff.** Staff may create and schedule jobs, but the only way to list technicians was the owner-only team list (it carries pay). I added `GET /technicians` (id and name only) with tests, planted-bug checks and live-server checks, before the screen depended on it. The lesson is to read what the backend offers each role *before* designing the screen: the gap showed up in the first read.
+2. **Primary buttons failed contrast on mouse hover.** A browser scan taken while the mouse still rested on the Save button reported 4.49:1 against a 4.5:1 minimum: the hover colour mixed the green toward white. Every green button had it. Fixed with a darker hover colour (a design token), and a test that hovers a primary button and scans. Found only because a test happened to leave the pointer there: hover is a state, so scan it.
+3. **A server error with nowhere to appear.** When the server refused a job because the customer had been erased, the message was set for the customer field, but a chosen customer was shown as a card that never displayed errors. The person would have pressed Save and seen nothing. A unit test for exactly that refusal found it; the card now shows it.
+4. **A search box labelled twice.** The customer search had its label attached to the input and also used to name the section around it, so assistive technology (and the tests) found two things with that name. Removed the second.
+### Smaller things this step
+- **A test that only worked on one date.** The "Today button" test passed even with a planted bug that used the phone's clock, because my pretend business "today" happened to equal the real date on this machine. The test now sets the phone's clock to a different day.
+- **Four planted bugs did not compile** (an unused variable), redone in compiling forms; **three tests had loose matches** (a name that also matched a call link, the page's own address matched as an API call, a "Nothing is saved" line that moved out of its card).
+- **23 of 23 frontend planted bugs caught**, and 7 of 7 backend: a past date accepted, dates a year out accepted, a technician alone scheduling the job, hand-over text trusted, 200 lines trusted, erased customers offered, a server reason invisible, search from one letter, a technician id sent when none chosen, empty notes sent, technician pay shown on the form and to staff, double saving, lists not refreshed, no date limits, Today from the phone's clock, Tomorrow two days ahead, a date problem shown at the top, an erased customer offered New job, "Make a job" offered while the price was stale, paler hover, a too-small tap target; and on the server: other businesses' technicians leaking, inactive ones shown, pay and phone included, staff refused, technicians allowed in, the owner and staff listed, not sorted.
 
 ---
 

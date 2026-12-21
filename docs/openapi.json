@@ -2846,6 +2846,24 @@
         "title": "TeamMemberOut",
         "type": "object"
       },
+      "TechnicianOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TechnicianOut",
+        "type": "object"
+      },
       "TechnicianSummary": {
         "properties": {
           "is_active": {
@@ -8375,6 +8393,57 @@
         "summary": "Change a service or its price",
         "tags": [
           "price list"
+        ]
+      }
+    },
+    "/technicians": {
+      "get": {
+        "description": "Owner or staff. The active technicians of your business, A to Z, as an id and a name only: no phone number and no pay (the owner's team list has those). Use it to choose who does a job.",
+        "operationId": "list_technicians_technicians_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TechnicianOut"
+                  },
+                  "title": "Response List Technicians Technicians Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff schedule jobs."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Technicians a job can be given to",
+        "tags": [
+          "team"
         ]
       }
     },

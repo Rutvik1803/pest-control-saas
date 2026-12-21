@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil, Phone } from 'lucide-react'
+import { ArrowLeft, Briefcase, Pencil, Phone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -101,12 +101,20 @@ export function CustomerPage() {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{customer.name}</h1>
         {erased ? null : (
-          <Button asChild size="lg" variant="outline">
-            <Link to={`/customers/${customer.id}/edit`}>
-              <Pencil aria-hidden />
-              Edit
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="lg">
+              <Link to={`/jobs/new?customer=${customer.id}`}>
+                <Briefcase aria-hidden />
+                New job
+              </Link>
+            </Button>
+            <Button asChild size="lg" variant="outline">
+              <Link to={`/customers/${customer.id}/edit`}>
+                <Pencil aria-hidden />
+                Edit
+              </Link>
+            </Button>
+          </div>
         )}
       </div>
 

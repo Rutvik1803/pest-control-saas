@@ -63,6 +63,7 @@ describe('the customer page', () => {
     expect(screen.getByText('Prefers mornings')).toBeInTheDocument()
     expect(screen.getByText(/Private notes \(only the office sees these\)/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/customers/7/edit')
+    expect(screen.getByRole('link', { name: 'New job' })).toHaveAttribute('href', '/jobs/new?customer=7')
     expect(screen.getByRole('link', { name: 'Customers' })).toHaveAttribute('href', '/customers')
     expect(document.title).toBe('Mehul Shah · Pest Control')
   })
@@ -122,6 +123,7 @@ describe('a customer whose details were erased', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Erased customer #7' })).toBeInTheDocument()
     expect(screen.getByRole('note')).toHaveTextContent(/erased at their request. Their jobs and bills are kept/)
     expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'New job' })).toBeNull() // a job cannot be given to someone whose details were erased
     expect(screen.queryByText('WhatsApp messages')).toBeNull()
     expect(screen.queryByRole('link', { name: /^Call/ })).toBeNull()
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(4) // phone, area, address, notes

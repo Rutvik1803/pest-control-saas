@@ -1,0 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
+
+import { fetchOverview } from './api'
+
+/**
+ * Today's date in the BUSINESS's own time zone, from the server (the phone's clock and time zone are not trusted for
+ * this). It shares the overview's cached answer. Undefined until it arrives, or if it cannot be had.
+ */
+export function useBusinessToday(): string | undefined {
+  return useQuery({ queryKey: ['overview'], queryFn: fetchOverview, staleTime: 30_000, select: (overview) => overview.today }).data
+}

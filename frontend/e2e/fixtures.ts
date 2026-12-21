@@ -65,6 +65,7 @@ export type FakeSession = {
   customers: FakeCustomer[]; customersStatus: number; customerSearches: string[]; customerPosts: Record<string, unknown>[]
   customerPatches: Record<string, unknown>[]; warranties: FakeWarranty[]; jobs: FakeJob[]; historyStatus: number
   services: FakeService[]; servicePosts: Record<string, unknown>[]; servicePatches: Record<string, unknown>[]; quoteRequests: Record<string, unknown>[]; servicesStatus: number; quoteStatus: number; quoteDelayMs: number; customersDelayMs: number
+  jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
 }
 
 /**
@@ -75,7 +76,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map() })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -96,14 +97,60 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         const owed = session.user.role === 'owner' ? {} : { technicians_owed_jobs: null, technicians_owed_total: null }
         return route.fulfill({ json: { ...session.overview, ...owed } })
       }
-      if (path === '/api/users') {
+      if (path === '/api/technicians') {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
-        if (session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
-        return route.fulfill({ json: [
-          { id: 1, name: 'Asha Patel', phone: '9000000001', role: 'owner', is_active: true, job_cut: '0.00', created_at: '2026-01-01T00:00:00Z' },
-          { id: 3, name: 'Imran Khan', phone: '9000000003', role: 'technician', is_active: true, job_cut: '150.00', created_at: '2026-01-01T00:00:00Z' },
-          { id: 4, name: 'Left Company', phone: '9000000004', role: 'technician', is_active: false, job_cut: '100.00', created_at: '2026-01-01T00:00:00Z' },
-        ] })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        return route.fulfill({ json: [{ id: 3, name: 'Imran Khan' }, { id: 5, name: 'Zubin Mistry' }] }) // names only: the real list has no pay either
+      }
+      const priceLines = (lines: { service_id: number; area_sqft: string }[]) => {
+        let total = 0n
+        const out = []
+        for (const [i, line] of lines.entries()) {
+          const found = session.services.find((v) => v.id === line.service_id && v.is_active)
+          if (!found) return { error: `Service not found (line ${i + 1}).` as string }
+          const area = hundredths(line.area_sqft)
+          const amount = (area * hundredths(found.rate_per_sqft) + 50n) / 100n // round half up to whole paise
+          total += amount
+          out.push({ service_id: found.id, service_name: found.name, area_sqft: asText(area), rate_per_sqft: found.rate_per_sqft, amount: asText(amount), warranty_months: found.warranty_months, warranty_ends_on: null })
+        }
+        return { lines: out, total: asText(total) }
+      }
+      const jobOut = (job: FakeJob, items: ReturnType<typeof priceLines>['lines'], notes: string | null) => ({
+        ...job, items: items ?? [], notes, completion_notes: null, completed_at: null,
+        technician_cut: session.user?.role === 'owner' && job.technician ? (job.technician.id === 3 ? '150.00' : '175.00') : null,
+      })
+      if (path === '/api/jobs' && route.request().method() === 'POST') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        const body = route.request().postDataJSON() as { customer_id: number; lines: { service_id: number; area_sqft: string }[]; technician_id?: number; scheduled_date?: string; notes?: string }
+        session.jobPosts.push(body)
+        if (session.jobsStatus !== 200) return route.fulfill({ status: session.jobsStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (body.scheduled_date && body.scheduled_date < '2026-12-21') return route.fulfill({ status: 422, json: { detail: 'The date is in the past.' } })
+        if (body.scheduled_date && body.scheduled_date > '2027-12-22') return route.fulfill({ status: 422, json: { detail: 'The date is more than a year away.' } })
+        const who = session.customers.find((c) => c.id === body.customer_id)
+        if (!who) return route.fulfill({ status: 404, json: { detail: 'Customer not found.' } })
+        if (who.name.startsWith('Erased customer')) return route.fulfill({ status: 409, json: { detail: "This customer's data was erased. Add them as a new customer instead." } })
+        const tech = body.technician_id === undefined ? null : [{ id: 3, name: 'Imran Khan' }, { id: 5, name: 'Zubin Mistry' }].find((t) => t.id === body.technician_id)
+        if (body.technician_id !== undefined && !tech) return route.fulfill({ status: 404, json: { detail: 'Technician not found.' } })
+        const priced = priceLines(body.lines)
+        if ('error' in priced) return route.fulfill({ status: 404, json: { detail: priced.error } })
+        const job: FakeJob = {
+          id: 200 + session.jobs.length, status: tech && body.scheduled_date ? 'scheduled' : 'quoted', scheduled_date: body.scheduled_date ?? null,
+          customer: { id: who.id, name: who.name, phone: who.phone, area: who.area }, technician: tech ?? null, total_amount: priced.total, customer_confirmed: false, created_at: '2026-12-21T10:00:00Z',
+        }
+        session.jobs.push(job)
+        session.jobDetails.set(job.id, jobOut(job, priced.lines, body.notes ?? null))
+        return route.fulfill({ status: 201, json: jobOut(job, priced.lines, body.notes ?? null) })
+      }
+      const oneJob = /^\/api\/jobs\/([^/]+)$/.exec(path)
+      if (oneJob) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        const found = session.jobs.find((j) => String(j.id) === oneJob[1])
+        if (!found) return route.fulfill({ status: 404, json: { detail: 'Job not found.' } })
+        const kept = session.jobDetails.get(found.id)
+        const fallback = priceLines([{ service_id: 1, area_sqft: '1200.00' }])
+        return route.fulfill({ json: kept ? { ...kept, technician_cut: jobOut(found, [], null).technician_cut } : jobOut(found, fallback.lines, 'Seeded notes') })
       }
       if (path === '/api/quotes/calculate') {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })

@@ -27,6 +27,7 @@ from app.quotes import router as quotes_router
 from app.reminders import router as reminders_router
 from app.reports import router as reports_router
 from app.services import router as services_router
+from app.technicians import router as technicians_router
 from app.limits import RateLimitMiddleware, RequestSizeLimitMiddleware
 from app.timeouts import RequestTimeoutMiddleware
 from app.users import router as users_router
@@ -128,6 +129,7 @@ async def security_headers(request: Request, call_next):
 
 app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(technicians_router)
 app.include_router(customers_router)
 app.include_router(services_router)
 app.include_router(quotes_router)

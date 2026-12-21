@@ -9,11 +9,14 @@ import { RequireAuth } from '@/features/auth/guards'
 import { listServices, type Service } from '@/features/prices/api'
 import { renderApp } from '@/test/renderApp'
 
-import { calculateQuote, listTechnicians, type QuoteResult } from './api'
+import { listTechnicians } from '@/features/team/api'
+
+import { calculateQuote, type QuoteResult } from './api'
 import { QuotePage } from './QuotePage'
 
 vi.mock('@/features/prices/api', async (original) => ({ ...(await original<typeof import('@/features/prices/api')>()), listServices: vi.fn() }))
-vi.mock('./api', () => ({ calculateQuote: vi.fn(), listTechnicians: vi.fn() }))
+vi.mock('./api', () => ({ calculateQuote: vi.fn() }))
+vi.mock('@/features/team/api', () => ({ listTechnicians: vi.fn() }))
 vi.mock('@/features/auth/api', () => ({ fetchMe: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }))
 const mockServices = vi.mocked(listServices)
 const mockQuote = vi.mocked(calculateQuote)
@@ -206,12 +209,41 @@ describe('the quote calculator', () => {
   })
 })
 
+describe('making a job from the quote', () => {
+  const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+  it('offers it once there is a current price, carrying the services and areas', async () => {
+    const user = setup()
+    show('staff')
+    await fillFirst(user)
+    await settle()
+    const link = await screen.findByRole('link', { name: 'Make a job from this quote' })
+    expect(link).toHaveAttribute('href', '/jobs/new')
+  })
+
+  it('does not offer it before there is a price, or while the price is out of date', async () => {
+    const user = setup()
+    show('staff')
+    await screen.findByRole('heading', { level: 1, name: 'Quote calculator' })
+    expect(screen.queryByRole('link', { name: 'Make a job from this quote' })).toBeNull()
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Service' }), '1')
+    await user.type(area()[0]!, '1200')
+    await settle()
+    await screen.findByText('₹4,242.00')
+    mockQuote.mockReturnValue(new Promise(() => undefined)) // the next price never arrives
+    await user.type(area()[0]!, '0')
+    expect(screen.queryByRole('link', { name: 'Make a job from this quote' })).toBeNull() // out of date: not offered
+    await user.clear(area()[0]!)
+    expect(screen.queryByRole('link', { name: 'Make a job from this quote' })).toBeNull() // incomplete: not offered
+  })
+})
+
 describe('technician pay', () => {
   const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   const WITH_PAY: QuoteResult = { ...ONE_LINE, technician_cut: '150.00', owner_keeps: '4092.00' }
 
   it('is offered to the owner only when there are technicians, and shown with what the owner keeps', async () => {
-    mockTechs.mockResolvedValue([{ id: 7, name: 'Imran Khan', job_cut: '150.00' }])
+    mockTechs.mockResolvedValue([{ id: 7, name: 'Imran Khan' }])
     mockQuote.mockResolvedValue(WITH_PAY)
     const user = setup()
     show('owner')
@@ -229,7 +261,7 @@ describe('technician pay', () => {
   })
 
   it('is hidden again as soon as the technician choice is cleared (no stale pay left on screen)', async () => {
-    mockTechs.mockResolvedValue([{ id: 7, name: 'Imran Khan', job_cut: '150.00' }])
+    mockTechs.mockResolvedValue([{ id: 7, name: 'Imran Khan' }])
     mockQuote.mockResolvedValue(WITH_PAY)
     const user = setup()
     show('owner')
