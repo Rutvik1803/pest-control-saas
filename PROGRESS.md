@@ -17,7 +17,8 @@ Current streak: 1 day
 ## Frontend progress (started 2026-12-21)
 - Decisions: same repo (`frontend/`), REST (no GraphQL), shadcn/ui + Tailwind, TanStack Query, English only. The 28-step build list was agreed in chat.
 - **Step 1 done:** Vite + React + TypeScript project runs (`npm run dev`), builds, lints; strict TypeScript; install scripts disabled; `npm audit` 0 vulnerabilities. Not yet committed.
-- **Next: step 2** (dev proxy to the API, a small API client, types generated from `docs/openapi.json`).
+- **Step 2 done:** the app talks to the API through a dev proxy (`/api`, one site, so the cookie and the Origin check work); types are generated from `docs/openapi.json` and the client is type-checked against them (`npm run api:types`, `npm run api:check`); every failure becomes one friendly, safe error message. Checked with a real backend: `/api/health` 200, `/api/auth/me` 401, wrong-password login 401, foreign Origin 403. A deliberate wrong path and wrong body both fail the build. TypeScript pinned to 5.9.3 (the generator needs 5.x; problems-and-fixes 32). Not yet committed.
+- **Next: step 3** (design tokens, Tailwind + shadcn/ui setup, and the responsive layout shell).
 
 ## Where we stopped
 - His answers (including follow-ups) are in `docs/friend-answers.md`.

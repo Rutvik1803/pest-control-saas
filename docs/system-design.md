@@ -246,6 +246,13 @@ Passwords: anyone can change their own (`POST /auth/change-password`, which ends
 
 **Known gaps** (tracked in [security.md](security.md)): no 2FA, no self-service password reset, and no "active devices" screen yet. Per-address rate limits and request size limits are built (`app/limits.py`).
 
+### Frontend: how the app reaches the API 🚧
+The React app (`frontend/`) is the only thing the browser loads. It calls **`/api/...` on its own address**; a proxy removes `/api` and forwards to FastAPI. Development uses the Vite dev server for this, and production would use a reverse proxy (Caddy or nginx) serving the app files and forwarding `/api` to the backend, under one domain. Because it is one site, the HttpOnly session cookie and the backend's `Origin` check work as designed.
+```
+Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> PostgreSQL
+```
+API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
+
 ### Finishing the backend: lookups, photos, privacy, operations ✅
 - **Warranty lookup** (`GET /warranties`): replaces the diary. Search by name, phone, area or address, filter covered / expiring / expired, with the days left and soonest-first ordering for expiring ones.
 - **Overview** (`GET /overview`): the counts a morning screen needs (jobs today and tomorrow, overdue, tomorrow's unconfirmed visits, completed but not billed, unpaid bills and total, reminders due, warranties expiring). What technicians are owed appears for the owner only; for staff it is `null`.

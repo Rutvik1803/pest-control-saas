@@ -41,6 +41,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 29 | A check failed because macOS paths have two names | Wrong check | Low |
 | 30 | My bug-planting harness silently did nothing (zsh) | Wrong experiment | Low |
 | 31 | The new rate limit stopped my own script (it works) | Proof by accident | Low |
+| 32 | The type generator refused TypeScript 7 | Tool version conflict | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -256,6 +257,13 @@ These came out of testing and are tracked in [security.md](security.md):
 
 ## 31. My own end-to-end script was stopped by the new rate limit
 **What we saw.** After adding the login rate limit, the old script's 30-guess brute-force test got 429 responses. That was the limit working, and it caught my own script. The script now starts its servers with very high limits, and one extra server runs with a tiny limit (3 logins a minute, 2 KB bodies) to prove the guards really act on a live server.
+
+## 32. The type generator refused the TypeScript version the scaffold picked
+**What we saw.** Installing `openapi-typescript` failed with a peer-dependency conflict: the new Vite project came with TypeScript 7, and the generator needs TypeScript 5. npm suggested `--force`.
+**Why.** TypeScript 7 is a full rewrite; many tools that use TypeScript's own code have not caught up. Forcing the install would have hidden the mismatch and might have broken the generator later in a confusing way.
+**How we fixed it.** Pinned TypeScript to 5.9.3 (the last 5.x). Its main benefit in 7 is speed, which does not matter for an app this size. Build, lint, type generation and a deliberate-mistake test all pass.
+**What stops it coming back.** The version is pinned exactly in the lockfile, and the reason is in tech-decisions.
+**Lesson.** When a package manager refuses, read why before forcing. A peer-dependency error is usually a real warning, and "newest" is not always "most compatible".
 
 ---
 

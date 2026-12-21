@@ -112,6 +112,18 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [ ] Optional 2FA for the owner role.
 - [ ] A third-party penetration test or at least a full security review.
 
+## Frontend (started 2026-12-21)
+- [x] **The session cookie stays out of reach of the page's code.** It is HttpOnly and the app never reads, copies or stores a token (nothing in localStorage or sessionStorage).
+- [x] **One site, no loosened settings.** The app calls `/api` on its own address (a proxy forwards it). No `SameSite=None`, no wide CORS. Verified: a foreign `Origin` is still refused (403) through the proxy.
+- [x] **Calls can only go to our own API.** The client uses a relative base URL, so cookies cannot be sent to another site by a coding slip.
+- [x] **Errors never leak detail.** Server errors show a fixed sentence; only the backend's own plain 4xx messages are shown (`frontend/src/api/errors.ts`).
+- [x] **Install scripts off, exact versions, audit clean** (`frontend/.npmrc`, lockfile, `npm audit`). `.env` files are git-ignored; only public values may use a `VITE_` name.
+- [x] **Typed calls against the real API spec.** A wrong path or body fails the build; a stale type file fails `npm run api:check`.
+- [ ] No `dangerouslySetInnerHTML`, enforced by a lint rule (when the first screens exist).
+- [ ] Strict Content-Security-Policy on the shipped app.
+- [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
+- [ ] Clear all cached customer data when the session ends (step 6).
+
 ## AI features (later)
 - Send the minimum to the model: no names, phones, or addresses unless truly needed.
 - A human approves every AI-written message before it reaches a customer.

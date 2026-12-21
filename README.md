@@ -33,7 +33,11 @@ cd frontend
 npm install        # install scripts are switched off on purpose (see frontend/.npmrc)
 npm run dev        # http://localhost:5173
 npm run lint && npm run build
+npm run api:types  # regenerate API types after the backend changes (docs/openapi.json)
+npm run api:check  # fails if they are out of date
 ```
+
+To use the real API in development, also start the backend (`uvicorn app.main:app` in `backend/`); the app reaches it through `/api`.
 
 ## What a bill looks like
 
