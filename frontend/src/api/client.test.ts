@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError, BASE_URL, createApiClient, fetchWithTimeout, setSessionLostHandler, unwrap } from './client'
+import { ApiError, BASE_URL, createApiClient, fetchWithLimit, fetchWithTimeout, setSessionLostHandler, TIMEOUT_MS, UPLOAD_TIMEOUT_MS, unwrap } from './client'
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
@@ -103,6 +103,22 @@ describe('the timeout wrapper', () => {
     expect(seen?.signal).toBeInstanceOf(AbortSignal)
     expect(seen?.signal.aborted).toBe(false)
     caller.abort()
+    expect(seen?.signal.aborted).toBe(true)
+    vi.unstubAllGlobals()
+  })
+
+  it('gives a photo upload longer than an ordinary request (a phone connection may be slow)', () => {
+    expect(UPLOAD_TIMEOUT_MS).toBeGreaterThan(TIMEOUT_MS)
+  })
+  it('really stops a request that takes longer than its limit', async () => {
+    let seen: Request | undefined
+    vi.stubGlobal('fetch', (request: Request) => {
+      seen = request
+      return new Promise(() => {})
+    })
+    void fetchWithLimit(20)(new Request('http://localhost/api/health'))
+    expect(seen?.signal.aborted).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 60))
     expect(seen?.signal.aborted).toBe(true)
     vi.unstubAllGlobals()
   })

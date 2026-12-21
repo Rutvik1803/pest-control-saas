@@ -108,8 +108,8 @@ export function JobPage() {
             <div>
               <dt className="text-base text-muted-foreground">Customer</dt>
               <dd className="text-base break-words">
-                <Link to={`/customers/${job.customer.id}`} className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline">
-                  {job.customer.name}
+                <Link to={`/customers/${job.customer.id}`} className="inline-flex min-h-11 max-w-full items-center font-semibold text-primary underline-offset-4 hover:underline">
+                  <span className="min-w-0 break-words">{job.customer.name}</span>
                 </Link>
                 {job.customer.area ? <span className="text-muted-foreground"> · {job.customer.area}</span> : null}
               </dd>

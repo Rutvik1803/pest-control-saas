@@ -6,13 +6,18 @@ import type { paths } from './schema'
 /** Every call goes to /api on this app's own address (see vite.config.ts). Never an absolute URL. */
 export const BASE_URL = '/api'
 export const TIMEOUT_MS = 20_000
+/** A photo goes over a phone connection that may be slow, so an upload gets longer than an ordinary request. */
+export const UPLOAD_TIMEOUT_MS = 60_000
 
 /** The session lives in an HttpOnly cookie the browser sends by itself. This code never sees or stores it. */
-export function fetchWithTimeout(request: Request): Promise<Response> {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS)
-  const signal = typeof AbortSignal.any === 'function' ? AbortSignal.any([request.signal, timeout]) : timeout
-  return fetch(new Request(request, { signal }))
+export function fetchWithLimit(limitMs: number): (request: Request) => Promise<Response> {
+  return (request) => {
+    const timeout = AbortSignal.timeout(limitMs)
+    const signal = typeof AbortSignal.any === 'function' ? AbortSignal.any([request.signal, timeout]) : timeout
+    return fetch(new Request(request, { signal }))
+  }
 }
+export const fetchWithTimeout = fetchWithLimit(TIMEOUT_MS)
 
 /** A wrong password or "not signed in yet" is an expected answer on these two, not a lost session. */
 const EXPECTED_401 = new Set(['/auth/login', '/auth/me'])
@@ -41,6 +46,8 @@ export function createApiClient(options: { baseUrl?: string; fetch?: (request: R
 }
 
 export const client = createApiClient()
+/** The same client with the longer limit, used only for sending photos. */
+export const uploadClient = createApiClient({ fetch: fetchWithLimit(UPLOAD_TIMEOUT_MS) })
 
 type Settled<T> = { data?: T; error?: unknown; response: Response }
 

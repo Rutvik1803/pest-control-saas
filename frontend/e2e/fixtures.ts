@@ -43,6 +43,10 @@ export const myJob = (id: number, over: Partial<FakeMyJob> = {}): FakeMyJob => (
   items: [{ service_name: 'Cockroach - drilling', area_sqft: '1200.00', warranty_months: 24 }], notes: null, completion_notes: null, completed_at: null, ...over,
 })
 
+export type FakePhoto = { id: number; job_id: number; created_at: string; uploaded_by_name: string | null; width: number | null; height: number | null; size_bytes: number; url: string }
+/** A real, tiny picture the fake server hands out for every photo (so a screen really has something to draw). */
+export const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCzRRRWByn/2Q==', 'base64')
+
 export type FakeService = { id: number; name: string; pest_type: 'cockroach' | 'termite' | 'rodent' | 'other'; rate_per_sqft: string; warranty_months: number; is_active: boolean }
 export const SAMPLE_SERVICES: FakeService[] = [
   { id: 1, name: 'Cockroach - drilling', pest_type: 'cockroach', rate_per_sqft: '2.50', warranty_months: 24, is_active: true },
@@ -79,6 +83,7 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
+  myPhotos: FakePhoto[]; myUploads: { jobId: number; bytes: number; contentType: string; width: number; height: number }[]; myCompletes: { id: number; notes: string | null }[]; myActionStatus: number; myUploadDelayMs: number; myUploadFailures: number
 }
 
 /**
@@ -89,7 +94,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, myPhotos: [], myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -117,6 +122,57 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         if (session.myJobsDelayMs) await new Promise((r) => setTimeout(r, session.myJobsDelayMs))
         if (session.myJobsStatus !== 200) return route.fulfill({ status: session.myJobsStatus, json: { detail: 'internal secret: pg_hba.conf' } })
         return route.fulfill({ json: session.myJobs }) // no prices and no pay: the real server never sends them to a technician
+      }
+      const myOne = /^\/api\/my\/jobs\/([^/]+)(\/complete|\/photos)?$/.exec(path)
+      if (myOne) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role !== 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        const mine = session.myJobs.find((j) => String(j.id) === myOne[1])
+        if (!mine) return route.fulfill({ status: 404, json: { detail: 'Job not found.' } }) // someone else's looks the same as missing
+        const method = route.request().method()
+        const photosOf = () => session.myPhotos.filter((p) => p.job_id === mine.id)
+        if (!myOne[2]) return route.fulfill({ json: mine })
+        if (session.myActionStatus !== 200 && method !== 'GET') return route.fulfill({ status: session.myActionStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (myOne[2] === '/complete') {
+          const body = route.request().postDataJSON() as { notes?: string | null }
+          session.myCompletes.push({ id: mine.id, notes: body.notes ?? null })
+          if (session.myJobsDelayMs) await new Promise((r) => setTimeout(r, session.myJobsDelayMs))
+          if (mine.status === 'completed') return route.fulfill({ status: 409, json: { detail: 'This job is already completed.' } })
+          if (mine.scheduled_date && mine.scheduled_date > '2026-12-21') return route.fulfill({ status: 409, json: { detail: 'This job is scheduled for a later date.' } })
+          mine.status = 'completed'
+          mine.completion_notes = body.notes ?? null
+          mine.completed_at = '2026-12-21T10:00:00Z'
+          return route.fulfill({ json: mine })
+        }
+        if (method === 'GET') return route.fulfill({ json: photosOf() })
+        // Sending a photo: the same rules as the real server (a real picture, at most 8 MB, at most 12 a visit).
+        const bytes = route.request().postDataBuffer() ?? Buffer.alloc(0)
+        const contentType = route.request().headers()['content-type'] ?? ''
+        // The picture's own size, read from its JPEG header, so tests can see what the phone really sent.
+        let [width, height] = [0, 0]
+        for (let i = bytes.indexOf(Buffer.from([0xff, 0xd8])); i > -1 && i < bytes.length - 9; i++) {
+          if (bytes[i] === 0xff && (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2)) { height = bytes.readUInt16BE(i + 5); width = bytes.readUInt16BE(i + 7); break }
+        }
+        session.myUploads.push({ jobId: mine.id, bytes: bytes.length, contentType, width, height })
+        if (session.myUploadDelayMs) await new Promise((r) => setTimeout(r, session.myUploadDelayMs))
+        if (session.myUploadFailures > 0) { session.myUploadFailures -= 1; return route.abort('connectionrefused') }
+        if (photosOf().length >= 12) return route.fulfill({ status: 409, json: { detail: 'A job can have at most 12 photos.' } })
+        if (bytes.length > 8_000_000) return route.fulfill({ status: 413, json: { detail: 'The photo is too large.' } })
+        const start = bytes.indexOf('\r\n\r\n')
+        const body = start === -1 ? Buffer.alloc(0) : bytes.subarray(start + 4)
+        if (!contentType.startsWith('multipart/form-data') || !bytes.includes('name="file"') || body[0] !== 0xff || body[1] !== 0xd8) {
+          return route.fulfill({ status: 422, json: { detail: 'That is not a valid photo.' } })
+        }
+        const made: FakePhoto = { id: 500 + session.myPhotos.length, job_id: mine.id, created_at: '2026-12-21T10:00:00Z', uploaded_by_name: session.user.name, width: 16, height: 16, size_bytes: body.length, url: `/photos/${500 + session.myPhotos.length}` }
+        session.myPhotos.push(made)
+        return route.fulfill({ status: 201, json: made })
+      }
+      const onePhoto = /^\/api\/photos\/(\d+)$/.exec(path)
+      if (onePhoto) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        const found = session.myPhotos.find((p) => String(p.id) === onePhoto[1])
+        if (!found) return route.fulfill({ status: 404, json: { detail: 'Photo not found.' } })
+        return route.fulfill({ status: 200, contentType: 'image/jpeg', body: TINY_JPEG })
       }
       if (path === '/api/technicians') {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })

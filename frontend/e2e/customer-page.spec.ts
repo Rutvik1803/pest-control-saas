@@ -58,6 +58,17 @@ test.describe('opening a customer', () => {
     expect(await scan(page)).toEqual([])
   })
 
+  test('a very long name, address and area wrap instead of running off the screen (the page title too)', async ({ page, session }) => {
+    const long = 'Averyveryveryverylongwordwithoutanyspacesatall'.repeat(4)
+    session.customers = [customer(MEHUL, { name: long, area: long, address: long, notes: long })]
+    await page.goto(`/customers/${MEHUL}`)
+    await expect(main(page).getByRole('heading', { level: 1 })).toContainText('Averyvery')
+    expect(await noSideways(page)).toBeLessThanOrEqual(0)
+    await page.goto(`/customers/${MEHUL}/edit`)
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Edit customer' })).toBeVisible()
+    expect(await noSideways(page)).toBeLessThanOrEqual(0)
+  })
+
   test('a customer with no history says so', async ({ page, session }) => {
     session.warranties = []
     session.jobs = []

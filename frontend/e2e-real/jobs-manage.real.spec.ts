@@ -181,7 +181,7 @@ test('a job in another business is "not found" on the screen and through the ser
 
   const other = await browser.newContext()
   const otherPage = await other.newPage()
-  await signIn(otherPage, test.info().project.name === 'phone' ? 'C_PHONE' : 'C_DESKTOP') // a different business
+  await signIn(otherPage, test.info().project.name === 'phone' ? 'D_PHONE' : 'D_DESKTOP') // a different business (an account nothing else changes)
   expect((await api(otherPage, 'GET', `/jobs/${mine.id}`)).status).toBe(404)
   expect((await api(otherPage, 'PATCH', `/jobs/${mine.id}`, { notes: 'x' })).status).toBe(404)
   expect((await api(otherPage, 'POST', `/jobs/${mine.id}/cancel`)).status).toBe(404)

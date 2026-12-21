@@ -17,9 +17,9 @@ type Account = { business_id: number; phone: string; password: string }
  */
 export default function globalSetup() {
   // One account per purpose, because some tests change or lock the account they use.
-  //   A_*: lockout   B: plain sign-in   C_*: password changes   T: a technician and S: a staff member, both in B's business
+  //   A_*: lockout   B: plain sign-in   C_*: password changes   D_*: an outsider, only ever read from (another business)   T: a technician and S: a staff member, both in B's business
   const accounts: Record<string, Account> = {
-    A_PHONE: make(), A_DESKTOP: make(), B: make(), C_PHONE: make(), C_DESKTOP: make(),
+    A_PHONE: make(), A_DESKTOP: make(), B: make(), C_PHONE: make(), C_DESKTOP: make(), D_PHONE: make(), D_DESKTOP: make(),
   }
   accounts['T'] = JSON.parse(script('add-user', String(accounts['B']!.business_id), 'technician')) as Account
   accounts['S'] = JSON.parse(script('add-user', String(accounts['B']!.business_id), 'staff')) as Account

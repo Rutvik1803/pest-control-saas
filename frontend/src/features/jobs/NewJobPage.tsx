@@ -17,6 +17,7 @@ import { PriceCard } from '@/features/quote/PriceCard'
 import { useLivePrice, useQuoteLines } from '@/features/quote/useQuoteLines'
 import { listTechnicians } from '@/features/team/api'
 import { parseId } from '@/lib/ids'
+import { noteProblem } from '@/lib/text'
 import { useOneAtATime } from '@/lib/useOneAtATime'
 import { usePageTitle } from '@/lib/usePageTitle'
 
@@ -25,8 +26,6 @@ import { CustomerPicker } from './CustomerPicker'
 import { OutcomeNote, ScheduleFields } from './ScheduleFields'
 import { DATE_MESSAGES, dateProblem, linesFromHandoff, outcome } from './jobInput'
 
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
 
 type FieldErrors = { customer?: string; lines?: string; technician?: string; date?: string; notes?: string; general?: string }
 
@@ -76,7 +75,7 @@ export function NewJobPage() {
     ...(customer ? {} : { customer: 'Choose the customer.' }),
     ...(price.request ? {} : { lines: 'Choose a service and type the square feet for every service.' }),
     ...(dateIssue ? { date: DATE_MESSAGES[dateIssue] } : {}),
-    ...(notes.length > 2000 ? { notes: 'Use at most 2000 characters.' } : CONTROL.test(notes) ? { notes: 'That contains a character that cannot be saved.' } : {}),
+    ...(noteProblem(notes) ? { notes: noteProblem(notes) as string } : {}),
   }
   const shown: FieldErrors = { ...(tried ? problems : { ...(problems.date ? { date: problems.date } : {}) }), ...serverErrors }
   const result = outcome(technicianId, date)

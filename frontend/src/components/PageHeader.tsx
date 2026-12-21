@@ -5,8 +5,8 @@ export function PageHeader({ title, description, action }: { title: string; desc
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description ? <p className="mt-1 text-base text-muted-foreground">{description}</p> : null}
+        <h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>
+        {description ? <p className="mt-1 text-base break-words text-muted-foreground">{description}</p> : null}
       </div>
       {action}
     </div>

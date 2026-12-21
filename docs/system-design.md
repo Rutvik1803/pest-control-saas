@@ -253,12 +253,20 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: finishing a visit and photos ✅
+```
+/today (list) --tap--> /today/:id   GET /my/jobs/:id (the visit)  +  GET /my/jobs/:id/photos
+   Photos:  choose --> phone shrinks (<= 2000 px JPEG) --> POST /my/jobs/:id/photos (multipart "file", 60 s limit), one at a time --> shown from /api/photos/:id
+   Finish:  note (optional) --> "Mark this visit as done?" --> POST /my/jobs/:id/complete {notes}  --> Done (warranty starts, confirmation reminder skipped)
+```
+The server's rules the screen relies on: only the technician's own visit (404 otherwise), scheduled for today or earlier (409 for a later day), finish once (409 for a second time), at most 12 photos of at most 8 MB, only real JPEG, PNG or WebP.
+
 ### Frontend: the technician's day ✅
 ```
 technician signs in --> /today --GET /my/jobs (own visits for the server's "today"; no prices, no pay)--> cards: customer, address, [Call], the work, office notes, To do | Done
                                    Refresh button; the last list is kept if a refresh fails
 ```
-The office never sees this page (steered to Home; the server answers 403 to `/my/jobs`), and a technician is steered back here from every office address. Completing a visit comes in step 15.
+The office never sees this page (steered to Home; the server answers 403 to `/my/jobs`), and a technician is steered back here from every office address. Each card opens the visit, where photos are added and the visit is finished (next section).
 
 ### Frontend: managing jobs ✅
 ```

@@ -195,6 +195,19 @@ test.describe('what you can do on the job page', () => {
   })
 })
 
+test.describe('long text', () => {
+  test('a very long customer name wraps on the job page and the edit page', async ({ page, session }) => {
+    const long = 'Averyveryveryverylongwordwithoutanyspacesatall'.repeat(4)
+    session.jobs = [fakeJob(21, { scheduled_date: '2026-12-22', customer: { id: 2, name: long, phone: '9876500002', area: long } })]
+    await page.goto('/jobs/21')
+    await expect(main(page).getByRole('region', { name: 'What you can do' })).toBeVisible()
+    expect(await noSideways(page)).toBeLessThanOrEqual(0)
+    await page.goto('/jobs/21/edit')
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Change job' })).toBeVisible()
+    expect(await noSideways(page)).toBeLessThanOrEqual(0)
+  })
+})
+
 test.describe('who can change jobs', () => {
   test.describe('staff', () => {
     test.use({ role: 'staff' })

@@ -58,6 +58,13 @@ describe("the technician's day", () => {
     expect(mockList).toHaveBeenCalledWith(expect.any(AbortSignal))
   })
 
+  it('lets the technician open each visit: "Finish" for one to do, "Open" for one that is done', async () => {
+    mockList.mockResolvedValue([visit(1), visit(2, { status: 'completed' })])
+    show()
+    expect(await screen.findByRole('link', { name: 'Finish this visit: Customer 1' })).toHaveAttribute('href', '/today/1')
+    expect(screen.getByRole('link', { name: 'Open this visit: Customer 2' })).toHaveAttribute('href', '/today/2')
+  })
+
   it('puts the visits to do first and the finished ones after, and counts both', async () => {
     mockList.mockResolvedValue([visit(1, { status: 'completed', completion_notes: 'Treated the kitchen' }), visit(2), visit(3)])
     show()
@@ -88,7 +95,7 @@ describe("the technician's day", () => {
     show()
     const card = within(await screen.findByRole('article'))
     expect(card.queryByText(/Address/)).toBeNull()
-    expect(card.queryByRole('link')).toBeNull() // never a broken call link
+    expect(card.queryByRole('link', { name: /^Call/ })).toBeNull() // never a broken call link
     expect(card.queryByText('The work')).toBeNull()
     expect(card.queryByText('Notes from the office')).toBeNull()
   })
@@ -110,7 +117,7 @@ describe("the technician's day", () => {
     expect(await screen.findByText('<img src=x onerror="window.__pwned=1">')).toBeInTheDocument()
     expect(screen.getByText('<b>bold</b>')).toBeInTheDocument()
     expect(document.querySelector('img, script, b')).toBeNull()
-    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByRole('link', { name: /^Call/ })).toBeNull()
   })
 
   it('never shows a price or pay, even if the server sent one by mistake', async () => {

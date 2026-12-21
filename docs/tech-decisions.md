@@ -226,12 +226,24 @@ A reference list of every tool and library in the project, why it was picked, wh
 
 ### The technician's day (`frontend/src/features/today/`)
 - **No backend change.** `GET /my/jobs` already returns only the signed-in technician's own visits for the business's today, with the customer's name, phone, address and area, the work and the office's notes, and **no prices and no pay**. The page asks for exactly that and trusts nothing else.
-- **Everything needed at the door is on the card:** the customer, the full address, a big call button, what to do (service and area), and the office's notes. There is no second page to open. Finishing a visit (with a note and photos) is the next step.
+- **Everything needed at the door is on the card:** the customer, the full address, a big call button, what to do (service and area), and the office's notes. A button on each card opens the visit itself, where the technician adds photos and finishes it (see "Finishing a visit and photos" below).
 - **Visits to do first, finished ones after** (stable order), with a summary in words ("2 visits to do, 1 done." or "All done: 3 visits finished."). Colour never carries the meaning alone: the badge says "To do" or "Done".
 - **The date shown comes from the visits themselves,** because they are all for the server's "today". A technician cannot call the office overview (it refuses them), so the page never needs the phone's clock; a day with no visits shows no date, only "No visits for you today."
 - **No maps link yet.** A link to a map needs a web address, and the project forbids web addresses in app code unless one is deliberately allowed; this is noted as an idea for the polish step rather than slipping it in.
 - **Refresh button, and the last list is kept** with a plain warning if a refresh fails (a technician in a basement may lose signal). The list is also re-checked when the app is brought back to the front.
 - **A layout rule learned here:** lists use `grid-cols-1` and text beside an icon uses `min-w-0`, so one very long word wraps instead of widening the page (problems-and-fixes 47).
+
+
+### Finishing a visit and photos (`frontend/src/features/today/`)
+- **Tapping a visit opens it** (`/today/:id`): the same facts as the card, then Photos, then Finish. No backend change: the endpoints (`/my/jobs/:id`, `/complete`, `/photos`) already existed.
+- **The phone makes a photo smaller before sending it** (`shrinkPhoto.ts`): at most 2000 pixels on the longest side, as a JPEG, turned upright. A phone photo can be 5 to 15 MB, the server refuses over 8 MB, and sending that over a mobile connection is slow and uses the technician's data. **The server still checks and re-saves every photo itself** (it is the real gatekeeper; it also strips the location and other hidden data); the phone's shrinking is a courtesy, and if anything about it fails the original is sent unchanged. Proven on the real backend with a photo over 8 MB that the server would have refused as it was.
+- **Uploads get longer than ordinary requests** (60 seconds instead of 20) through a second copy of the one API client, because a phone connection can be slow. It is still the single place that talks to the server.
+- **Photos go up one at a time,** each shown as "Adding a photo…" in words, then appearing in the list; one that fails stays as a line with the reason and "Try this photo again" / "Forget this photo", and the others are not lost. At most 12 a visit (the server's limit); extra ones are left out with a sentence saying how many.
+- **The screen checks the file's type and says why** ("Only JPEG, PNG or WebP photos can be added.") to save a wait, and the server checks again: a file that only *claims* to be a photo is refused by the server and the reason shown.
+- **Pictures are shown from the app's own address by number** (`/api/photos/7`), which needs the sign-in cookie, so there is no public link and nothing is cached by the server (`no-store`).
+- **Finishing asks twice.** A note (optional, trimmed, at most 2000 characters, the same check as the office forms), then "Mark this visit as done? This tells the office it is finished and starts the customer's warranty. It cannot be undone." There is no "undo" on the server, so the screen is honest about it. A quick double tap sends one request (the same lock as step 13). If the server says it was already finished (the office did it), the screen catches up instead of staying stuck.
+- **After finishing:** the visit shows as Done with the note; the day's list is marked out of date; photos can still be added.
+- **A small shared check for notes** (`lib/text.ts`) replaced two copies of the same rule in the job forms.
 
 ### The price list and the quote calculator (`frontend/src/features/prices/`, `features/quote/`)
 - **The browser never works out a price.** The server is the single source of price maths (exact decimals, each line rounded to whole paise half-up, the total is the sum of the rounded lines, so it always adds up on the bill). The screen only checks that what is typed is a valid amount, asks the server, and shows its answer. A unit test feeds back a total that deliberately does not equal the sum of its lines and checks the screen shows the server's number; a mutation test proves that a screen that adds the lines up itself would be caught. **Proven on the real backend:** half a paisa rounds up (0.01 sq ft at ₹2.50 is ₹0.03), 850.5 sq ft is ₹2,126.25, and two lines of ₹0.03 total ₹0.06.
@@ -371,7 +383,8 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-17 | Commit the OpenAPI spec and an endpoint table, generated by `python -m app.export_openapi`, guarded by tests | Track API changes in git; docs can't drift from code |
 | 2026-12-17 | **Replaced with server-side sessions** (hashed token in `sessions` table); removed PyJWT, `SECRET_KEY`, and `users.token_version` | Real logout, matches 2026 guidance, less to configure. Migration 0002 |
 | 2026-12-21 | The jobs list is views over the server's filters; one edit screen schedules a quote or changes a job; a lock closes the moment a button is pressed | No new backend; one set of rules; a double tap cannot send twice |
-| 2026-12-21 | The technician's Today page shows each visit complete on its card (address, call button, work, notes); no second page, no maps link yet | At the door the technician needs one screen; a map link would add a web address the rules forbid |
+| 2026-12-21 | The technician's Today page shows each visit complete on its card (address, call button, work, notes), with a button into the visit; no maps link yet | At the door the technician needs one screen; a map link would add a web address the rules forbid |
+| 2026-12-22 | Photos are shrunk on the phone (2000 px, JPEG) before upload, and uploads get a 60-second limit; the server re-checks everything | Phone photos are huge and the connection is slow; the server's 8 MB limit and re-encoding stay the real protection |
 
 ## Bugs we hit and what they taught
 

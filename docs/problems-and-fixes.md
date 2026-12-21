@@ -57,6 +57,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 45 | Four real bugs found while building jobs (a backend gap, hover contrast, a hidden error, a double label) | **Real bugs** | Medium |
 | 46 | A quick double tap sent a request twice (even creating two jobs), a loading screen said "nothing here", and four more catches managing jobs | **Real bugs** | High |
 | 47 | A very long word ran four lists off the screen (found on the new Today page), plus two test slips | **Real bug** | Medium |
+| 48 | An accessibility name that hid its visible words, long names breaking page titles, and a test that passed by timing luck (finishing visits and photos) | **Real bugs** | Medium |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -409,6 +410,16 @@ These came out of testing and are tracked in [security.md](security.md):
 ### Smaller things this step
 - **A count that was off by one in the test, not the app.** In development the page asks the server twice on first load (the framework deliberately mounts it twice to catch mistakes), so a test that expected exactly two calls after a refresh saw three. The test now counts the difference.
 - **A sloppy date check of mine** matched both the date and a phone link; replaced with the date's own pattern, plus a check that every visit shown is for the server's "today".
+
+## 48. Finishing a visit and photos: two real bugs, and tests that passed by luck
+1. **A button whose spoken name hid its visible words.** The "Finish this visit" link on each card was given a longer spoken name, "Finish the visit to Customer 1", to say whose visit it is. A screen reader user hears that, but a voice-control user who says what they *see* ("click Finish this visit") would not match it: the rules (WCAG 2.5.3, "label in name") require the visible words to be part of the spoken name. The browser scan caught it. Fix: the name now starts with the visible words, "Finish this visit: Customer 1". **Lesson: a clearer name for a screen reader must still contain what is on the screen.**
+2. **A long name in a page title ran 1,893 pixels off the screen.** The shared page title had no rule for breaking a very long word, so every page using it was at risk (the visit page showed it first). The same page's customer link (an `inline-flex` link whose text could not shrink) had it too. Both fixed, with a long-name test on the visit and job pages. (This is the same family as entry 47: look for the pattern.)
+3. **A "one at a time" test that passed by luck.** Photos are meant to go up one at a time, and the test checked the order start-end-start-end, but with the upload mocked as instantly finished, sending all at once happened to produce the same order. The deliberate bug "send them all together" was NOT caught. Fix: each pretend upload now takes a moment and the test checks that no two were ever on their way together.
+4. **Other deliberate bugs that were not caught, each a real gap in a test:** nothing checked that the day's list is marked out of date after finishing (the browser test opened the visit directly, so there was never a cached list to go stale: it now opens from the list); nothing checked that one visit's photos never show on another (a test now opens one visit, then another); the "server says it was already finished" path had no test that the screen catches up; and the upload time limit had a test, but my harness had not run the folder it lives in. Two experiments did not compile and were redone.
+5. **Smaller:** a test picked the photo before the page had drawn its photo box (it now waits); a test used a plain link where the test router needs its own link.
+6. **Two failures that only showed in the FULL run, never when a spec ran alone.** (a) A test measured a picture's width the instant it appeared, but the page loads pictures only as they come into view, so once in a full run the width was still 0: it now waits for the picture to load. (b) A real-backend test borrowed the "another business" login that a different spec later changes the password of; run alone it passed, in the full run the order made it fail. It now uses its own outsider account (`D_*`) that nothing changes. **Lesson: run the whole suite, in order, before trusting a spec that passed alone; and never borrow an account that another test is allowed to change.**
+### Planted bugs for this step
+- **23 of 23 caught.** The first round caught 14, **missed 5** (above) and had 4 that did not compile. Examples caught: photos not limited to 2000 pixels, photos not shrunk at all, the original sent instead of the shrunk copy, any file type accepted, no limit of 12, a failed photo vanishing silently, an ended session showing a message, finishing without a second press, an untrimmed note, finishing twice, a too-long note sendable, a finished visit still offering to finish, the finish link failing the scan.
 
 ---
 

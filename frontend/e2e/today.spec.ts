@@ -74,7 +74,7 @@ test.describe("the technician's day", () => {
     await expect(cards(page).first()).toContainText('<img src=x onerror="window.__pwned=1">')
     await expect(cards(page).first()).toContainText('<b>bold</b>')
     expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
-    await expect(cards(page).first().getByRole('link')).toHaveCount(0)
+    await expect(cards(page).first().getByRole('link', { name: /^Call/ })).toHaveCount(0)
   })
 
   test('never shows a price or pay, even if the server sent one by mistake', async ({ page, session }) => {

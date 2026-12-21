@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useBusinessToday } from '@/features/overview/useToday'
 import { listTechnicians } from '@/features/team/api'
+import { noteProblem } from '@/lib/text'
 import { useOneAtATime } from '@/lib/useOneAtATime'
 import { usePageTitle } from '@/lib/usePageTitle'
 
@@ -17,9 +18,6 @@ import { buildJobPatch } from './buildJobPatch'
 import { DATE_MESSAGES, dateProblem } from './jobInput'
 import { OutcomeNote, ScheduleFields } from './ScheduleFields'
 import { useAfterJobChange } from './useJobCache'
-
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
 
 function Message({ title, children, back }: { title: string; children: string; back: string }) {
   return (
@@ -46,7 +44,7 @@ function EditForm({ job }: { job: Job }) {
   const oneAtATime = useOneAtATime()
 
   const dateIssue = dateProblem(date, today)
-  const notesIssue = notes.length > 2000 ? 'Use at most 2000 characters.' : CONTROL.test(notes) ? 'That contains a character that cannot be saved.' : undefined
+  const notesIssue = noteProblem(notes)
   const patch = buildJobPatch(job, { technicianId, date, notes })
   const changed = Object.keys(patch).length > 0
   const technicianName = technicians.data?.find((t) => String(t.id) === technicianId)?.name
