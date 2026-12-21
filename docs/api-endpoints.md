@@ -28,7 +28,9 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | PATCH | `/jobs/{job_id}` | Schedule, reschedule, or reassign a job | yes | jobs | 200, 401, 403, 404, 409, 422 |
 | POST | `/jobs/{job_id}/cancel` | Cancel a job | yes | jobs | 200, 401, 403, 404, 409, 422 |
 | POST | `/jobs/{job_id}/complete` | Mark a job done (office) | yes | jobs | 200, 401, 403, 404, 409, 422 |
+| POST | `/jobs/{job_id}/confirm` | The customer confirmed the visit | yes | jobs | 200, 401, 403, 404, 409, 422 |
 | POST | `/jobs/{job_id}/invoice` | Make the bill for a completed job | yes | invoices | 201, 401, 403, 404, 409, 422 |
+| POST | `/jobs/{job_id}/unconfirm` | Undo a confirmation recorded by mistake | yes | jobs | 200, 401, 403, 404, 409, 422 |
 | GET | `/my/jobs` | My jobs for a day | yes | my jobs (technician) | 200, 401, 403, 422 |
 | GET | `/my/jobs/{job_id}` | One of my jobs | yes | my jobs (technician) | 200, 401, 403, 404, 422 |
 | POST | `/my/jobs/{job_id}/complete` | I finished this job | yes | my jobs (technician) | 200, 401, 403, 404, 409, 422 |
@@ -41,6 +43,14 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | GET | `/payouts/{payout_id}/receipt` | The printable payout receipt | yes | technician payouts | 200, 401, 403, 404, 422 |
 | POST | `/payouts/{payout_id}/void` | Void a payout recorded by mistake | yes | technician payouts | 200, 401, 403, 404, 409, 422 |
 | POST | `/quotes/calculate` | Calculate the price | yes | quotes | 200, 401, 403, 404, 422 |
+| GET | `/reminders` | Today's reminders | yes | whatsapp reminders | 200, 401, 403, 422 |
+| GET | `/reminders/settings` | Reminder wording and timing | yes | whatsapp reminders | 200, 401, 403 |
+| PATCH | `/reminders/settings` | Change reminder wording and timing | yes | whatsapp reminders | 200, 401, 403, 422 |
+| GET | `/reminders/{reminder_id}` | One reminder | yes | whatsapp reminders | 200, 401, 403, 404, 422 |
+| POST | `/reminders/{reminder_id}/opt-out` | The customer said STOP | yes | whatsapp reminders | 200, 401, 403, 404, 422 |
+| POST | `/reminders/{reminder_id}/reopen` | Put a reminder back to pending | yes | whatsapp reminders | 200, 401, 403, 404, 409, 422 |
+| POST | `/reminders/{reminder_id}/sent` | I sent it | yes | whatsapp reminders | 200, 401, 403, 404, 409, 422 |
+| POST | `/reminders/{reminder_id}/skip` | Skip this reminder | yes | whatsapp reminders | 200, 401, 403, 404, 409, 422 |
 | GET | `/services` | Show the price list | yes | price list | 200, 401, 403, 422 |
 | POST | `/services` | Add a service to the price list | yes | price list | 201, 401, 403, 409, 422 |
 | PATCH | `/services/{service_id}` | Change a service or its price | yes | price list | 200, 401, 403, 404, 409, 422 |

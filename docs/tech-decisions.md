@@ -81,15 +81,21 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **Cost:** one indexed database lookup per request.
 
 ### Security checks we run
-- **Unit and integration tests** (448): pytest against the real local Postgres, as the limited `app_user` role.
-- **End-to-end probe** (`backend/scripts/e2e_check.py`, 238 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
+- **Unit and integration tests** (550): pytest against the real local Postgres, as the limited `app_user` role.
+- **End-to-end probe** (`backend/scripts/e2e_check.py`, 292 checks): starts its own dev and production servers, uses temporary businesses, hits every endpoint over real HTTP, and fires attack-style input: SQL injection strings, NUL bytes, oversized and malformed bodies, 30 parallel password guesses, cross-business access, CSRF/CORS from a hostile origin, cookie replay after logout, response-time comparison for account enumeration, and production cookie flags. Cleans up after itself.
 - **Bandit** (static scan for insecure code patterns) and **pip-audit** (known-vulnerable dependencies): both clean on 2026-12-17. Neither is installed through `requirements.txt` or run automatically yet.
 - **Rule tests** (`tests/test_code_rules.py`): fail if anyone builds SQL with string formatting, or uses the unsafe `Depends(tenant_db)` instead of `TenantDb`.
 - **Live-server test** (`tests/test_commit_before_response.py`): starts a real server and checks the database the instant each response arrives.
 
 ### Test layout: shared helpers and conftest
 - `tests/helpers.py` builds businesses and users straight in the database (as the table owner) and logs in. `tests/conftest.py` provides the `owner`, `world`, and `client` fixtures. New test files reuse them instead of copying.
-- Every test cleans up the rows it created. 448 tests run in about 90 seconds against the real local Postgres.
+- Every test cleans up the rows it created. 550 tests run in about 110 seconds against the real local Postgres.
+
+### Reminder messages and links (`app/reminder_rules.py`)
+- **Blanks:** a regex finds `{name}` and replaces known names in **one pass** (`re.sub` with a lookup), so values are never scanned again. Anything not in our five blanks is left exactly as typed, and the wording is never passed to `str.format`, `eval`, or a template engine. Saving wording with an unknown blank is refused.
+- **Link:** `https://wa.me/<number>?text=<message>`, with the message percent-encoded (`quote(..., safe="")`). The number is digits only with the country code first and no `+`. A 10-digit number gets the business's country code; a `+` number is trusted; an 11 to 15-digit number is assumed to include a country code; a leading 0 is a local prefix and is dropped; anything shorter gets no link and a plain explanation.
+- **Length:** one guide says WhatsApp limits a prefilled message to about 140 characters, but I found no official confirmation. The default messages are longer than that, so **test on a real phone** and shorten the wording if WhatsApp trims it.
+- **Where reminders come from:** small functions called from the job and customer actions (`sync_confirmation`, `create_warranty_reminder`, `skip_pending`, `skip_pending_for_customer`), inside the same transaction.
 
 ### Time limits and failing cleanly (`app/db.py`, `app/timeouts.py`, `app/main.py`)
 - **Database:** `connect_timeout` 5 s (a new connection gives up), `statement_timeout` 15 s (a runaway query is cancelled by the server), `pool_timeout` 10 s (waiting for a free pooled connection), and `pool_pre_ping` (a dead pooled connection is replaced quietly). All configurable (`DB_CONNECT_TIMEOUT_SECONDS`, `DB_STATEMENT_TIMEOUT_MS`).
@@ -171,6 +177,16 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-17 | Docker for the test database, port 5436 | Keep the Mac's own Postgres untouched |
 | 2026-12-17 | Phone number as the login id, globally unique | Login must find the business from it |
 | 2026-12-17 | First version: signed JWT in a cookie, re-checked in the DB each request | Quick to build, but logout couldn't cancel a copied cookie |
+| 2026-12-20 | Replies are **not handled automatically**: two manual buttons record "customer confirmed" and "customer said STOP". They send nothing | The free option cannot receive replies. A person reads each reply and stays in control. The paid API could later set these from a webhook |
+| 2026-12-20 | Confirming skips the job's pending reminder; moving the visit clears the confirmation and asks again | No need to ask someone who said yes; a new date was never confirmed |
+| 2026-12-20 | STOP is one tap on the reminder and covers every job and reminder of that customer | Make honouring a STOP as easy as possible |
+| 2026-12-18 | WhatsApp reminders are **free click-to-send links** (`wa.me`), not the paid API | Free, no approvals, a person checks every message. The paid API can come later without a redesign |
+| 2026-12-18 | Reminders are created by the action that causes them, in the same transaction, with **no scheduler** | Nothing to run or monitor; a reminder cannot exist for a change that didn't save. It shows once its due date arrives |
+| 2026-12-18 | A unique index: one reminder of each kind per job; rescheduling updates it | Nothing is created or sent twice |
+| 2026-12-18 | Rescheduling after a reminder was sent makes it pending again | The customer must hear the new date |
+| 2026-12-18 | Customers can opt out (`whatsapp_opt_out`); it skips pending reminders and prevents new ones | Respect STOP; a real business must |
+| 2026-12-18 | Reminder wording is owner-editable with a fixed set of blanks, filled in one pass, never evaluated | Gujarati/Hindi wording by the owner, with no way to run code or break the link |
+| 2026-12-18 | Defaults chosen by Claude pending the customer's input: day-before confirmation, warranty reminder 30 days before, English wording | Easy to change in the app; revisit with the customer |
 | 2026-12-18 | Technician pay is a fixed amount per job, different for each technician (customer confirmed) | Already built as `users.job_cut`, copied onto each job |
 | 2026-12-18 | GST deferred: the customer is not registered yet but will be | Avoids building tax lines now; the bill and invoice can be extended later |
 | 2026-12-18 | Payout receipts with permanent history; a mistaken payout is **voided**, not deleted or edited | Real bookkeeping: nothing silently disappears. Replaces the earlier undo-by-job-list endpoint, which had never been released |

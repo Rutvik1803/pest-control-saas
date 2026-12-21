@@ -36,6 +36,7 @@ All entries so far are from 2026-12-17.
 | 24 | One test errored once during a slow run (explained: the laptop was asleep) | Environment, with a real hardening fix | Low |
 | 25 | With the database frozen, a request hung forever | **Real weakness, found by an experiment** | Medium |
 | 26 | Two things in my experiments and checks were wrong | Wrong experiments | Low |
+| 27 | Three of my reminder tests expected the wrong thing | Wrong expectations | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -226,6 +227,15 @@ These came out of testing and are tracked in [security.md](security.md):
 - **The first "database refusing connections" experiment tested nothing.** It requested `/auth/me` with no cookie, which answers 401 *before* touching the database, so "fast" proved nothing. I noticed the answer was a 401 instead of a 503, said so, and redid it with a login attempt, which does need the database: a clean 503 in 0.1 seconds.
 - **A privacy check failed for a silly reason.** It asserted the customer's phone number was not on a payout receipt, but in my script the *business* had been given the same phone number as the customer, and the business phone belongs in the header. The unit test for the same rule passed. Rather than just edit the check, I replaced it with a customer who has a unique phone and address ("Sentinel"), so a match could only come from the receipt.
 **Lesson.** An experiment that can't fail proves nothing: check that it exercises the thing you mean to test (compare with entries 9, 18, and 20). And when a check fails, show the code was right before changing the check.
+
+## 27. Three of my reminder tests expected the wrong thing
+**What we saw.** The first run of the new reminder tests had 3 failures out of 74. In each, the app was right and my test was wrong.
+**Why, each:**
+- **Brace escaping:** I expected `{{date}}` to stay as typed. Our scheme fills any `{known_blank}` it finds, so the inner `{date}` was filled in and the outer braces stayed. There is no escaping, which is simple, consistent, and harmless. I changed the test to check what matters: text that looks like code is never run.
+- **Sorted list:** I read `list[0]` as "the first reminder I made" after adding a second one. The list is sorted by date and the new reminder was earlier. I now look the original up by id.
+- **"Shorter than the lead time":** I used a 24-month warranty with a 365-day lead and expected "due today". 24 months is longer than 365 days. I used a 1-month service.
+**How we fixed it.** Changed the tests, not the code, after checking each against the rule it was meant to prove.
+**Lesson.** Write the rule in one sentence before writing the test, then check the test against the sentence. All three mistakes were me assuming something the rule never said.
 
 ---
 

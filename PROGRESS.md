@@ -42,6 +42,13 @@ Current streak: 1 day
   - **You can see the bill:** `python scripts/sample_bill.py` renders a sample from fake data; a screenshot is in the README (paid bill, Gujarati name, Indian rupee grouping, warranty table, prints on one A4 page).
   - **Decisions recorded:** technician pay is a fixed amount per job, different for each technician (confirmed). GST is deferred: not registered yet, but will be.
   - 448 tests and 238 real-server checks pass. Ten receipt bugs deliberately introduced, all caught.
+- **WhatsApp reminders built** (2026-12-18, free click-to-send, not yet committed). The app never sends anything: it builds a `wa.me` link with the message typed, a person taps Send, then marks it sent.
+  - **Two reminders:** a day-before confirmation and a warranty-expiry reminder (30 days before, changeable). Created by the action that causes them (schedule, reschedule, cancel, complete) in the same transaction, so there is no scheduler to run.
+  - **`GET /reminders`** = Today's reminders, each with the message and the link. **`POST /reminders/{id}/sent | skip | reopen`.** **`GET/PATCH /reminders/settings`** = wording (any language, with blanks like `{customer_name}`), days before expiry, country code.
+  - **Opt-out:** a customer who says STOP is flagged and gets nothing more (`whatsapp_opt_out`). Migration 0008.
+  - 522 tests and 273 real-server checks pass (8 phones pressing "sent" at once: exactly one wins). Thirteen reminder bugs deliberately introduced, all caught.
+  - **Replies are not read by the app** (the free option cannot). Two **manual buttons** record what the owner read in his own WhatsApp: `POST /jobs/{id}/confirm` (customer confirmed; skips that job's reminder; cleared if the visit moves; `GET /jobs?confirmed=false` shows who still needs chasing) and `POST /reminders/{id}/opt-out` (customer said STOP; flags them and skips everything pending). Neither sends anything to the customer. 550 tests and 292 real-server checks pass. Eight more bugs deliberately introduced, all caught.
+  - **Needs your friend:** the Gujarati wording, a decision on the days before expiry, and telling customers at booking that they will get WhatsApp messages (reply STOP to stop). **Test one link on a real phone** to check WhatsApp shows the whole message.
 - Known gaps (in `docs/security.md`): no request size limit, no per-IP rate limit, no 2FA, no password reset, lockout can be abused. Call `revoke_all_sessions` when passwords can be changed.
 - Security hardening added to the schema (composite foreign keys, row-level security, lockout columns, audit log). Security plan by phase is in `docs/security.md`.
 

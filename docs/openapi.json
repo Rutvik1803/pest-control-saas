@@ -306,6 +306,12 @@
             ],
             "title": "Phone",
             "type": "string"
+          },
+          "whatsapp_opt_out": {
+            "default": false,
+            "description": "true = this customer said STOP: they get no WhatsApp reminders.",
+            "title": "Whatsapp Opt Out",
+            "type": "boolean"
           }
         },
         "required": [
@@ -362,6 +368,35 @@
         "title": "CustomerOnBill",
         "type": "object"
       },
+      "CustomerOnReminder": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "whatsapp_opt_out": {
+            "description": "true = this customer said STOP and gets no more reminders.",
+            "title": "Whatsapp Opt Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "whatsapp_opt_out"
+        ],
+        "title": "CustomerOnReminder",
+        "type": "object"
+      },
       "CustomerOut": {
         "properties": {
           "address": {
@@ -413,6 +448,10 @@
           "phone": {
             "title": "Phone",
             "type": "string"
+          },
+          "whatsapp_opt_out": {
+            "title": "Whatsapp Opt Out",
+            "type": "boolean"
           }
         },
         "required": [
@@ -422,6 +461,7 @@
           "address",
           "area",
           "notes",
+          "whatsapp_opt_out",
           "created_at"
         ],
         "title": "CustomerOut",
@@ -489,6 +529,18 @@
               }
             ],
             "title": "Phone"
+          },
+          "whatsapp_opt_out": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "true = no more WhatsApp reminders for this customer.",
+            "title": "Whatsapp Opt Out"
           }
         },
         "title": "CustomerUpdate",
@@ -1853,6 +1905,229 @@
           "total"
         ],
         "title": "QuoteOut",
+        "type": "object"
+      },
+      "ReminderOut": {
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/CustomerOnReminder"
+          },
+          "due_on": {
+            "description": "From this day it shows in 'due'.",
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "enum": [
+              "job_confirmation",
+              "warranty_expiry"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "link_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why there is no link, for example a phone number that is too short.",
+            "title": "Link Problem"
+          },
+          "message": {
+            "description": "The text, with this customer's details filled in. The person can still edit it in WhatsApp.",
+            "title": "Message",
+            "type": "string"
+          },
+          "scheduled_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Date"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "sent",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "whatsapp_link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Open this to get WhatsApp with the message typed. Nothing is sent until a person taps Send.",
+            "title": "Whatsapp Link"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "due_on",
+          "sent_at",
+          "job_id",
+          "scheduled_date",
+          "customer",
+          "message",
+          "whatsapp_link",
+          "link_problem"
+        ],
+        "title": "ReminderOut",
+        "type": "object"
+      },
+      "ReminderSettingsOut": {
+        "properties": {
+          "confirmation_preview": {
+            "description": "The confirmation text with example details, so you can see how it reads.",
+            "title": "Confirmation Preview",
+            "type": "string"
+          },
+          "confirmation_text": {
+            "title": "Confirmation Text",
+            "type": "string"
+          },
+          "country_code": {
+            "title": "Country Code",
+            "type": "string"
+          },
+          "placeholders": {
+            "description": "The blanks you may use in the texts, written like {customer_name}.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Placeholders",
+            "type": "array"
+          },
+          "warranty_lead_days": {
+            "title": "Warranty Lead Days",
+            "type": "integer"
+          },
+          "warranty_preview": {
+            "title": "Warranty Preview",
+            "type": "string"
+          },
+          "warranty_text": {
+            "title": "Warranty Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation_text",
+          "warranty_text",
+          "warranty_lead_days",
+          "country_code",
+          "placeholders",
+          "confirmation_preview",
+          "warranty_preview"
+        ],
+        "title": "ReminderSettingsOut",
+        "type": "object"
+      },
+      "ReminderSettingsUpdate": {
+        "description": "Send only what changes. Send null to go back to the built-in wording or value.",
+        "properties": {
+          "confirmation_text": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Use blanks such as {customer_name}, {date}, {service}.",
+            "title": "Confirmation Text"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Added to 10-digit numbers. India is 91.",
+            "examples": [
+              "91"
+            ],
+            "title": "Country Code"
+          },
+          "warranty_lead_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many days before a warranty ends to remind the customer.",
+            "title": "Warranty Lead Days"
+          },
+          "warranty_text": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warranty Text"
+          }
+        },
+        "title": "ReminderSettingsUpdate",
         "type": "object"
       },
       "ServiceIn": {
@@ -3436,6 +3711,24 @@
             }
           },
           {
+            "description": "true = the customer confirmed the visit, false = not yet",
+            "in": "query",
+            "name": "confirmed",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true = the customer confirmed the visit, false = not yet",
+              "title": "Confirmed"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -3968,6 +4261,98 @@
         ]
       }
     },
+    "/jobs/{job_id}/confirm": {
+      "post": {
+        "description": "Owner or staff. Your friend reads the customer's YES in his own WhatsApp (or hears it on the phone) and taps this to record it. **It sends nothing to the customer.** It also skips the job's pending reminder, because there is no need to ask again. If the visit is later moved to another date, the confirmation is cleared.",
+        "operationId": "confirm_job_jobs__job_id__confirm_post",
+        "parameters": [
+          {
+            "description": "Job id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "Job id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff can manage jobs."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such job (or not yours)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The job is not in a state that allows this."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "The customer confirmed the visit",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
     "/jobs/{job_id}/invoice": {
       "post": {
         "description": "Owner or staff. The job must be completed, and a job gets one invoice. The invoice takes the next number in your sequence (INV-00001, INV-00002, ...) and is unpaid until you record a payment.",
@@ -4057,6 +4442,98 @@
         "summary": "Make the bill for a completed job",
         "tags": [
           "invoices"
+        ]
+      }
+    },
+    "/jobs/{job_id}/unconfirm": {
+      "post": {
+        "description": "Owner or staff. Sends nothing to the customer.",
+        "operationId": "unconfirm_job_jobs__job_id__unconfirm_post",
+        "parameters": [
+          {
+            "description": "Job id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "Job id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff can manage jobs."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such job (or not yours)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The job is not in a state that allows this."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Undo a confirmation recorded by mistake",
+        "tags": [
+          "jobs"
         ]
       }
     },
@@ -5149,6 +5626,707 @@
         ]
       }
     },
+    "/reminders": {
+      "get": {
+        "description": "Owner or staff. By default, the reminders that are **due now and still pending**: the day-before confirmations for tomorrow's visits and the warranty reminders that have come up. Each one has the message and a link that opens WhatsApp with it typed. Use `when=upcoming` to see what is coming, or `status` to see what was already sent.",
+        "operationId": "list_reminders_reminders_get",
+        "parameters": [
+          {
+            "description": "pending (default), sent, skipped, or all",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "sent",
+                    "skipped"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "all",
+                  "type": "string"
+                }
+              ],
+              "default": "pending",
+              "description": "pending (default), sent, skipped, or all",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "due (default): due today or earlier. upcoming: due later.",
+            "in": "query",
+            "name": "when",
+            "required": false,
+            "schema": {
+              "default": "due",
+              "description": "due (default): due today or earlier. upcoming: due later.",
+              "enum": [
+                "due",
+                "upcoming",
+                "all"
+              ],
+              "title": "When",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "job_confirmation",
+                    "warranty_expiry"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReminderOut"
+                  },
+                  "title": "Response List Reminders Reminders Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff handle reminders."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Today's reminders",
+        "tags": [
+          "whatsapp reminders"
+        ]
+      }
+    },
+    "/reminders/settings": {
+      "get": {
+        "description": "Owner or staff. The two messages, how many days before a warranty ends to remind, and the country code. Previews show how each message reads.",
+        "operationId": "get_settings_reminders_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff handle reminders."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Reminder wording and timing",
+        "tags": [
+          "whatsapp reminders"
+        ]
+      },
+      "patch": {
+        "description": "Owner only. Write the messages in any language (Gujarati, Hindi, English). Use blanks such as {customer_name}, {business_name}, {date}, {service}, {expires_on}. Send null to go back to the built-in wording. New wording applies to reminders shown from now on; the lead days apply to warranty reminders created from now on.",
+        "operationId": "change_settings_reminders_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner can change reminder settings."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Change reminder wording and timing",
+        "tags": [
+          "whatsapp reminders"
+        ]
+      }
+    },
+    "/reminders/{reminder_id}": {
+      "get": {
+        "description": "Owner or staff.",
+        "operationId": "get_reminder_reminders__reminder_id__get",
+        "parameters": [
+          {
+            "description": "Reminder id",
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "description": "Reminder id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Reminder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff handle reminders."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such reminder in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "One reminder",
+        "tags": [
+          "whatsapp reminders"
+        ]
+      }
+    },
+    "/reminders/{reminder_id}/opt-out": {
+      "post": {
+        "description": "Owner or staff. Your friend reads a STOP in WhatsApp and taps this once. The customer is flagged, every pending reminder for them is skipped (this one included), and none are created for them again. **It sends nothing to the customer.** A reminder that was already sent stays as history. To undo it, set `whatsapp_opt_out` back to false on the customer.",
+        "operationId": "opt_out_reminders__reminder_id__opt_out_post",
+        "parameters": [
+          {
+            "description": "Reminder id",
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "description": "Reminder id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Reminder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff handle reminders."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such reminder in your business."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "The customer said STOP",
+        "tags": [
+          "whatsapp reminders"
+        ]
+      }
+    },
+    "/reminders/{reminder_id}/reopen": {
+      "post": {
+        "description": "Owner or staff. For a reminder marked sent or skipped by mistake.",
+        "operationId": "reopen_reminders__reminder_id__reopen_post",
+        "parameters": [
+          {
+            "description": "Reminder id",
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "description": "Reminder id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Reminder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff handle reminders."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such reminder in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The reminder is not in a state that allows this."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Put a reminder back to pending",
+        "tags": [
+          "whatsapp reminders"
+        ]
+      }
+    },
+    "/reminders/{reminder_id}/sent": {
+      "post": {
+        "description": "Owner or staff. Marks a pending reminder as sent, after you tapped Send in WhatsApp. Pressing it twice is safe: the second press is refused.",
+        "operationId": "mark_sent_reminders__reminder_id__sent_post",
+        "parameters": [
+          {
+            "description": "Reminder id",
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "description": "Reminder id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Reminder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff handle reminders."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such reminder in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The reminder is not in a state that allows this."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "I sent it",
+        "tags": [
+          "whatsapp reminders"
+        ]
+      }
+    },
+    "/reminders/{reminder_id}/skip": {
+      "post": {
+        "description": "Owner or staff. For when you decide not to send it, for example the customer already confirmed by phone.",
+        "operationId": "skip_reminders__reminder_id__skip_post",
+        "parameters": [
+          {
+            "description": "Reminder id",
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "description": "Reminder id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Reminder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Only the owner and office staff handle reminders."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "No such reminder in your business."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The reminder is not in a state that allows this."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Skip this reminder",
+        "tags": [
+          "whatsapp reminders"
+        ]
+      }
+    },
     "/services": {
       "get": {
         "description": "Owner or staff. Services that are switched off are hidden unless you ask for them.",
@@ -5832,6 +7010,10 @@
     {
       "description": "Owner only: what each technician is owed, paying them for completed jobs, and undoing a mistake.",
       "name": "technician payouts"
+    },
+    {
+      "description": "Today's WhatsApp reminders: open each with the message typed, then mark it sent. Nothing is sent by the app.",
+      "name": "whatsapp reminders"
     },
     {
       "description": "Health checks for monitoring.",

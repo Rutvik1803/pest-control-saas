@@ -34,9 +34,9 @@ Made-up data only. Render your own with `python scripts/sample_bill.py` (in `bac
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest                                   # 448 tests (needs the Docker database up)
+pytest                                   # 550 tests (needs the Docker database up)
                                          # tip: on a laptop, run long test runs as `caffeinate -i pytest` so it cannot sleep mid-run
-python scripts/e2e_check.py              # 238 real-server and attack-style checks, uses temporary data
+python scripts/e2e_check.py              # 292 real-server and attack-style checks, uses temporary data
 pip install pip-audit bandit             # one-time
 pip-audit -r requirements.txt            # known-vulnerable dependencies
 bandit -q -r app                         # insecure code patterns (no output = clean)
