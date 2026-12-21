@@ -18,9 +18,10 @@ export default defineConfig({
     {
       command: '../backend/.venv/bin/python -m uvicorn app.main:app --port 8000',
       cwd: '../backend',
-      // This throwaway server only: the default 20 logins a minute per address is far too low for two browser runs
-      // that deliberately make many wrong guesses. The real limit is covered by the backend's own tests.
-      env: { RATE_LIMIT_LOGIN_PER_MINUTE: '200' },
+      // This throwaway server only: the defaults (20 logins and 600 requests a minute per address) are far too low for
+      // browser runs that deliberately make many wrong guesses and create dozens of records. The real limits are
+      // covered by the backend's own tests (and the real server did answer 429 to these tests, as it should).
+      env: { RATE_LIMIT_LOGIN_PER_MINUTE: '200', RATE_LIMIT_PER_MINUTE: '20000' },
       url: 'http://127.0.0.1:8000/health',
       reuseExistingServer: false,
       timeout: 60_000,

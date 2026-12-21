@@ -17,21 +17,26 @@ function CustomerRow({ customer }: { customer: Customer }) {
   const href = telHref(customer.phone)
   const place = [customer.area, customer.address].filter(Boolean).join(' · ')
   return (
-    <li className="rounded-xl border p-4">
+    <li className="relative rounded-xl border p-4 transition-colors hover:bg-accent/50">
       <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 text-lg font-semibold break-words">{customer.name}</p>
+        <p className="min-w-0 text-lg font-semibold break-words">
+          {/* The whole card is the tap area for this link; the call link below sits above it so it still works. */}
+          <Link to={`/customers/${customer.id}`} className="after:absolute after:inset-0 after:rounded-xl">
+            {customer.name}
+          </Link>
+        </p>
         {customer.whatsapp_opt_out ? (
           <span className="shrink-0 rounded-full bg-warning-soft px-2.5 py-1 text-sm font-medium text-warning">No WhatsApp</span>
         ) : null}
       </div>
       {href ? (
-        <a href={href} aria-label={`Call ${customer.name} on ${customer.phone}`} className="mt-1 inline-flex min-h-11 items-center gap-2 text-base font-medium text-primary underline-offset-4 hover:underline">
+        <a href={href} aria-label={`Call ${customer.name} on ${customer.phone}`} className="relative z-10 mt-1 inline-flex min-h-11 items-center gap-2 text-base font-medium text-primary underline-offset-4 hover:underline">
           <Phone aria-hidden className="size-4" />
           {customer.phone}
         </a>
-      ) : (
+      ) : customer.phone ? (
         <p className="mt-1 text-base">{customer.phone}</p>
-      )}
+      ) : null}
       {place ? <p className="line-clamp-2 text-base break-words text-muted-foreground">{place}</p> : null}
     </li>
   )

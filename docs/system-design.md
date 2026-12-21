@@ -253,6 +253,16 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: one customer ✅
+```
+/customers/:id  --GET /customers/:id-->  details (phone call link, area, address, private notes)   [404: "not found", same for another business's customer]
+                --PATCH {whatsapp_opt_out}-->  WhatsApp on/off (the server skips waiting reminders when turned off)
+                --GET /warranties?customer_id=-->  Warranties (Active / Ending soon / Ended, days left)
+                --GET /jobs?customer_id=-->  Visits (newest first, quotes on top)
+/customers/:id/edit --PATCH only the changed fields--> back to the page with "Saved."   (duplicate-phone warning if the number was changed)
+```
+Warranties and Visits load separately, so one failing never hides the rest.
+
 ### Frontend: customers ✅
 ```
 Customers --GET /api/customers?q=&offset=&limit=50--> list (name, call link, place, "No WhatsApp"), 50 at a time, "Show more"

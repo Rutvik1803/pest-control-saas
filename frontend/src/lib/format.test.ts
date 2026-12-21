@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { count, formatLongDate, formatRupees } from './format'
+import { count, formatLongDate, formatRupees, formatShortDate, warrantyTimeLeft } from './format'
 
 describe('rupees', () => {
   it.each([
@@ -57,5 +57,26 @@ describe('counting words', () => {
     expect(count(2, 'job')).toBe('2 jobs')
     expect(count(1, 'warranty', 'warranties')).toBe('1 warranty')
     expect(count(2, 'warranty', 'warranties')).toBe('2 warranties')
+  })
+})
+
+describe('short dates', () => {
+  it('writes a calendar date briefly, on the right day', () => {
+    expect(formatShortDate('2028-03-12')).toBe('12 Mar 2028')
+    expect(formatShortDate('2026-12-01')).toBe('1 Dec 2026')
+    expect(formatShortDate('2028-02-29')).toBe('29 Feb 2028')
+  })
+  it('returns what it was given when it is not a real date', () => {
+    expect(formatShortDate('2026-02-30')).toBe('2026-02-30')
+    expect(formatShortDate('')).toBe('')
+    expect(formatShortDate('12/03/2028')).toBe('12/03/2028')
+  })
+})
+
+describe('warranty time left', () => {
+  it.each([
+    [420, '420 days left'], [2, '2 days left'], [1, '1 day left'], [0, 'ends today'], [-1, 'ended 1 day ago'], [-30, 'ended 30 days ago'],
+  ])('%i is "%s"', (days, words) => {
+    expect(warrantyTimeLeft(days)).toBe(words)
   })
 })

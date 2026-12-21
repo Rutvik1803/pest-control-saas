@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { usePageTitle } from '@/lib/usePageTitle'
 
 import { fetchOverview, type Overview } from './api'
-import { count, formatLongDate, formatRupees } from './format'
+import { count, formatLongDate, formatRupees } from '@/lib/format'
 
 type Tone = 'danger' | 'warning' | 'info' | 'calm'
 

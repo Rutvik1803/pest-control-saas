@@ -59,7 +59,22 @@ describe('the customer list', () => {
     expect(first).toHaveTextContent('Satellite · 12 Shyamal Society')
     expect(first).not.toHaveTextContent('No WhatsApp')
     expect(items()[1]).toHaveTextContent('No WhatsApp')
-    expect(within(items()[1]!).getByRole('link')).toHaveAttribute('href', 'tel:+919000000001')
+    expect(within(items()[1]!).getByRole('link', { name: /^Call/ })).toHaveAttribute('href', 'tel:+919000000001')
+  })
+
+  it('opens the customer\'s own page from the name', async () => {
+    mockList.mockResolvedValue([customer(42, { name: 'Mehul Shah' })])
+    show()
+    const link = await screen.findByRole('link', { name: 'Mehul Shah' })
+    expect(link).toHaveAttribute('href', '/customers/42')
+  })
+
+  it('shows an erased customer without an empty phone line, and not as a call link', async () => {
+    mockList.mockResolvedValue([customer(3, { name: 'Erased customer #3', phone: '' })])
+    show()
+    const row = (await screen.findByText('Erased customer #3')).closest('li')!
+    expect(within(row).queryByRole('link', { name: /^Call/ })).toBeNull()
+    expect(row.querySelectorAll('p')).toHaveLength(1) // just the name
   })
 
   it('never shows the private notes in the list', async () => {
@@ -75,7 +90,7 @@ describe('the customer list', () => {
     expect(await screen.findByText('<img src=x onerror="window.__pwned=1">')).toBeInTheDocument()
     expect(screen.getByText(/<b>bold<\/b>/)).toBeInTheDocument()
     expect(document.querySelector('main img, li img')).toBeNull()
-    expect(within(items()[0]!).queryByRole('link')).toBeNull() // not a plain number: no call link
+    expect(within(items()[0]!).queryByRole('link', { name: /^Call/ })).toBeNull() // not a plain number: no call link
     expect(items()[0]).toHaveTextContent('javascript:alert(1)')
   })
 

@@ -35,5 +35,27 @@ export async function made(reply: Promise<Reply>, expected: number): Promise<Rep
   return r.json
 }
 
-/** A phone number that is almost certainly new in the test database. */
-export const freshPhone = () => `9${String(Date.now() + Math.floor(Math.random() * 1000)).slice(-9)}`
+let phoneCounter = 0
+/**
+ * A phone number that is new in the test database, and never repeats within a run: six digits from the clock plus a
+ * counter. (An earlier version added a random number, which could in rare cases give two customers the same number.)
+ */
+export const freshPhone = () => `9${String(Date.now()).slice(-6)}${String(++phoneCounter % 1000).padStart(3, '0')}`
+
+/** The technician (a separate browser profile, as on their own phone) marks a job done. */
+export async function completeAsTechnician(browser: import('@playwright/test').Browser, jobId: number) {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const { phone, password } = acct('T')
+  await page.goto('http://localhost:5173/login')
+  await page.getByLabel('Phone number').fill(phone)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL((url) => url.pathname !== '/login')
+  await made(api(page, 'POST', `/my/jobs/${jobId}/complete`, {}), 200)
+  await context.close()
+}
+
+/** "2028-01-10" the way the screen writes it: "10 Jan 2028". */
+export const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+export const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)

@@ -140,6 +140,10 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **Customers are protected end to end, proven on the real backend through the screen:** another business's customers never appear in the list or search, and asking for one by id gives the same 404 as a customer that does not exist (editing it too); a technician is steered away and the server refuses both reading and adding (403); staff can add.
 - [x] **Customer data is treated as hostile text.** A name like `<img src=x onerror=...>` or an address like `<script>` is stored and shown as plain text, in the list, after a reload, with no script running; search text such as `'; DROP TABLE customers; --` and a lone `%` is harmless (a lone `%` finds only names that contain a percent sign). The server also refuses NUL characters, over-long text and bad phone numbers with a 422 (never a 500).
 - [x] **Private notes stay private:** the list never renders the notes, and the form says only the office sees them.
+- [x] **A customer's page is protected like the list, proven on the real backend through the screen:** another business's customer shows "not found" on both the page and the edit page, with none of their details anywhere, and their warranties and jobs come back empty; a technician is steered away and the server refuses reading, editing, warranties and jobs for a customer (403).
+- [x] **Edits cannot clobber other people's changes** (only changed fields are sent), and the server refuses bad edits itself (NUL characters, empty or over-long names, bad phones, an empty edit, clearing the phone, an impossible id) with 422, never a crash.
+- [x] **Erased customers stay erased on screen:** the name, area, address and notes are really gone from the page and no edit is offered; the server also refuses an edit (409).
+- [x] **Addresses are validated before use:** a customer number in the address bar must be a plain positive whole number or nothing is requested.
 - [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
 - [x] Clear all cached customer data when the session ends (done in step 6).
 

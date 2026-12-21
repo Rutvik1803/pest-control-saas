@@ -28,3 +28,22 @@ export function formatLongDate(isoDate: string): string {
 export function count(n: number, singular: string, plural = `${singular}s`): string {
   return `${n} ${n === 1 ? singular : plural}`
 }
+
+/** "2028-03-12" -> "12 Mar 2028", on the right day for anyone (a calendar date, not a moment). */
+export function formatShortDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate)
+  if (!match) return isoDate
+  const [, y, m, d] = match.map(Number) as [number, number, number, number]
+  const date = new Date(Date.UTC(y, m - 1, d))
+  if (Number.isNaN(date.getTime()) || date.getUTCDate() !== d) return isoDate
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
+}
+
+/** How long a warranty has left, in plain words: "ends today", "1 day left", "ended 3 days ago". */
+export function warrantyTimeLeft(daysLeft: number): string {
+  if (daysLeft === 0) return 'ends today'
+  if (daysLeft === 1) return '1 day left'
+  if (daysLeft > 1) return `${daysLeft} days left`
+  const ago = -daysLeft
+  return ago === 1 ? 'ended 1 day ago' : `ended ${ago} days ago`
+}

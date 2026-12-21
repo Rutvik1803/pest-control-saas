@@ -26,10 +26,11 @@ test.describe('the customer list', () => {
     await page.goto('/customers')
     await expect(rows(page)).toHaveCount(3)
     expect(await noSideways(page)).toBeLessThanOrEqual(0)
-    const boxes = await page.getByRole('main').locator('a, button, input').evaluateAll((els) =>
+    // A customer's name is a link whose tap area is the whole card, so measure the card; everything else measures itself.
+    const boxes = await page.getByRole('main').locator('li, a:not(li a[href^="/customers/"]), button, input').evaluateAll((els) =>
       els.map((el) => ({ name: (el.textContent || el.getAttribute('aria-label') || el.getAttribute('type') || '').trim().slice(0, 30), h: Math.round(el.getBoundingClientRect().height), w: Math.round(el.getBoundingClientRect().width) })),
     )
-    expect(boxes.length).toBeGreaterThanOrEqual(5)
+    expect(boxes.length).toBeGreaterThanOrEqual(8)
     for (const b of boxes) expect(Math.min(b.h, b.w), JSON.stringify(b)).toBeGreaterThanOrEqual(44)
     const size = await search(page).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
     expect(size).toBeGreaterThanOrEqual(16) // a phone will not zoom in when the box is tapped
@@ -120,7 +121,7 @@ test.describe('the customer list', () => {
     await expect(rows(page).first()).toContainText('<img src=x onerror="window.__pwned=1">')
     await expect(rows(page).first()).toContainText('<script>window.__pwned=2</script>')
     expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
-    await expect(rows(page).first().getByRole('link')).toHaveCount(0)
+    await expect(rows(page).first().getByRole('link', { name: /^Call/ })).toHaveCount(0)
     await expect(page.locator('main img')).toHaveCount(0)
   })
 })
@@ -157,6 +158,7 @@ test.describe('adding a customer', () => {
     expect(session.customerPosts).toEqual([{ name: 'Kiran Joshi', phone: '9876512345', area: 'Thaltej', address: '', notes: 'Prefers mornings', whatsapp_opt_out: false }])
     expect(await scan(page)).toEqual([])
     await page.reload() // the notice is one-time
+    await expect(rows(page).filter({ hasText: 'Kiran Joshi' })).toBeVisible() // wait for the page: "absent" proves nothing before it has drawn
     await expect(page.getByText('Added Kiran Joshi.')).toHaveCount(0)
   })
 

@@ -52,6 +52,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 40 | Five slips in my own test setup (fixtures, timing, equivalent mutants) | Wrong tests | Low |
 | 41 | I repeated the `beforeEach` mistake from entry 37, so I made it a rule | Repeated mistake | Low |
 | 42 | Small catches building Customers (a real duplicate warning, two same-named buttons, races) | Mixed | Low |
+| 43 | My bug-planting harness judged by searching output text, and a test asserted "absent" before the page had drawn | **Weak checks found by a not-caught result** | Medium |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -346,6 +347,20 @@ These came out of testing and are tracked in [security.md](security.md):
 - **Two buttons with the same name.** The search box's X and the "nothing matched" message both said "Clear search". Two identical names confuse screen-reader users and tests alike. The message button now says "Show all customers", which also says what it does.
 - **Two more timing races in my own tests**, both of the form "do the next thing before the last one finished": typing into the search box before the page had returned to the list, and (earlier in the project) loading a page before sign-in completed. The fix is the same: wait for the thing you depend on.
 - **Three planted bugs did not compile** (removing a line left an unused variable), so the harness reported them as invalid instead of "caught". I redid them in forms that compile. Of 17 real experiments, all 17 were then caught: no debounce, no Show more, Show more after a short page, notes shown in the list, a call link from any text, no duplicate warning, a partial number counted as a duplicate, the phone not cleaned, names of any length, control characters allowed, the list not refreshed after adding, opt-out never saved, double submit, server field reasons dropped, small text on tablets, a search that cannot be cancelled, technicians allowed into the screens.
+
+## 43. A not-caught result exposed two weak checks of mine
+**What we saw.** Planting 18 bugs in the customer page, two (D7 and D16) came back "not caught". I did not accept that or write them off.
+**D7 was caught all along; my detector was weak.** Run by hand, it broke seven tests. The harness decided "caught" by looking for the words "failed", "FAIL" or "×" in the last 25 lines of output, and with many failures those lines can be just a dump of page HTML. **Fix:** the harness now uses the test command's exit code, the one signal that cannot be fooled. I then re-ran all 18 with it. I also checked the earlier rounds: a "caught" from the old method could only be false if a passing run printed those words, and no test title selected in those rounds contains them, so they stand.
+**D16 was genuinely not caught, by a vacuous browser test.** "Saved." coming back after a reload should fail a test, but the test asserted the notice was *absent* right after `reload()`, while the page was still on "Checking your sign-in…". Absent means nothing before the page has drawn. The unit test caught the bug; the browser test passed for the wrong reason. **Fix:** wait for the page to render, then assert absence. The same slip existed in step 9's "Added …" notice test. Both fixed, and both planted-bug twins are now caught.
+**Lesson.** "Not caught" is information, not a nuisance: it was a weak tool once and a weak test once. And never assert absence without first proving the page has rendered.
+
+### Smaller things this step
+- **One intermittent real-backend failure** (1 of about 7 full runs; 40 isolated repeats and 3 more full runs were clean). I could not reproduce it, so I am not claiming a cause. The only plausible source I could find was my random phone generator, which could rarely give two customers the same number; it now uses a counter and cannot repeat in a run. Failure traces are kept, so if it returns it will be diagnosable.
+- **The laptop went to sleep mid-run** (one real test "took 9.3 minutes"), as in entry 24. Long runs now use `caffeinate -i`.
+- **The real server answered 429 to my tests** (the general limit of 600 requests a minute per address), because they create dozens of records. The limit works; for the throwaway test server only it is raised.
+- **The erased-customer test exposed a screen that could not work:** an erased customer has no phone, so the form could never be saved. Instead of bending the test, the screens now recognise erased customers and say so.
+- **Wrong kind name in a test** (`confirmation` instead of `job_confirmation`), and **two tests that matched too loosely** (a case-insensitive text match that also hit a label; a lone "the link" when a row now has two links).
+- **19 of 19 planted bugs caught** (an edit sending every field, an emptied field sent as text, spaces counted as changes, a customer told they duplicate themselves, duplicates looked for when the phone is unchanged, Save on before any change, "abc"/"1e5" accepted as an id, the WhatsApp button sending the wrong value, the list not refreshed, an erased customer offered Edit and WhatsApp, visits oldest first, a wrong "days left", the call link under the card's tap area, only the name tappable, "Saved." returning on reload, stale data after an edit, the notes label losing "only the office sees these", and the list's "Added" notice returning on reload).
 
 ---
 
