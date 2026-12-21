@@ -16,6 +16,10 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
+    /* Import from "@/..." instead of long relative paths */
+    "baseUrl": ".",
+    "paths": { "@/*": ["./src/*"] },
+
     /* Strictness: catch mistakes at build time */
     "strict": true,
     "noUncheckedIndexedAccess": true,

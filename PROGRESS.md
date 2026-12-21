@@ -18,7 +18,8 @@ Current streak: 1 day
 - Decisions: same repo (`frontend/`), REST (no GraphQL), shadcn/ui + Tailwind, TanStack Query, English only. The 28-step build list was agreed in chat.
 - **Step 1 done:** Vite + React + TypeScript project runs (`npm run dev`), builds, lints; strict TypeScript; install scripts disabled; `npm audit` 0 vulnerabilities. Not yet committed.
 - **Step 2 done:** the app talks to the API through a dev proxy (`/api`, one site, so the cookie and the Origin check work); types are generated from `docs/openapi.json` and the client is type-checked against them (`npm run api:types`, `npm run api:check`); every failure becomes one friendly, safe error message. Checked with a real backend: `/api/health` 200, `/api/auth/me` 401, wrong-password login 401, foreign Origin 403. A deliberate wrong path and wrong body both fail the build. TypeScript pinned to 5.9.3 (the generator needs 5.x; problems-and-fixes 32). Not yet committed.
-- **Next: step 3** (design tokens, Tailwind + shadcn/ui setup, and the responsive layout shell).
+- **Step 3 done** (not yet committed): Tailwind v4 + shadcn/ui (reviewed what it added; ejected its CLI dependency, 224 to 90 packages), design tokens (green theme, status colours, 44 px tap targets, contrast measured against WCAG AA), self-hosted font, and the responsive shell: bottom tab bar on phones, side menu on tablets, skip link, role-ready nav lists. Router 7.18.8 (8 needs Node 22). Checked in screenshots at 390, 360, 820 and 1280 px. Build, lint, typecheck, audit clean. **Heads-up:** your Node 20 reached end of life on 30 April 2026; upgrading to Node 22/24 LTS is recommended before production.
+- **Next: step 4** (test setup: Vitest for components and the error mapping, Playwright at phone and tablet sizes with accessibility checks, and the first frontend docs section).
 
 ## Where we stopped
 - His answers (including follow-ups) are in `docs/friend-answers.md`.

@@ -42,6 +42,8 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 30 | My bug-planting harness silently did nothing (zsh) | Wrong experiment | Low |
 | 31 | The new rate limit stopped my own script (it works) | Proof by accident | Low |
 | 32 | The type generator refused TypeScript 7 | Tool version conflict | Low |
+| 33 | shadcn's setup quietly added the whole CLI as a dependency | Supply chain | Medium |
+| 34 | Four small catches while building the layout (screenshot, dark mode, contrast, router) | Wrong measurement, side effects | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -264,6 +266,19 @@ These came out of testing and are tracked in [security.md](security.md):
 **How we fixed it.** Pinned TypeScript to 5.9.3 (the last 5.x). Its main benefit in 7 is speed, which does not matter for an app this size. Build, lint, type generation and a deliberate-mistake test all pass.
 **What stops it coming back.** The version is pinned exactly in the lockfile, and the reason is in tech-decisions.
 **Lesson.** When a package manager refuses, read why before forcing. A peer-dependency error is usually a real warning, and "newest" is not always "most compatible".
+
+## 33. shadcn's setup quietly added its whole command-line tool as a dependency
+**What we saw.** After `shadcn init` I reviewed the diff, as promised. Two things stood out: a helper file importing `cn` from an npm package named `cn`, and `shadcn` itself listed as a runtime dependency. The production dependency tree had grown to 224 top-level packages (a ~1,000-line tree) for what is only a button and a CSS file.
+**Why.** The new CLI wires the generated CSS to a file inside its own package, so it must stay installed. The `cn` package is real: published by the shadcn maintainer from the shadcn-ui organisation. I checked the repository, maintainer and contents instead of assuming either way.
+**How we fixed it.** Kept `cn` (first-party), ran `shadcn eject`, which copies that CSS into our file and removes the dependency: 224 to 90 top-level packages, audit clean. Also moved build-only packages (Tailwind, animation CSS) to devDependencies so they cannot be mistaken for shipped code.
+**What stops it coming back.** The pinned CLI version, the rule "read every file and package a generator adds before committing", and the lockfile diff in review.
+**Lesson.** Generators save time but also decide your dependencies for you. Look at the dependency list after running one, not only the code it wrote.
+
+## 34. Four small catches while building the layout
+- **My phone screenshot was wrong, not the app.** The first phone image showed a cut-off button and a missing tab. Headless Chrome will not make a window narrower than about 500 px, so it drew 500 px and cropped to 390. I rendered the app inside a true 390 px and 360 px frame instead and it was correct. Lesson: when a result looks wrong, check the measuring tool before the thing measured (entries 23, 29).
+- **Deleting the dark-mode rule changed behaviour.** Without it Tailwind follows the phone's own dark setting, while our colours are light-only, so some components would have looked broken for anyone with a dark phone. I restored it tied to a `.dark` class nothing sets.
+- **Contrast I could only judge by eye.** I computed the real contrast ratios and two failed AA (error text on soft red 4.14, input border 2.47). Fixed to 4.9 and 3.35.
+- **A package manager refusal was correct.** react-router 8 needs Node 22.22+; our setting `engine-strict` blocked it. I used 7.18.8 and noticed in passing that Node 20 itself went end of life on 30 April 2026.
 
 ---
 

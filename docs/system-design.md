@@ -253,6 +253,9 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: layout on phones and tablets 🚧
+One shell (`AppShell`) wraps every signed-in screen and adapts to the screen: **phone** = slim top bar plus a bottom bar of five big tabs (Home, Customers, Jobs, Money, More), kept clear of the phone's home indicator; **tablet and wider (768 px+)** = a side menu on the left and no bottom bar. Content is capped at a readable width. Owner and staff share five tabs (everything else sits under More); **technicians get only Today and Account** (`src/app/nav.ts`, wired to roles at sign-in, step 6). Accessibility basics are in the shell: a "Skip to content" link, labelled navigation landmarks, the current page marked for screen readers, visible focus rings, and 44 px minimum targets. Checked at 390 px and 360 px phone widths, 820 px tablet and 1280 px desktop.
+
 ### Finishing the backend: lookups, photos, privacy, operations ✅
 - **Warranty lookup** (`GET /warranties`): replaces the diary. Search by name, phone, area or address, filter covered / expiring / expired, with the days left and soonest-first ordering for expiring ones.
 - **Overview** (`GET /overview`): the counts a morning screen needs (jobs today and tomorrow, overdue, tomorrow's unconfirmed visits, completed but not billed, unpaid bills and total, reminders due, warranties expiring). What technicians are owed appears for the owner only; for staff it is `null`.

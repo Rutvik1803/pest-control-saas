@@ -1,28 +1,22 @@
-import { useEffect, useState } from 'react'
+import { Route, Routes } from 'react-router'
 
-import { client, unwrap } from './api/client'
+import { AppShell } from '@/app/AppShell'
+import { officeNav } from '@/app/nav'
+import { Home } from '@/pages/Home'
+import { Placeholder } from '@/pages/Placeholder'
 
-// TEMPORARY (removed in step 5): proves the app can reach the API through the dev proxy,
-// and shows how an expected "not signed in" answer turns into a friendly message.
+// Role-based navigation and sign-in guards arrive in steps 5 and 6. For now the office layout is shown.
 export default function App() {
-  const [health, setHealth] = useState('checking...')
-  const [me, setMe] = useState('checking...')
-
-  useEffect(() => {
-    unwrap(client.GET('/health'))
-      .then((r) => setHealth(`reachable (${JSON.stringify(r)})`))
-      .catch((e: Error) => setHealth(`problem: ${e.message}`))
-    unwrap(client.GET('/auth/me'))
-      .then(() => setMe('signed in'))
-      .catch((e: Error) => setMe(`${e.message}`))
-  }, [])
-
   return (
-    <main style={{ padding: '1.5rem' }}>
-      <h1>Pest Control</h1>
-      <p>The app is being built. Login arrives in step 5.</p>
-      <p>API: {health}</p>
-      <p>Session: {me}</p>
-    </main>
+    <Routes>
+      <Route element={<AppShell items={officeNav} />}>
+        <Route index element={<Home />} />
+        <Route path="customers" element={<Placeholder title="Customers" step="step 9" />} />
+        <Route path="jobs" element={<Placeholder title="Jobs" step="step 12" />} />
+        <Route path="money" element={<Placeholder title="Money" step="step 17" />} />
+        <Route path="more" element={<Placeholder title="More" step="step 20" />} />
+        <Route path="*" element={<Placeholder title="Page not found" step="no step (this address does not exist)" />} />
+      </Route>
+    </Routes>
   )
 }

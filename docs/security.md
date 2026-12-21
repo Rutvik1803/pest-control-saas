@@ -119,6 +119,9 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **Errors never leak detail.** Server errors show a fixed sentence; only the backend's own plain 4xx messages are shown (`frontend/src/api/errors.ts`).
 - [x] **Install scripts off, exact versions, audit clean** (`frontend/.npmrc`, lockfile, `npm audit`). `.env` files are git-ignored; only public values may use a `VITE_` name.
 - [x] **Typed calls against the real API spec.** A wrong path or body fails the build; a stale type file fails `npm run api:check`.
+- [x] **Third-party UI code is reviewed before it is committed.** shadcn's CLI adds source and packages; the first run added an obscure-looking helper package (checked: first-party) and the CLI itself as a runtime dependency (removed with `shadcn eject`, 224 to 90 packages). Only the official registry is used.
+- [x] **No third-party requests from the app.** The font is bundled, so no font CDN sees our users and the CSP can stay tight.
+- [ ] **Upgrade the development machine from Node 20 (end of life since 30 April 2026) to Node 22/24 LTS** before building anything for production.
 - [ ] No `dangerouslySetInnerHTML`, enforced by a lint rule (when the first screens exist).
 - [ ] Strict Content-Security-Policy on the shipped app.
 - [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
