@@ -253,6 +253,14 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: price list and quotes ✅
+```
+Price list --GET /services (--include_inactive)-->  A to Z; owner: Add / Edit  --POST / PATCH (only changed fields)--> list refreshed
+Quote calculator:  choose service + area (1 to 20 lines) --(400 ms pause, cancel stale)--> POST /quotes/calculate {service_id, area_sqft as exact text}
+                   <-- lines, total (the server's rounding); owner + chosen technician: pay and "you keep"
+```
+The same server maths prices a job when it is created, so a quote and the job made from it cannot disagree. A rate change affects only quotes made from then on. Owner and staff can quote; only the owner changes prices or sees technician pay; technicians see none of it.
+
 ### Frontend: one customer ✅
 ```
 /customers/:id  --GET /customers/:id-->  details (phone call link, area, address, private notes)   [404: "not found", same for another business's customer]

@@ -53,6 +53,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 41 | I repeated the `beforeEach` mistake from entry 37, so I made it a rule | Repeated mistake | Low |
 | 42 | Small catches building Customers (a real duplicate warning, two same-named buttons, races) | Mixed | Low |
 | 43 | My bug-planting harness judged by searching output text, and a test asserted "absent" before the page had drawn | **Weak checks found by a not-caught result** | Medium |
+| 44 | Faded "old price" text failed the contrast rules, in a state my scans never visited | **Real accessibility bug** | Medium |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -361,6 +362,20 @@ These came out of testing and are tracked in [security.md](security.md):
 - **The erased-customer test exposed a screen that could not work:** an erased customer has no phone, so the form could never be saved. Instead of bending the test, the screens now recognise erased customers and say so.
 - **Wrong kind name in a test** (`confirmation` instead of `job_confirmation`), and **two tests that matched too loosely** (a case-insensitive text match that also hit a label; a lone "the link" when a row now has two links).
 - **19 of 19 planted bugs caught** (an edit sending every field, an emptied field sent as text, spaces counted as changes, a customer told they duplicate themselves, duplicates looked for when the phone is unchanged, Save on before any change, "abc"/"1e5" accepted as an id, the WhatsApp button sending the wrong value, the list not refreshed, an erased customer offered Edit and WhatsApp, visits oldest first, a wrong "days left", the call link under the card's tap area, only the name tappable, "Saved." returning on reload, stale data after an edit, the notes label losing "only the office sees these", and the list's "Added" notice returning on reload).
+
+## 44. Faded text failed the contrast rules, in a state my scans never visited
+**What we saw.** The accessibility scan of the technician-pay test failed with a colour-contrast violation, in a state I had not meant to test: the moment after the owner clears the technician choice, while the new price is still loading.
+**Why.** While the next price is worked out I kept the old one on screen and showed it faded (60% opacity) so people would not trust it. Faded text fails the minimum contrast, so for that moment a person with low vision could not read the price properly. The customer list (step 9) did exactly the same while a search loads. My scans had only ever run on settled screens, so neither was caught.
+**How we fixed it.** Text stays at full contrast. "Updating…" (or "Searching…") is said in words next to it, and the section is marked busy for screen readers. Then I added scans taken **during** loading (a deliberately delayed server answer) for both screens, and a planted bug that removes the words, so this cannot slip back.
+**Lesson.** Accessibility is not only a settled-state property. Scan the in-between states too (loading, updating, error), and say a state in words, not only by fading or colour.
+
+### Smaller things this step
+- **An equivalent mutant with two guards.** "Staff are offered the technician choice" was not caught by my first bug, but the reason was good: the screen checks the role *and* the team list is only requested for the owner, so removing one guard changed nothing. I removed both and the tests caught it. Defence in depth means one planted bug is not enough to test it.
+- **Three experiments that did not compile** (a removed line left an unused variable), redone in compiling forms; the harness reports these as invalid, not caught.
+- **macOS quirk in my keyboard tests:** an arrow key on a focused drop-down opens it instead of changing it. The tests now choose the option directly and use the keyboard for the rest. A second test focused nothing before pressing Tab (selecting an option does not move focus).
+- **Test selectors too loose again:** two "status" regions while a list loads, and a hostile-name search that matched the other screen size's service too. Both now filter on what they mean.
+- **The suite is now two screens bigger, and a long real run needs `caffeinate`** (the laptop slept once earlier).
+- **20 of 20 planted bugs caught** (a third decimal accepted, a rate above 1,000 accepted, a 1,200-month warranty, "2.5" counted as a price change, the price-change note shown when nothing changed, staff offered Add and Edit, staff allowed on the add page, staff offered the technician choice, technician pay shown to staff, stale pay after clearing the choice, an area of 500,000 accepted, a bad area sent to the server, the screen adding lines up itself, no pause before asking, no cancelling of slow requests, the price list not refreshed after adding, nothing saying "updating", small drop-down text, a duplicate name not shown under the name, switched-off services not editable).
 
 ---
 

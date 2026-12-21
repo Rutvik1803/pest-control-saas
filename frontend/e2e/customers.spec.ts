@@ -53,6 +53,17 @@ test.describe('the customer list', () => {
     await expect(rows(page).first()).toContainText('Ravi Desai')
   })
 
+  test('while a search is loading, the old results stay fully readable and it says it is searching', async ({ page, session }) => {
+    await page.goto('/customers')
+    await expect(rows(page)).toHaveCount(3)
+    session.customersDelayMs = 2500
+    await search(page).fill('mehul')
+    await expect(page.getByText('Searching…')).toBeVisible()
+    expect(await scan(page)).toEqual([]) // no faded text: the contrast rules hold while searching too
+    await expect(rows(page)).toHaveCount(1, { timeout: 8000 })
+    await expect(page.getByText('Searching…')).toHaveCount(0)
+  })
+
   test('says nothing matched, offers everyone again, and the clear button empties the box', async ({ page }) => {
     await page.goto('/customers')
     await search(page).fill('zzzz')

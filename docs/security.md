@@ -144,6 +144,11 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **Edits cannot clobber other people's changes** (only changed fields are sent), and the server refuses bad edits itself (NUL characters, empty or over-long names, bad phones, an empty edit, clearing the phone, an impossible id) with 422, never a crash.
 - [x] **Erased customers stay erased on screen:** the name, area, address and notes are really gone from the page and no edit is offered; the server also refuses an edit (409).
 - [x] **Addresses are validated before use:** a customer number in the address bar must be a plain positive whole number or nothing is requested.
+- [x] **Prices are for the office, and only the owner changes them, proven on the real backend through the screens:** staff see the list read-only (no Add or Edit), are steered away from the add and edit pages, and the server refuses their create and change (403); a technician never sees prices (steered away, and the server refuses the list and the calculator with 403).
+- [x] **Technician pay never reaches staff:** the choice is not offered to them, the team list is never requested for them, a hand-made request for pay gets 403 with no pay in the answer, and the screen would not draw it even if it arrived. Staff also cannot list the team (403).
+- [x] **The screen cannot disagree with the bill:** it never calculates a price, so the number the customer is told is the number the server will put on the job. Rates and areas are exact text; the server refuses bad ones itself (over 1,000, negative, a third decimal, NUL characters, blank names, a warranty over 120 months, an area of 0 or over 50,000, more than 20 lines, unknown services) with 422/404, never a crash.
+- [x] **Another business's price list is invisible and untouchable:** its services never appear, and editing or quoting one gives 404.
+- [x] **Rate changes are on the record** (who, old price, new price) and cannot rewrite history: existing jobs keep their price.
 - [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
 - [x] Clear all cached customer data when the session ends (done in step 6).
 

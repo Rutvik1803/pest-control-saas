@@ -32,6 +32,17 @@ export const customer = (n: number, over: Partial<FakeCustomer> = {}): FakeCusto
 export type FakeWarranty = { customer: { id: number; name: string; phone: string; area: string | null; address: string | null }; job_id: number; completed_at: string | null; service_name: string; area_sqft: string; warranty_months: number; warranty_ends_on: string; days_left: number; status: 'active' | 'expiring' | 'expired' }
 export type FakeJob = { id: number; status: 'quoted' | 'scheduled' | 'completed' | 'cancelled'; scheduled_date: string | null; customer: { id: number; name: string; phone: string; area: string | null }; technician: { id: number; name: string } | null; total_amount: string; customer_confirmed: boolean; created_at: string }
 
+export type FakeService = { id: number; name: string; pest_type: 'cockroach' | 'termite' | 'rodent' | 'other'; rate_per_sqft: string; warranty_months: number; is_active: boolean }
+export const SAMPLE_SERVICES: FakeService[] = [
+  { id: 1, name: 'Cockroach - drilling', pest_type: 'cockroach', rate_per_sqft: '2.50', warranty_months: 24, is_active: true },
+  { id: 2, name: 'Termite - drilling', pest_type: 'termite', rate_per_sqft: '12.00', warranty_months: 60, is_active: true },
+  { id: 3, name: 'Gel (old)', pest_type: 'cockroach', rate_per_sqft: '1.25', warranty_months: 0, is_active: false },
+]
+
+/** Whole hundredths from "2.50" (the fake server's own exact arithmetic: no floating point). */
+const hundredths = (text: string) => { const [w = '0', f = ''] = text.split('.'); return BigInt(w) * 100n + BigInt(f.padEnd(2, '0')) }
+const asText = (v: bigint) => `${v / 100n}.${String(v % 100n).padStart(2, '0')}`
+
 export const SAMPLE_CUSTOMERS: FakeCustomer[] = [
   customer(1, { name: 'Asha Patel', phone: '9876500001', area: 'Bopal', address: '4, Lake View, Bopal' }),
   customer(2, { name: 'Mehul Shah', phone: '9876500002', area: 'Satellite', address: '12, Shyamal Society', notes: 'PRIVATE NOTE: pays late' }),
@@ -53,6 +64,7 @@ export type FakeSession = {
   user: User | null; overview: Overview; overviewStatus: number; overviewDelayMs: number
   customers: FakeCustomer[]; customersStatus: number; customerSearches: string[]; customerPosts: Record<string, unknown>[]
   customerPatches: Record<string, unknown>[]; warranties: FakeWarranty[]; jobs: FakeJob[]; historyStatus: number
+  services: FakeService[]; servicePosts: Record<string, unknown>[]; servicePatches: Record<string, unknown>[]; quoteRequests: Record<string, unknown>[]; servicesStatus: number; quoteStatus: number; quoteDelayMs: number; customersDelayMs: number
 }
 
 /**
@@ -63,7 +75,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -83,6 +95,63 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         // Like the real server: only the owner gets the technician-pay numbers.
         const owed = session.user.role === 'owner' ? {} : { technicians_owed_jobs: null, technicians_owed_total: null }
         return route.fulfill({ json: { ...session.overview, ...owed } })
+      }
+      if (path === '/api/users') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        return route.fulfill({ json: [
+          { id: 1, name: 'Asha Patel', phone: '9000000001', role: 'owner', is_active: true, job_cut: '0.00', created_at: '2026-01-01T00:00:00Z' },
+          { id: 3, name: 'Imran Khan', phone: '9000000003', role: 'technician', is_active: true, job_cut: '150.00', created_at: '2026-01-01T00:00:00Z' },
+          { id: 4, name: 'Left Company', phone: '9000000004', role: 'technician', is_active: false, job_cut: '100.00', created_at: '2026-01-01T00:00:00Z' },
+        ] })
+      }
+      if (path === '/api/quotes/calculate') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        const body = route.request().postDataJSON() as { lines: { service_id: number; area_sqft: string }[]; technician_id?: number }
+        session.quoteRequests.push(body)
+        if (session.quoteDelayMs) await new Promise((r) => setTimeout(r, session.quoteDelayMs))
+        if (session.quoteStatus !== 200) return route.fulfill({ status: session.quoteStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (body.technician_id !== undefined && session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Only the owner can see technician pay.' } })
+        let total = 0n
+        const lines = []
+        for (const [i, line] of body.lines.entries()) {
+          const found = session.services.find((v) => v.id === line.service_id && v.is_active)
+          if (!found) return route.fulfill({ status: 404, json: { detail: `Service not found (line ${i + 1}).` } })
+          const area = hundredths(line.area_sqft)
+          const raw = area * hundredths(found.rate_per_sqft) // hundredths of hundredths
+          const amount = (raw + 50n) / 100n // round half up to whole paise
+          total += amount
+          lines.push({ service_id: found.id, service_name: found.name, area_sqft: asText(area), rate_per_sqft: found.rate_per_sqft, amount: asText(amount), warranty_months: found.warranty_months })
+        }
+        const cut = body.technician_id !== undefined ? hundredths('150.00') : null
+        return route.fulfill({ json: { lines, total: asText(total), technician_cut: cut === null ? null : asText(cut), owner_keeps: cut === null ? null : asText(total - cut) } })
+      }
+      const oneService = /^\/api\/services\/(\d+)$/.exec(path)
+      if (path === '/api/services' || oneService) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        if (session.servicesStatus !== 200) return route.fulfill({ status: session.servicesStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        const method = route.request().method()
+        if (method !== 'GET' && session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        if (method === 'GET') {
+          const all = new URL(route.request().url()).searchParams.get('include_inactive') === 'true'
+          return route.fulfill({ json: session.services.filter((v) => v.is_active || all).sort((a, b) => a.name.localeCompare(b.name)) })
+        }
+        const body = route.request().postDataJSON() as Record<string, unknown>
+        if (method === 'POST') {
+          session.servicePosts.push(body)
+          if (session.services.some((v) => v.name === body['name'])) return route.fulfill({ status: 409, json: { detail: 'You already have a service with that name.' } })
+          if (body['name'] === 'Banned name') return route.fulfill({ status: 422, json: { detail: [{ loc: ['body', 'name'], msg: 'That name cannot be used.', type: 'value_error' }] } })
+          const made: FakeService = { id: 100 + session.services.length, name: String(body['name']), pest_type: body['pest_type'] as FakeService['pest_type'], rate_per_sqft: String(body['rate_per_sqft']), warranty_months: Number(body['warranty_months']), is_active: true }
+          session.services.push(made)
+          return route.fulfill({ status: 201, json: made })
+        }
+        const target = session.services.find((v) => String(v.id) === oneService?.[1])
+        if (!target) return route.fulfill({ status: 404, json: { detail: 'Service not found.' } })
+        session.servicePatches.push(body)
+        Object.assign(target, body)
+        return route.fulfill({ json: target })
       }
       if (path === '/api/warranties' || path === '/api/jobs') {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
@@ -123,6 +192,7 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
           session.customers.push(made)
           return route.fulfill({ status: 201, json: made })
         }
+        if (session.customersDelayMs) await new Promise((r) => setTimeout(r, session.customersDelayMs))
         const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
         const limit = Number(url.searchParams.get('limit') ?? 50)
         const offset = Number(url.searchParams.get('offset') ?? 0)

@@ -9,6 +9,10 @@ import { CustomerPage } from '@/features/customers/CustomerPage'
 import { CustomersPage } from '@/features/customers/CustomersPage'
 import { EditCustomerPage } from '@/features/customers/EditCustomerPage'
 import { NewCustomerPage } from '@/features/customers/NewCustomerPage'
+import { EditServicePage } from '@/features/prices/EditServicePage'
+import { NewServicePage } from '@/features/prices/NewServicePage'
+import { PriceListPage } from '@/features/prices/PriceListPage'
+import { QuotePage } from '@/features/quote/QuotePage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
 import { More } from '@/pages/More'
 import { Placeholder } from '@/pages/Placeholder'
@@ -33,6 +37,13 @@ export default function App() {
             <Route path="jobs" element={<Placeholder title="Jobs" step="step 12" />} />
             <Route path="money" element={<Placeholder title="Money" step="step 17" />} />
             <Route path="more" element={<More />} />
+            <Route path="prices" element={<PriceListPage />} />
+            <Route path="quote" element={<QuotePage />} />
+            {/* Only the owner changes prices */}
+            <Route element={<RequireRole allow={['owner']} />}>
+              <Route path="prices/new" element={<NewServicePage />} />
+              <Route path="prices/:id/edit" element={<EditServicePage />} />
+            </Route>
           </Route>
           {/* Technicians */}
           <Route element={<RequireRole allow={['technician']} />}>

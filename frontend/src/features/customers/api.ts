@@ -1,5 +1,6 @@
 import { client, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
+import { parseId } from '@/lib/ids'
 
 export type Customer = components['schemas']['CustomerOut']
 export type NewCustomer = components['schemas']['CustomerIn']
@@ -26,9 +27,7 @@ export type Warranty = components['schemas']['WarrantyOut']
 export type JobSummary = components['schemas']['JobSummary']
 
 /** A customer id from the address bar: a plain positive whole number, or null. Anything else never reaches the server. */
-export function parseCustomerId(raw: string | undefined): number | null {
-  return raw !== undefined && /^[1-9][0-9]{0,15}$/.test(raw) ? Number(raw) : null
-}
+export const parseCustomerId = parseId
 
 export function getCustomer(id: number, signal?: AbortSignal): Promise<Customer> {
   return unwrap(client.GET('/customers/{customer_id}', { params: { path: { customer_id: id } }, signal }))

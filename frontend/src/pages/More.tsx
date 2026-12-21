@@ -4,7 +4,11 @@ import { Link } from 'react-router'
 import { PageHeader } from '@/components/PageHeader'
 import { usePageTitle } from '@/lib/usePageTitle'
 
-const LINKS = [{ to: '/account', label: 'Account', hint: 'Your details, change password, sign out' }]
+const LINKS = [
+  { to: '/quote', label: 'Quote calculator', hint: 'Type the square feet, see the price' },
+  { to: '/prices', label: 'Price list', hint: 'What you charge per square foot' },
+  { to: '/account', label: 'Account', hint: 'Your details, change password, sign out' },
+]
 
 export function More() {
   usePageTitle('More')
