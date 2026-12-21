@@ -7,8 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin appuser
 
 WORKDIR /app
-COPY requirements-prod.txt .
-RUN pip install -r requirements-prod.txt
+# constraints.txt pins every library to the exact version the tests ran against.
+COPY requirements-prod.txt constraints.txt ./
+RUN pip install -r requirements-prod.txt -c constraints.txt
 
 COPY app ./app
 COPY migrations ./migrations

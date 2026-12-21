@@ -1,0 +1,219 @@
+# Continuous integration: every push and pull request is tested automatically on a clean machine.
+#
+# Safe by design:
+#  * It only READS the repository (permissions: contents: read) and uses NO secrets. Everything it needs is a
+#    throwaway value inside this run: a database that exists only for the duration of the job.
+#  * It never deploys anything. (Deployment is deliberately not automated yet.)
+#  * Every third-party action is pinned to an exact commit, not a movable tag, so a compromised tag cannot change
+#    what runs. Dependabot (see dependabot.yml) proposes updates, which are reviewed like any other change.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Throwaway passwords for the throwaway database that lives only inside a CI run. They protect nothing.
+  CI_OWNER_PASSWORD: ci-throwaway-owner
+  CI_APP_PASSWORD: ci-throwaway-app
+
+jobs:
+  backend:
+    name: Backend (tests, live-server checks, security scans)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pest_owner
+          POSTGRES_PASSWORD: ${{ env.CI_OWNER_PASSWORD }}
+          POSTGRES_DB: pestcontrol
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pest_owner -d pestcontrol"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ENVIRONMENT: development
+      MIGRATION_DATABASE_URL: postgresql+psycopg://pest_owner:${{ env.CI_OWNER_PASSWORD }}@127.0.0.1:5432/pestcontrol
+      DATABASE_URL: postgresql+psycopg://app_user:${{ env.CI_APP_PASSWORD }}@127.0.0.1:5432/pestcontrol
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-prod.txt
+            backend/constraints.txt
+      - name: Install the exact tested versions, plus the scanners
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -c constraints.txt
+          python -m pip install -c constraints.txt bandit pip-audit
+      - name: Create the tables (as the owner role) and give the app role its login
+        run: |
+          alembic upgrade head
+          python - <<'PY'
+          import os, psycopg
+          url = os.environ["MIGRATION_DATABASE_URL"].replace("postgresql+psycopg", "postgresql", 1)
+          with psycopg.connect(url, autocommit=True) as conn:
+              conn.execute(f"ALTER ROLE app_user LOGIN PASSWORD '{os.environ['CI_APP_PASSWORD']}'")
+          PY
+      - name: Tests
+        run: python -m pytest -q -p no:cacheprovider
+      - name: Live-server and attack-style checks
+        run: python scripts/e2e_check.py
+      - name: Insecure code patterns (bandit)
+        run: python -m bandit -q -r app
+      - name: Known-vulnerable dependencies (pip-audit)
+        run: python -m pip_audit --local --skip-editable
+
+  frontend:
+    name: Frontend (lint, types, unit tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install exactly what the lockfile says (install scripts are disabled in .npmrc)
+        run: npm ci
+      - name: Lint, types, API types up to date, unit tests, build
+        run: npm run check
+      - name: Known-vulnerable packages
+        run: npm audit --audit-level=high
+
+  browser:
+    name: Browser tests (phone, tablet, desktop; fake server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Real Chrome at four screen sizes, accessibility scans included
+        run: npm run e2e
+      - name: Keep the traces if something failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-traces
+          path: frontend/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  real-backend:
+    name: Browser tests against the real backend and database
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pest_owner
+          POSTGRES_PASSWORD: ${{ env.CI_OWNER_PASSWORD }}
+          POSTGRES_DB: pestcontrol
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pest_owner -d pestcontrol"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ENVIRONMENT: development
+      MIGRATION_DATABASE_URL: postgresql+psycopg://pest_owner:${{ env.CI_OWNER_PASSWORD }}@127.0.0.1:5432/pestcontrol
+      DATABASE_URL: postgresql+psycopg://app_user:${{ env.CI_APP_PASSWORD }}@127.0.0.1:5432/pestcontrol
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-prod.txt
+            backend/constraints.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Backend environment, in the place the browser tests expect it (backend/.venv)
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/python -m pip install --upgrade pip
+          backend/.venv/bin/python -m pip install -r backend/requirements.txt -c backend/constraints.txt
+      - name: Create the tables and give the app role its login
+        working-directory: backend
+        run: |
+          .venv/bin/alembic upgrade head
+          .venv/bin/python - <<'PY'
+          import os, psycopg
+          url = os.environ["MIGRATION_DATABASE_URL"].replace("postgresql+psycopg", "postgresql", 1)
+          with psycopg.connect(url, autocommit=True) as conn:
+              conn.execute(f"ALTER ROLE app_user LOGIN PASSWORD '{os.environ['CI_APP_PASSWORD']}'")
+          PY
+      - name: Frontend packages
+        working-directory: frontend
+        run: npm ci
+      - name: Real Chrome, the real backend, the real database (throwaway accounts, removed afterwards)
+        working-directory: frontend
+        run: npm run e2e:real
+      - name: Keep the traces if something failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-backend-traces
+          path: frontend/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  secrets:
+    name: Secret scan (whole history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # every commit, not only the latest
+          persist-credentials: false
+      - name: Install gitleaks (the same version as the pre-commit hook), checking the download against a recorded checksum
+        run: |
+          curl -fsSL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.18.4/gitleaks_8.18.4_linux_x64.tar.gz
+          echo "ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Look for secrets in every commit
+        run: ./gitleaks detect --source . --redact --no-banner --exit-code 1

@@ -1,0 +1,9 @@
+# Keeps the pinned GitHub Actions in .github/workflows/ci.yml fresh: once a week it opens a pull request that
+# moves each pinned commit to the newest release. Nothing is merged automatically; each one is reviewed.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
