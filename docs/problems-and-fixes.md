@@ -56,6 +56,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 44 | Faded "old price" text failed the contrast rules, in a state my scans never visited | **Real accessibility bug** | Medium |
 | 45 | Four real bugs found while building jobs (a backend gap, hover contrast, a hidden error, a double label) | **Real bugs** | Medium |
 | 46 | A quick double tap sent a request twice (even creating two jobs), a loading screen said "nothing here", and four more catches managing jobs | **Real bugs** | High |
+| 47 | A very long word ran four lists off the screen (found on the new Today page), plus two test slips | **Real bug** | Medium |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -398,6 +399,16 @@ These came out of testing and are tracked in [security.md](security.md):
 6. **A leftover dev server from a run I had timed out held the port** and made the next runs fail at startup. I checked it was mine (the project's own `vite`, parent `npm run dev`, started by my earlier run) before stopping it.
 ### Planted bugs for this step
 - **37 of 37 caught** (36 first, plus one added). The first round caught 30, **missed 4** and had 2 that did not compile. The misses were all real: nothing tested that a change refreshes the jobs list, Home, the job page and the customer's visit list (a new unit test now does), and a missing "lock opens again after a failure" test for the confirm button. Both invalid ones were redone in compiling forms. The server's reason landing under the right field was also weak (the text only had to appear *somewhere*); now it must be the technician or date box's own description.
+
+## 47. A very long word ran four lists off the screen
+1. **What we saw.** The first browser test of the technician's Today page typed one very long word (a name, an address and a note with no spaces) and the page grew **1,690 pixels wider than a phone**, so the person would have had to scroll sideways. Nobody types that on purpose, but a pasted web address, a long area name or an odd note does the same.
+2. **Why.** Two causes, both about how layout shrinks things. (a) A list laid out as a one-column grid does not let a card become narrower than its longest unbroken word, even with word-wrapping on; the column has to be told it may shrink (`grid-cols-1`, which means "one column that can be as narrow as needed"). (b) A line made of an icon and a text (a flex row) has the same problem: the text part needs `min-w-0`. **The same list pattern was already in the customers, price list and jobs lists, and none of their tests used a long word.** The bug was real in three finished screens before it was found on the fourth.
+3. **How we fixed it.** `grid-cols-1` on all four lists and `min-w-0` on the address text. Each list has a long-word test on every screen size now.
+4. **What stops it coming back.** A browser test per list with a 180-character word, checked on phone, small phone, tablet and desktop, and a deliberate bug that removes each fix to prove the test fails without it.
+5. **Lesson.** Test with the worst text a person could paste, not only with sample names. A bug found on the newest screen may already be on the old ones: look for the pattern, not just the instance.
+### Smaller things this step
+- **A count that was off by one in the test, not the app.** In development the page asks the server twice on first load (the framework deliberately mounts it twice to catch mistakes), so a test that expected exactly two calls after a refresh saw three. The test now counts the difference.
+- **A sloppy date check of mine** matched both the date and a phone link; replaced with the date's own pattern, plus a check that every visit shown is for the server's "today".
 
 ---
 

@@ -37,6 +37,12 @@ export const fakeJob = (id: number, over: Partial<FakeJob> = {}): FakeJob => ({
   technician: { id: 3, name: 'Imran Khan' }, total_amount: '3000.00', customer_confirmed: false, created_at: '2026-12-01T10:00:00Z', ...over,
 })
 
+export type FakeMyJob = { id: number; status: 'scheduled' | 'completed'; scheduled_date: string | null; customer: { name: string; phone: string; address: string | null; area: string | null }; items: { service_name: string; area_sqft: string; warranty_months: number }[]; notes: string | null; completion_notes: string | null; completed_at: string | null }
+export const myJob = (id: number, over: Partial<FakeMyJob> = {}): FakeMyJob => ({
+  id, status: 'scheduled', scheduled_date: '2026-12-21', customer: { name: `Customer ${id}`, phone: '9876500002', address: '12, Shyamal Society', area: 'Satellite' },
+  items: [{ service_name: 'Cockroach - drilling', area_sqft: '1200.00', warranty_months: 24 }], notes: null, completion_notes: null, completed_at: null, ...over,
+})
+
 export type FakeService = { id: number; name: string; pest_type: 'cockroach' | 'termite' | 'rodent' | 'other'; rate_per_sqft: string; warranty_months: number; is_active: boolean }
 export const SAMPLE_SERVICES: FakeService[] = [
   { id: 1, name: 'Cockroach - drilling', pest_type: 'cockroach', rate_per_sqft: '2.50', warranty_months: 24, is_active: true },
@@ -72,6 +78,7 @@ export type FakeSession = {
   services: FakeService[]; servicePosts: Record<string, unknown>[]; servicePatches: Record<string, unknown>[]; quoteRequests: Record<string, unknown>[]; servicesStatus: number; quoteStatus: number; quoteDelayMs: number; customersDelayMs: number
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
+  myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
 }
 
 /**
@@ -82,7 +89,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -102,6 +109,14 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         // Like the real server: only the owner gets the technician-pay numbers.
         const owed = session.user.role === 'owner' ? {} : { technicians_owed_jobs: null, technicians_owed_total: null }
         return route.fulfill({ json: { ...session.overview, ...owed } })
+      }
+      if (path === '/api/my/jobs') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role !== 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        session.myJobsCalls += 1
+        if (session.myJobsDelayMs) await new Promise((r) => setTimeout(r, session.myJobsDelayMs))
+        if (session.myJobsStatus !== 200) return route.fulfill({ status: session.myJobsStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        return route.fulfill({ json: session.myJobs }) // no prices and no pay: the real server never sends them to a technician
       }
       if (path === '/api/technicians') {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })

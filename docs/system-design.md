@@ -253,6 +253,13 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: the technician's day ✅
+```
+technician signs in --> /today --GET /my/jobs (own visits for the server's "today"; no prices, no pay)--> cards: customer, address, [Call], the work, office notes, To do | Done
+                                   Refresh button; the last list is kept if a refresh fails
+```
+The office never sees this page (steered to Home; the server answers 403 to `/my/jobs`), and a technician is steered back here from every office address. Completing a visit comes in step 15.
+
 ### Frontend: managing jobs ✅
 ```
 /jobs?view=today|tomorrow|overdue|confirm|quotes|day  [&date=][&tech=]   --GET /jobs (status, date_from/to, technician_id, confirmed; 50 a page)-->  cards --> /jobs/:id

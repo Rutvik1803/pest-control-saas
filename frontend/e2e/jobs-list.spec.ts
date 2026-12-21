@@ -146,6 +146,14 @@ test.describe('the jobs list', () => {
     await expect(cards(page).first().getByRole('link', { name: /^Call/ })).toHaveCount(0)
   })
 
+  test('very long names and areas wrap instead of running off the screen', async ({ page, session }) => {
+    const long = 'Averyveryveryverylongwordwithoutanyspacesatall'.repeat(4)
+    session.jobs = [fakeJob(1, { customer: { id: 2, name: long, phone: '9876500002', area: long }, technician: { id: 3, name: long } })]
+    await page.goto('/jobs')
+    await expect(cards(page)).toHaveCount(1)
+    expect(await noSideways(page)).toBeLessThanOrEqual(0)
+  })
+
   test('fits the screen, has big tap targets and passes the accessibility scan (while loading, too)', async ({ page, session }) => {
     session.jobsDelayMs = 600
     await page.goto('/jobs')

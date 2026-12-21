@@ -59,6 +59,13 @@ test.describe('the price list', () => {
     expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
     await expect(main(page).locator('img')).toHaveCount(0)
   })
+
+  test('a very long service name wraps instead of running off the screen', async ({ page, session }) => {
+    session.services = [{ id: 1, name: 'Averyveryveryverylongwordwithoutanyspacesatall'.repeat(4), pest_type: 'other', rate_per_sqft: '1.00', warranty_months: 0, is_active: true }]
+    await page.goto('/prices')
+    await expect(rows(page)).toHaveCount(1)
+    expect(await noSideways(page)).toBeLessThanOrEqual(0)
+  })
 })
 
 test.describe('adding a service', () => {

@@ -160,7 +160,7 @@ export function CustomersPage() {
             {customers.length} {customers.length === 1 ? 'customer' : 'customers'} shown
           </p>
           {query.isPlaceholderData ? <p className="mb-3 text-base text-muted-foreground">Searching…</p> : null}
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {customers.map((customer) => (
               <CustomerRow key={customer.id} customer={customer} />
             ))}

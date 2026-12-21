@@ -107,7 +107,7 @@ export function JobsPage() {
             {jobs.length} {jobs.length === 1 ? 'job' : 'jobs'} shown
           </p>
           {query.isPlaceholderData ? <p className="mb-3 text-base text-muted-foreground">Updating…</p> : null}
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {jobs.map((job) => (
               <JobRow key={job.id} job={job} showDate={choice.view !== 'today' && choice.view !== 'tomorrow' && choice.view !== 'confirm'} />
             ))}

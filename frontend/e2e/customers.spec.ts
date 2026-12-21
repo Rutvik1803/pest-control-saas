@@ -105,6 +105,14 @@ test.describe('the customer list', () => {
     expect(await noSideways(page)).toBeLessThanOrEqual(0)
   })
 
+  test('a very long name, area and address wrap instead of running off the screen', async ({ page, session }) => {
+    const long = 'Averyveryveryverylongwordwithoutanyspacesatall'.repeat(4)
+    session.customers = [customer(1, { name: long, area: long, address: long })]
+    await page.goto('/customers')
+    await expect(rows(page)).toHaveCount(1)
+    expect(await noSideways(page)).toBeLessThanOrEqual(0)
+  })
+
   test('the first time, invites adding a customer', async ({ page, session }) => {
     session.customers = []
     await page.goto('/customers')

@@ -18,9 +18,9 @@ import { JobPage } from '@/features/jobs/JobPage'
 import { JobsPage } from '@/features/jobs/JobsPage'
 import { NewJobPage } from '@/features/jobs/NewJobPage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
+import { TodayPage } from '@/features/today/TodayPage'
 import { More } from '@/pages/More'
 import { Placeholder } from '@/pages/Placeholder'
-import { Today } from '@/pages/Today'
 
 export default function App() {
   return (
@@ -54,7 +54,7 @@ export default function App() {
           </Route>
           {/* Technicians */}
           <Route element={<RequireRole allow={['technician']} />}>
-            <Route path="today" element={<Today />} />
+            <Route path="today" element={<TodayPage />} />
           </Route>
           <Route path="*" element={<Placeholder title="Page not found" step="no step (this address does not exist)" />} />
         </Route>
