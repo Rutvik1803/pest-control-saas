@@ -260,6 +260,17 @@ GET /reminders?status=&when=&limit=50&offset=      card: kind, customer, message
    POST /reminders/:id/sent | /skip | /reopen      Undo after each tap;  409 "not pending" --> told at the top of the page, list looks again
    customer said STOP --> only "Skip this one"      number unusable --> the server's reason + "Fix the number" (/customers/:id/edit)
 ```
+```
+Reminder card, "If the customer replied in WhatsApp:"
+   [The customer confirmed]  --POST /jobs/:id/confirm-->  job confirmed, its confirmation reminder ends, notice + link "Open the job (to undo)"   (confirmation reminders only)
+   [The customer said STOP]  --two-step "Yes, stop the messages" / "Not yet"-->  POST /reminders/:id/opt-out
+                              customer switched off, waiting reminders skipped, nothing is sent to them; notice + link "Open the customer (to turn it back on)"
+More --> Wording and timing  /more/reminders/settings   (owner and staff open it; only the owner can save)
+   GET/PATCH /reminders/settings    four messages (visit confirmation, warranty ending, check-in after a visit, payment reminder), each with the
+                                    server's own preview, the allowed blanks, "Use the built-in wording" (two-step; sends null), and the days:
+                                    warranty lead 1 to 365, check-in and payment 0 to 365 (0 = off), country code 1 to 3 digits
+   only changed fields are sent; 422 messages are put beside the field they are about; staff see the same boxes read-only
+```
 Server rules the screens rely on: reminders are made by the server (a confirmation the day before a visit, a warranty reminder, optional check-in and payment reminders); only pending ones can be sent or skipped (409 otherwise); reopen puts a sent or skipped one back; STOP customers get none; the message and link are built by the server, fully encoded.
 
 ### Frontend: technician pay ✅

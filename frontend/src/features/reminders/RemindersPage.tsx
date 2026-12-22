@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { count } from '@/lib/format'
 import { usePageTitle } from '@/lib/usePageTitle'
 
 import { listReminders, REMINDERS_PAGE_SIZE, reopenReminder } from './api'
-import { ReminderCard } from './ReminderCard'
+import { ReminderCard, type Change } from './ReminderCard'
 import { readView, REMINDER_VIEWS, VIEW_EMPTY, VIEW_FILTERS, VIEW_HELP, VIEW_LABELS, writeView } from './views'
 
 /** WhatsApp reminders (owner and staff): what to send today, each with a button that opens WhatsApp with the message typed. */
@@ -18,7 +18,7 @@ export function RemindersPage() {
   const queryClient = useQueryClient()
   const [params, setParams] = useSearchParams()
   const view = readView(params)
-  const [notice, setNotice] = useState<{ message: string; undoId: number | null } | null>(null)
+  const [notice, setNotice] = useState<Change | null>(null)
   const [stale, setStale] = useState<string | null>(null)
 
   const overview = useQuery({ queryKey: ['overview'], queryFn: fetchOverview, staleTime: 30_000 })
@@ -47,7 +47,15 @@ export function RemindersPage() {
   const due = overview.data?.reminders_due
   return (
     <>
-      <PageHeader title="WhatsApp reminders" description={due === undefined ? undefined : due === 0 ? 'Nothing to send right now.' : `${count(due, 'message')} to send now`} />
+      <PageHeader
+        title="WhatsApp reminders"
+        description={due === undefined ? undefined : due === 0 ? 'Nothing to send right now.' : `${count(due, 'message')} to send now`}
+        action={
+          <Button asChild variant="outline" size="lg">
+            <Link to="/more/reminders/settings">Wording and timing</Link>
+          </Button>
+        }
+      />
 
       <div role="group" aria-label="Show" className="mb-3 flex flex-wrap gap-2">
         {REMINDER_VIEWS.map((option) => (
@@ -62,6 +70,11 @@ export function RemindersPage() {
       {notice ? (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-success-soft p-3 text-base font-medium text-success">
           <span>{notice.message}</span>
+          {notice.link ? (
+            <Link to={notice.link.to} className="inline-flex min-h-11 items-center underline underline-offset-4">
+              {notice.link.label}
+            </Link>
+          ) : null}
           {notice.undoId !== null ? (
             <Button variant="outline" disabled={undo.isPending} onClick={() => undo.mutate(notice.undoId as number)}>
               {undo.isPending ? 'Saving…' : 'Undo'}

@@ -62,6 +62,19 @@ export const reminder = (id: number, over: Partial<FakeReminder> = {}): FakeRemi
   whatsapp_link: `https://wa.me/919876500002?text=${encodeURIComponent(`Hello Customer ${id}, your pest control visit is tomorrow.`)}`, link_problem: null, ...over,
 })
 
+export type FakeReminderSettings = {
+  confirmation_text: string; warranty_text: string; warranty_lead_days: number; followup_text: string; followup_days: number; payment_text: string; payment_days: number; country_code: string
+}
+export const DEFAULT_REMINDER_SETTINGS: FakeReminderSettings = {
+  confirmation_text: 'Hello {customer_name}, this is {business_name}. Our technician will visit you on {date} for {service}. Please reply YES to confirm. Reply STOP if you do not want these messages.',
+  warranty_text: 'Hello {customer_name}, this is {business_name}. Your warranty for {service} ends on {expires_on}. We can treat your home again to keep the pests away. Reply to book a visit. Reply STOP if you do not want these messages.',
+  warranty_lead_days: 30,
+  followup_text: 'Hello {customer_name}, this is {business_name}. We visited you on {date} for {service}. Is everything fine? If you see any pests again, please tell us and we will come back. Reply STOP if you do not want these messages.',
+  followup_days: 0,
+  payment_text: 'Hello {customer_name}, this is {business_name}. A gentle reminder that invoice {invoice_number} for {amount} is still unpaid. Thank you! Reply STOP if you do not want these messages.',
+  payment_days: 0, country_code: '91',
+}
+
 export type FakeService = { id: number; name: string; pest_type: 'cockroach' | 'termite' | 'rodent' | 'other'; rate_per_sqft: string; warranty_months: number; is_active: boolean }
 export const SAMPLE_SERVICES: FakeService[] = [
   { id: 1, name: 'Cockroach - drilling', pest_type: 'cockroach', rate_per_sqft: '2.50', warranty_months: 24, is_active: true },
@@ -98,7 +111,7 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
-  reminders: FakeReminder[]; reminderActions: string[]; remindersStatus: number; remindersDelayMs: number
+  reminderSettings: FakeReminderSettings; settingsPatches: Record<string, unknown>[]; reminders: FakeReminder[]; reminderActions: string[]; remindersStatus: number; remindersDelayMs: number
   payTechs: { id: number; name: string; is_active: boolean }[]; payJobs: FakePayJob[]; payouts: FakePayout[]; payoutActions: string[]; payoutsStatus: number; payoutsDelayMs: number
   receiptsOpened: number[]
   invoices: FakeInvoice[]; billSearches: string[]; invoiceActions: string[]; invoicesDelayMs: number; invoicesStatus: number; billsOpened: number[]
@@ -113,7 +126,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminderSettings: { ...DEFAULT_REMINDER_SETTINGS }, settingsPatches: [], reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -242,7 +255,39 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         }
         return route.fulfill({ status: 404, json: { detail: 'Not found.' } })
       }
-      const reminderPath = /^\/api\/reminders(?:\/(\d+)\/(sent|skip|reopen))?$/.exec(path)
+      if (path === '/api/reminders/settings') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Only the owner and office staff handle reminders.' } })
+        if (session.remindersDelayMs) await new Promise((r) => setTimeout(r, session.remindersDelayMs))
+        if (session.remindersStatus !== 200) return route.fulfill({ status: session.remindersStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        const KNOWN = ['customer_name', 'business_name', 'date', 'service', 'expires_on', 'amount', 'invoice_number']
+        const sample: Record<string, string> = { customer_name: 'Ramesh Shah', business_name: 'Shah Pest Control', service: 'Cockroach treatment', date: '22 Dec 2026', expires_on: '21 Jan 2027', amount: '₹3,000.00', invoice_number: 'INV-00012' }
+        const fill = (text: string) => text.replace(/\{([A-Za-z_]+)\}/g, (all, name: string) => sample[name] ?? all)
+        const out = () => {
+          const c = session.reminderSettings
+          return { ...c, placeholders: KNOWN.map((n) => `{${n}}`), confirmation_preview: fill(c.confirmation_text), warranty_preview: fill(c.warranty_text), followup_preview: fill(c.followup_text), payment_preview: fill(c.payment_text) }
+        }
+        if (route.request().method() === 'GET') return route.fulfill({ json: out() })
+        if (session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Only the owner can change reminder settings.' } })
+        const body = route.request().postDataJSON() as Record<string, string | number | null>
+        session.settingsPatches.push(body)
+        const bad = (field: string, msg: string) => route.fulfill({ status: 422, json: { detail: [{ loc: ['body', field], msg, type: 'value_error' }] } })
+        for (const field of ['confirmation_text', 'warranty_text', 'followup_text', 'payment_text'] as const) {
+          const v = body[field]
+          if (typeof v !== 'string') continue
+          if (!v.trim()) return bad(field, 'Value error, The text cannot be blank. Send null to use the built-in wording.')
+          const unknown = [...new Set([...v.matchAll(/\{([A-Za-z_]+)\}/g)].map((m) => m[1]!).filter((n) => !KNOWN.includes(n)))]
+          if (unknown.length) return bad(field, `Value error, Unknown blank(s): ${unknown.map((n) => `{${n}}`).join(', ')}. Allowed: ${KNOWN.map((n) => `{${n}}`).join(', ')}.`)
+        }
+        for (const [field, min] of [['warranty_lead_days', 1], ['followup_days', 0], ['payment_days', 0]] as const) {
+          const v = body[field]
+          if (typeof v === 'number' && (v < min || v > 365)) return bad(field, `Input should be between ${min} and 365`)
+        }
+        if (typeof body['country_code'] === 'string' && !/^[0-9]{1,3}$/.test(body['country_code'])) return bad('country_code', 'String should match pattern')
+        for (const [field, value] of Object.entries(body)) (session.reminderSettings as Record<string, unknown>)[field] = value === null ? (DEFAULT_REMINDER_SETTINGS as Record<string, unknown>)[field] : value
+        return route.fulfill({ json: out() })
+      }
+      const reminderPath = /^\/api\/reminders(?:\/(\d+)\/(sent|skip|reopen|opt-out))?$/.exec(path)
       if (reminderPath) {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
         if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Only the owner and office staff handle reminders.' } })
@@ -262,6 +307,10 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         const one = session.reminders.find((r) => String(r.id) === reminderPath[1])
         if (!one) return route.fulfill({ status: 404, json: { detail: 'Reminder not found.' } })
         session.reminderActions.push(`${reminderPath[2]} ${one.id}`)
+        if (reminderPath[2] === 'opt-out') {
+          for (const r of session.reminders) if (r.customer.id === one.customer.id) { r.customer.whatsapp_opt_out = true; if (r.status === 'pending') r.status = 'skipped' }
+          return route.fulfill({ json: one })
+        }
         if (reminderPath[2] === 'reopen') {
           if (one.status === 'pending') return route.fulfill({ status: 409, json: { detail: 'This reminder is already pending.' } })
           Object.assign(one, { status: 'pending', sent_at: null })
@@ -468,6 +517,7 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         } else {
           if (found.status !== 'scheduled') return route.fulfill({ status: 409, json: { detail: 'Only a scheduled job can be confirmed or unconfirmed.' } })
           found.customer_confirmed = acting[2] === 'confirm'
+          if (acting[2] === 'confirm') for (const r of session.reminders) if (r.job_id === found.id && r.kind === 'job_confirmation' && r.status === 'pending') r.status = 'skipped' // no need to ask someone who already said yes
         }
         return route.fulfill({ json: detailOf(found) })
       }

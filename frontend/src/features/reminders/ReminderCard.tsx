@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { MessageCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -10,7 +10,10 @@ import { formatMomentDate, formatWeekdayDate } from '@/lib/format'
 import { useOneAtATime } from '@/lib/useOneAtATime'
 import { safeWhatsAppLink } from '@/lib/whatsapp'
 
-import { markSent, reopenReminder, skipReminder, type Reminder } from './api'
+import { confirmJob } from '@/features/jobs/api'
+import { useAfterJobChange } from '@/features/jobs/useJobCache'
+
+import { markSent, optOutCustomer, reopenReminder, skipReminder, type Reminder } from './api'
 import { KIND_LABELS } from './views'
 
 function sentence(error: unknown): string | null {
@@ -18,7 +21,7 @@ function sentence(error: unknown): string | null {
   return error.status === 401 ? null : error.message // 401: the session ended, and the app is taking the person to sign in
 }
 
-type Change = { message: string; undoId: number | null }
+export type Change = { message: string; undoId: number | null; link?: { to: string; label: string } }
 
 /**
  * One reminder: who, what the message says, and what to do. Nothing is sent by this app: "Open in WhatsApp" opens WhatsApp with the
@@ -26,6 +29,8 @@ type Change = { message: string; undoId: number | null }
  */
 export function ReminderCard({ reminder, onChanged, onStale }: { reminder: Reminder; onChanged: (change: Change) => void; onStale: (message: string) => void }) {
   const lock = useOneAtATime()
+  const queryClient = useQueryClient()
+  const afterJobChange = useAfterJobChange()
   const [opened, setOpened] = useState(false)
   const link = safeWhatsAppLink(reminder.whatsapp_link)
   const stopped = reminder.customer.whatsapp_opt_out
@@ -45,6 +50,29 @@ export function ReminderCard({ reminder, onChanged, onStale }: { reminder: Remin
     },
     onSettled: lock.finish,
   })
+  const [askingStop, setAskingStop] = useState(false)
+  const confirmed = useMutation({
+    mutationFn: () => confirmJob(reminder.job_id as number), // the server also skips this job's waiting confirmation reminder
+    onSuccess: (job) => {
+      afterJobChange(job) // the job page, the jobs lists and Home all show the confirmation now
+      onChanged({ message: `Recorded: ${reminder.customer.name} confirmed the visit. This reminder is done.`, undoId: null, link: { to: `/jobs/${reminder.job_id}`, label: 'Open the job (to undo)' } })
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) onStale(`${reminder.customer.name}: ${error.message}`)
+    },
+    onSettled: lock.finish,
+  })
+  const stop = useMutation({
+    mutationFn: () => optOutCustomer(reminder.id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['customer', reminder.customer.id] }) // their page now says WhatsApp is off
+      void queryClient.invalidateQueries({ queryKey: ['customers'] })
+      onChanged({ message: `WhatsApp messages are off for ${reminder.customer.name}. Their waiting reminders were skipped.`, undoId: null, link: { to: `/customers/${reminder.customer.id}`, label: 'Open the customer (to turn it back on)' } })
+    },
+    onSettled: lock.finish,
+  })
+  const extraProblem = confirmed.isError && !(confirmed.error instanceof ApiError && confirmed.error.status === 409) ? sentence(confirmed.error) : stop.isError ? sentence(stop.error) : null
+  const busy = run.isPending || confirmed.isPending || stop.isPending
   // "Already handled by someone else" is told at the top of the page (the card is about to go), so the card does not also say it.
   const handledElsewhere = run.error instanceof ApiError && run.error.status === 409
   const problem = run.isError && !handledElsewhere ? sentence(run.error) : null
@@ -74,9 +102,9 @@ export function ReminderCard({ reminder, onChanged, onStale }: { reminder: Remin
         {pending ? <p className="mt-2 text-base text-muted-foreground">You can change it in WhatsApp before you send.</p> : null}
       </div>
 
-      {problem ? (
+      {problem || extraProblem ? (
         <p role="alert" className="rounded-lg bg-destructive-soft p-3 text-base font-medium text-destructive">
-          {problem}
+          {problem ?? extraProblem}
         </p>
       ) : null}
 
@@ -107,12 +135,41 @@ export function ReminderCard({ reminder, onChanged, onStale }: { reminder: Remin
               </div>
             )}
             <div className="flex flex-wrap gap-3">
-              <Button size="lg" variant={opened ? 'default' : 'outline'} disabled={run.isPending} onClick={go('sent')}>
+              <Button size="lg" variant={opened ? 'default' : 'outline'} disabled={busy} onClick={go('sent')}>
                 {run.isPending ? 'Saving…' : 'I sent it'}
               </Button>
-              <Button size="lg" variant="ghost" disabled={run.isPending} onClick={go('skip')}>
+              <Button size="lg" variant="ghost" disabled={busy} onClick={go('skip')}>
                 Skip
               </Button>
+            </div>
+            <div className="flex flex-col gap-2 border-t pt-3">
+              <p className="text-base text-muted-foreground">If the customer replied in WhatsApp:</p>
+              {askingStop ? (
+                <div role="group" aria-label="Confirm the customer said STOP" className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-background p-4">
+                  <p className="text-base font-medium text-destructive">
+                    Stop all WhatsApp messages to {reminder.customer.name}? Their waiting reminders are skipped and none are made for them again. This sends nothing to them.
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    <Button variant="destructive" size="lg" disabled={busy} onClick={() => lock.start() && stop.mutate()}>
+                      {stop.isPending ? 'Saving…' : 'Yes, stop the messages'}
+                    </Button>
+                    <Button variant="outline" size="lg" disabled={busy} onClick={() => setAskingStop(false)}>
+                      Not yet
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-3">
+                  {reminder.kind === 'job_confirmation' && reminder.job_id !== null ? (
+                    <Button variant="outline" size="lg" disabled={busy} onClick={() => lock.start() && confirmed.mutate()}>
+                      {confirmed.isPending ? 'Saving…' : 'The customer confirmed'}
+                    </Button>
+                  ) : null}
+                  <Button variant="ghost" size="lg" className="text-destructive" disabled={busy} onClick={() => { stop.reset(); setAskingStop(true) }}>
+                    The customer said STOP
+                  </Button>
+                </div>
+              )}
             </div>
           </>
         )

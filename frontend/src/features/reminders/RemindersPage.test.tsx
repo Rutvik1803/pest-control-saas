@@ -9,10 +9,13 @@ import { RequireAuth, RequireRole } from '@/features/auth/guards'
 import { fetchOverview } from '@/features/overview/api'
 import { renderApp } from '@/test/renderApp'
 
-import { listReminders, markSent, REMINDERS_PAGE_SIZE, reopenReminder, skipReminder, type Reminder } from './api'
+import { confirmJob, type Job } from '@/features/jobs/api'
+
+import { listReminders, markSent, optOutCustomer, REMINDERS_PAGE_SIZE, reopenReminder, skipReminder, type Reminder } from './api'
 import { RemindersPage } from './RemindersPage'
 
-vi.mock('./api', async (original) => ({ ...(await original<typeof import('./api')>()), listReminders: vi.fn(), markSent: vi.fn(), skipReminder: vi.fn(), reopenReminder: vi.fn() }))
+vi.mock('./api', async (original) => ({ ...(await original<typeof import('./api')>()), listReminders: vi.fn(), markSent: vi.fn(), skipReminder: vi.fn(), reopenReminder: vi.fn(), optOutCustomer: vi.fn() }))
+vi.mock('@/features/jobs/api', async (original) => ({ ...(await original<typeof import('@/features/jobs/api')>()), confirmJob: vi.fn() }))
 vi.mock('@/features/overview/api', () => ({ fetchOverview: vi.fn() }))
 vi.mock('@/features/auth/api', () => ({ fetchMe: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }))
 const mockList = vi.mocked(listReminders)
@@ -20,6 +23,9 @@ const mockSent = vi.mocked(markSent)
 const mockSkip = vi.mocked(skipReminder)
 const mockReopen = vi.mocked(reopenReminder)
 const mockOverview = vi.mocked(fetchOverview)
+const mockConfirm = vi.mocked(confirmJob)
+const mockStop = vi.mocked(optOutCustomer)
+const jobAfterConfirm = { id: 55, status: 'scheduled', customer_confirmed: true, customer: { id: 7, name: 'Customer 1', phone: '9876543210', area: null } } as unknown as Job
 
 const LINK = 'https://wa.me/919876543210?text=Hello%20Mehul%2C%20your%20visit%20is%20tomorrow'
 const reminder = (id: number, over: Partial<Reminder> = {}): Reminder => ({
@@ -47,7 +53,7 @@ const lastList = () => mockList.mock.calls.at(-1)![0]
 const search = () => screen.getByTestId('where').dataset['search']
 
 beforeEach(() => {
-  for (const mock of [mockList, mockSent, mockSkip, mockReopen, mockOverview]) mock.mockReset()
+  for (const mock of [mockList, mockSent, mockSkip, mockReopen, mockOverview, mockConfirm, mockStop]) mock.mockReset()
   mockList.mockResolvedValue([])
   mockOverview.mockResolvedValue({ reminders_due: 7 } as never)
 })
@@ -216,6 +222,139 @@ describe('WhatsApp reminders: marking and undoing', () => {
   })
 })
 
+describe('WhatsApp reminders: when the customer replied', () => {
+  it('offers "The customer confirmed" for a visit confirmation only, and "STOP" for every pending reminder', async () => {
+    mockList.mockResolvedValue([reminder(1), reminder(2, { kind: 'warranty_expiry', job_id: 56 })])
+    show()
+    await screen.findByRole('link', { name: 'Customer 1' })
+    expect(screen.getAllByRole('button', { name: 'The customer confirmed' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'The customer said STOP' })).toHaveLength(2)
+    expect(screen.getAllByText('If the customer replied in WhatsApp:')).toHaveLength(2)
+  })
+  it('does not offer them on a reminder that is already sent or skipped', async () => {
+    mockList.mockResolvedValue([reminder(1, { status: 'sent', sent_at: '2026-12-21T12:00:00Z' })])
+    show('/more/reminders?view=sent')
+    await screen.findByRole('link', { name: 'Customer 1' })
+    expect(screen.queryByRole('button', { name: 'The customer confirmed' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'The customer said STOP' })).toBeNull()
+  })
+  it('records the confirmation on the job, says so with a way to open the job, and refreshes the reminders, the job lists and Home', async () => {
+    mockList.mockResolvedValue([reminder(1)])
+    mockConfirm.mockResolvedValue(jobAfterConfirm)
+    const user = userEvent.setup()
+    const { queryClient } = show()
+    queryClient.setQueryData(['jobs', 'x'], [])
+    await user.click(await screen.findByRole('button', { name: 'The customer confirmed' }))
+    expect(mockConfirm).toHaveBeenCalledWith(55)
+    expect(await screen.findByText('Recorded: Customer 1 confirmed the visit. This reminder is done.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the job (to undo)' })).toHaveAttribute('href', '/jobs/55')
+    await vi.waitFor(() => expect(mockList.mock.calls.length).toBeGreaterThanOrEqual(2))
+    expect(mockOverview.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(queryClient.getQueryData(['job', 55])).toEqual(jobAfterConfirm) // the job page already shows it
+    expect(queryClient.getQueryState(['jobs', 'x'])?.isInvalidated).toBe(true)
+  })
+  it('sends one request even for two presses so quick the screen has not changed between them', async () => {
+    mockList.mockResolvedValue([reminder(1)])
+    mockConfirm.mockImplementation(() => new Promise(() => {}))
+    show()
+    const button = await screen.findByRole('button', { name: 'The customer confirmed' })
+    await act(async () => {
+      button.click()
+      button.click()
+    })
+    expect(mockConfirm).toHaveBeenCalledTimes(1)
+  })
+  it('tells the reason at the top of the page when the job cannot be confirmed any more', async () => {
+    mockList.mockResolvedValueOnce([reminder(1)]).mockResolvedValue([])
+    mockConfirm.mockRejectedValue(new ApiError(409, 'Only a scheduled job can be confirmed or unconfirmed.'))
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'The customer confirmed' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Customer 1: Only a scheduled job can be confirmed or unconfirmed.')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+  it('says a plain sentence for a failure that is not from the server', async () => {
+    mockList.mockResolvedValue([reminder(1)])
+    mockConfirm.mockRejectedValue(new Error('boom: secret'))
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'The customer confirmed' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Please try again.')
+    expect(document.body.textContent).not.toMatch(/secret/)
+  })
+
+  it('asks before stopping the messages, naming the customer and saying it sends nothing, and "Not yet" changes nothing', async () => {
+    mockList.mockResolvedValue([reminder(1)])
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'The customer said STOP' }))
+    expect(screen.getByRole('group', { name: 'Confirm the customer said STOP' })).toHaveTextContent('Stop all WhatsApp messages to Customer 1? Their waiting reminders are skipped and none are made for them again. This sends nothing to them.')
+    expect(mockStop).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Not yet' }))
+    expect(screen.queryByRole('group', { name: 'Confirm the customer said STOP' })).toBeNull()
+    expect(mockStop).not.toHaveBeenCalled()
+  })
+  it('stops the messages after the second press, says so with a way to the customer, and refreshes everything', async () => {
+    mockList.mockResolvedValue([reminder(1)])
+    mockStop.mockResolvedValue(reminder(1, { status: 'skipped' }))
+    const user = userEvent.setup()
+    const { queryClient } = show()
+    queryClient.setQueryData(['customer', 7], {})
+    queryClient.setQueryData(['customers', 'x'], [])
+    await user.click(await screen.findByRole('button', { name: 'The customer said STOP' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, stop the messages' }))
+    expect(mockStop).toHaveBeenCalledWith(1)
+    expect(await screen.findByText('WhatsApp messages are off for Customer 1. Their waiting reminders were skipped.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the customer (to turn it back on)' })).toHaveAttribute('href', '/customers/7')
+    expect(queryClient.getQueryState(['customer', 7])?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(['customers', 'x'])?.isInvalidated).toBe(true)
+    await vi.waitFor(() => expect(mockList.mock.calls.length).toBeGreaterThanOrEqual(2))
+  })
+  it('sends one request even for two presses so quick the screen has not changed between them', async () => {
+    mockList.mockResolvedValue([reminder(1)])
+    mockStop.mockImplementation(() => new Promise(() => {}))
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'The customer said STOP' }))
+    const yes = screen.getByRole('button', { name: 'Yes, stop the messages' })
+    await act(async () => {
+      yes.click()
+      yes.click()
+    })
+    expect(mockStop).toHaveBeenCalledTimes(1)
+  })
+  it('shows why stopping failed inside the card, and nothing for an ended session', async () => {
+    mockList.mockResolvedValue([reminder(1)])
+    mockStop.mockRejectedValueOnce(new Error('boom: secret')).mockRejectedValue(new ApiError(401, 'Please sign in.'))
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'The customer said STOP' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, stop the messages' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Please try again.')
+    expect(document.body.textContent).not.toMatch(/secret/)
+    await user.click(screen.getByRole('button', { name: 'Yes, stop the messages' }))
+    await vi.waitFor(() => expect(mockStop).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+  it('disables the other buttons while one is being saved', async () => {
+    mockList.mockResolvedValue([reminder(1)])
+    mockConfirm.mockImplementation(() => new Promise(() => {}))
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'The customer confirmed' }))
+    expect(screen.getByRole('button', { name: 'I sent it' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'The customer said STOP' })).toBeDisabled()
+  })
+  it('does not offer them for a customer who already said STOP', async () => {
+    mockList.mockResolvedValue([reminder(1, { customer: { id: 7, name: 'Mehul Shah', phone: '9876543210', whatsapp_opt_out: true } })])
+    show()
+    await screen.findByText('This customer said STOP, so no WhatsApp messages are sent to them.')
+    expect(screen.queryByRole('button', { name: 'The customer confirmed' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'The customer said STOP' })).toBeNull()
+  })
+})
+
 describe('WhatsApp reminders: the other views', () => {
   it('"Coming up" asks for what is pending and not yet due', async () => {
     const user = userEvent.setup()
@@ -306,6 +445,10 @@ describe('WhatsApp reminders: paging, failing and who may open it', () => {
     mockList.mockResolvedValue([reminder(1)])
     show('/more/reminders', 'staff')
     expect(await screen.findByRole('link', { name: 'Customer 1' })).toBeInTheDocument()
+  })
+  it('leads to the wording and timing page', async () => {
+    show()
+    expect(await screen.findByRole('link', { name: 'Wording and timing' })).toHaveAttribute('href', '/more/reminders/settings')
   })
   it('is for the office only: a technician is steered to their own page and nothing is asked for', async () => {
     show('/more/reminders', 'technician')

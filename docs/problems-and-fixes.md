@@ -63,6 +63,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 51 | The Money page: a loading bug repeated in a new code path, a backend gap again, and another project's server on my test port | **Real bugs and a slip** | Low |
 | 52 | Technician pay: a spoken name that hid its visible words again, a harness that refused a broken baseline, and an equivalent mutant | **Real bug and lessons** | Low |
 | 53 | WhatsApp reminders: an explanation that vanished with its card, a link checker built before it was needed, and a handled-elsewhere case | **Real bug** | Low |
+| 54 | Reminder replies and wording: a long button pushed the phone page sideways, and "Saved." vanished with the form | **Real bug** | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -469,6 +470,17 @@ These came out of testing and are tracked in [security.md](security.md):
 4. **My first unit test of a count read two things at once.** "Nothing to send right now." appears both in the page header and in the empty list; the test now says which one it means. (Small, but the same slip as the earlier "two elements with the same text" failures.)
 ### Planted bugs for this step
 - **23 of 23 caught** (two did not compile at first and were redone). They covered: any website accepted as a WhatsApp link, an unsecured link accepted, a second parameter or a login in the address accepted, a too-short number accepted, the server's link used unchecked, WhatsApp opening in the same tab, "I sent it" never made the main button, a double tap marking twice, a customer who said STOP offered the message, no Undo, no refresh after a change, "handled by someone else" not told, "To send" showing reminders not due, any ?view= accepted, an empty old list read as "nothing here" while loading, the next page starting in the wrong place, Home's line or the More page not leading here, technicians able to open it, a button too small to tap, a long name running off the screen, and a kind of reminder with the wrong words.
+
+
+## 54. Reminder replies and wording: a button that pushed the page off the screen, and a "Saved." that vanished
+
+1. **A long button made the whole phone page scroll sideways.** "Use the built-in wording for the check-in after a visit" was written on one line and was 61 pixels wider than a 390-pixel phone. The browser overflow check caught it. The fix: a short visible label ("Use the built-in wording"), the full words kept for screen readers (`aria-label` starting with the visible words), `whitespace-normal` on the button and `min-w-0` on the boxes around the text areas. Lesson: a button's text is content too, and content wraps.
+2. **"Saved." disappeared the moment it appeared.** After saving, the settings reload and the form is rebuilt from the new values (so its boxes match the server). The "Saved." message lived inside the form, so it was thrown away with it. The fix: the page that owns the form keeps the message. A unit test now saves and then expects the message.
+3. **Two boxes with the same name.** Every message box was first called "The message", so a test (and a screen reader user) could not tell them apart. Each box is now named after its own purpose ("Message for visit confirmation"). Distinct names are for people before they are for tests.
+4. **A message over the limit was not flagged while typing.** It was only checked at Save, so a very long text looked fine. Length is now flagged as you type; the other problems wait for the first Save so a half-written message is not shouted at.
+5. **A wrong expectation in the real-server test.** After "said STOP" the customer page says "This customer said STOP, so no WhatsApp messages are sent to them." and my test looked for other words. The app was right; the test was changed, after checking the page.
+### Planted bugs for this step
+- **26 of 26 caught** (two did not compile at first and were redone). They covered: an unknown blank accepted, a message over 600 characters or an empty message accepted, days out of range accepted (365, and 0 for the warranty), everything sent even when unchanged, a change of only spaces sent, a number of days sent as text, the built-in wording sending an empty message instead of `null`, putting the built-in wording back without asking, STOP and "confirmed" tapped twice, a double tap stopping twice, no refresh of the customer or the job after a reply, "the visit is no longer scheduled" not told, the link after a reply going to the wrong place, the link to the wording page going the wrong way, staff able to change the wording, and a Save button too small to tap.
 
 ---
 

@@ -32,3 +32,21 @@ export function skipReminder(id: number): Promise<Reminder> {
 export function reopenReminder(id: number): Promise<Reminder> {
   return unwrap(client.POST('/reminders/{reminder_id}/reopen', { params: { path: { reminder_id: id } } }))
 }
+
+export type ReminderSettings = components['schemas']['ReminderSettingsOut']
+export type ReminderSettingsUpdate = components['schemas']['ReminderSettingsUpdate']
+
+/** "The customer said STOP": flags the customer, skips all their waiting reminders, and makes none for them again. Sends nothing. */
+export function optOutCustomer(reminderId: number): Promise<Reminder> {
+  return unwrap(client.POST('/reminders/{reminder_id}/opt-out', { params: { path: { reminder_id: reminderId } } }))
+}
+
+/** The wording and timing of the messages, with previews of how each reads. Owner and staff can read; only the owner can change. */
+export function getSettings(signal?: AbortSignal): Promise<ReminderSettings> {
+  return unwrap(client.GET('/reminders/settings', { signal }))
+}
+
+/** Sends only what changed. A text sent as null goes back to the built-in wording. */
+export function updateSettings(patch: ReminderSettingsUpdate): Promise<ReminderSettings> {
+  return unwrap(client.PATCH('/reminders/settings', { body: patch }))
+}
