@@ -77,6 +77,7 @@ describe('the home overview', () => {
     expect(await screen.findByText('₹1,23,456.50 still to collect')).toBeInTheDocument()
     expect(link(/owed to technicians/)).toHaveTextContent('₹4,500.00')
     expect(link(/owed to technicians/)).toHaveTextContent('For 9 finished jobs')
+    expect(link(/owed to technicians/)).toHaveAttribute('href', '/money/payouts') // opens the page where they are paid
   })
 
   it('puts the most urgent things first', async () => {

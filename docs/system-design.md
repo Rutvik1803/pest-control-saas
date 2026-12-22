@@ -253,6 +253,17 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: technician pay ✅
+```
+/money (owner)  [Technician pay]    Home "owed to technicians" -->  /money/payouts
+/money/payouts           GET /payouts/summary  (who is owed)         card (if owed) --> /money/payouts/technicians/:id
+                         GET /payouts/history  (receipts, 50 a time) card            --> /money/payouts/:id
+/money/payouts/technicians/:id   GET /payouts/jobs?technician_id=  tick jobs  [Change pay] PATCH /payouts/jobs/:id
+                         "Pay ₹X?" --> POST /payouts/pay {technician_id, job_ids, expected_total}  --> /money/payouts/:id ("Paid. Receipt PAY-0000N made.")
+/money/payouts/:id       GET /payouts/:id   printable: /api/payouts/:id/receipt (new tab)   [Void this receipt] POST /payouts/:id/void
+```
+Server rules the screens rely on: owner only (403 for others), a receipt per payment (PAY-00001…, never repeats), all or nothing, `expected_total` checked, a job can be paid once, a void keeps the receipt and makes its jobs owed again, a receipt's amounts are frozen.
+
 ### Frontend: the Money page ✅
 ```
 /money  (Money tab)        header: "₹X still to collect" (Home's numbers)      chips: To collect (n) | To bill (n) | Paid        ?view=bill|paid

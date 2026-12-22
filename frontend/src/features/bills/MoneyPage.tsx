@@ -1,9 +1,10 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Search, X } from 'lucide-react'
+import { Search, Users, X } from 'lucide-react'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
+import { useSignedInUser } from '@/features/auth/sessionContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,6 +22,7 @@ import { ToBillRow } from './ToBillRow'
 /** Money: what to collect, what still needs a bill, and what has been paid. Owner and staff. */
 export function MoneyPage() {
   usePageTitle('Money')
+  const user = useSignedInUser()
   const [params, setParams] = useSearchParams()
   const view = readView(params)
   const [text, setText] = useState('')
@@ -53,7 +55,20 @@ export function MoneyPage() {
 
   return (
     <>
-      <PageHeader title="Money" description={summary ?? undefined} />
+      <PageHeader
+        title="Money"
+        description={summary ?? undefined}
+        action={
+          user.role === 'owner' ? (
+            <Button asChild variant="outline" size="lg">
+              <Link to="/money/payouts">
+                <Users aria-hidden />
+                Technician pay
+              </Link>
+            </Button>
+          ) : undefined
+        }
+      />
 
       <div role="group" aria-label="Show" className="mb-3 flex flex-wrap gap-2">
         {MONEY_VIEWS.map((option) => (

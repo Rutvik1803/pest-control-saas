@@ -271,6 +271,14 @@ describe('Money: searching, paging and failing', () => {
 })
 
 describe('who can open Money', () => {
+  it('offers the owner a way to technician pay, and offers staff nothing of the kind', async () => {
+    const owner = show('/money', 'owner')
+    expect(await screen.findByRole('link', { name: 'Technician pay' })).toHaveAttribute('href', '/money/payouts')
+    owner.unmount()
+    show('/money', 'staff')
+    await screen.findByRole('heading', { level: 1, name: 'Money' })
+    expect(screen.queryByRole('link', { name: 'Technician pay' })).toBeNull()
+  })
   it('is open to staff', async () => {
     mockBills.mockResolvedValue([bill(1)])
     show('/money', 'staff')

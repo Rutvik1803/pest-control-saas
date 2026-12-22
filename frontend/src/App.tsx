@@ -6,6 +6,9 @@ import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
 import { RequireAuth, RequireRole } from '@/features/auth/guards'
 import { BillPage } from '@/features/bills/BillPage'
 import { MoneyPage } from '@/features/bills/MoneyPage'
+import { PayoutsPage } from '@/features/payouts/PayoutsPage'
+import { ReceiptPage } from '@/features/payouts/ReceiptPage'
+import { TechnicianPayPage } from '@/features/payouts/TechnicianPayPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { CustomerPage } from '@/features/customers/CustomerPage'
 import { CustomersPage } from '@/features/customers/CustomersPage'
@@ -52,6 +55,9 @@ export default function App() {
             <Route path="quote" element={<QuotePage />} />
             {/* Only the owner changes prices */}
             <Route element={<RequireRole allow={['owner']} />}>
+              <Route path="money/payouts" element={<PayoutsPage />} />
+              <Route path="money/payouts/technicians/:id" element={<TechnicianPayPage />} />
+              <Route path="money/payouts/:id" element={<ReceiptPage />} />
               <Route path="prices/new" element={<NewServicePage />} />
               <Route path="prices/:id/edit" element={<EditServicePage />} />
             </Route>

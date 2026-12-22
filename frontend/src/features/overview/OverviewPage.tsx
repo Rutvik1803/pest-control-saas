@@ -142,7 +142,7 @@ export function OverviewPage() {
             Technician pay
           </h2>
           <StatLink
-            to="/money"
+            to="/money/payouts"
             tone="calm"
             number={formatRupees(data.technicians_owed_total)}
             label="owed to technicians"

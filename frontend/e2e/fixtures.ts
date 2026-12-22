@@ -49,6 +49,9 @@ export const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA
 
 export type FakeInvoice = { id: number; invoice_number: string; status: 'unpaid' | 'paid'; amount: string; issued_at: string; paid_at: string | null; payment_method: 'cash' | 'upi' | 'other' | null; job_id: number }
 
+export type FakePayJob = { job_id: number; technician_id: number; completed_at: string; customer_name: string; technician_cut: string; payout_id: number | null }
+export type FakePayout = { id: number; receipt_number: string; technician_id: number; paid_at: string; voided_at: string | null; job_ids: number[]; amounts: Record<number, string> }
+
 export type FakeService = { id: number; name: string; pest_type: 'cockroach' | 'termite' | 'rodent' | 'other'; rate_per_sqft: string; warranty_months: number; is_active: boolean }
 export const SAMPLE_SERVICES: FakeService[] = [
   { id: 1, name: 'Cockroach - drilling', pest_type: 'cockroach', rate_per_sqft: '2.50', warranty_months: 24, is_active: true },
@@ -85,6 +88,8 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
+  payTechs: { id: number; name: string; is_active: boolean }[]; payJobs: FakePayJob[]; payouts: FakePayout[]; payoutActions: string[]; payoutsStatus: number; payoutsDelayMs: number
+  receiptsOpened: number[]
   invoices: FakeInvoice[]; billSearches: string[]; invoiceActions: string[]; invoicesDelayMs: number; invoicesStatus: number; billsOpened: number[]
   myPhotos: FakePhoto[]; reportsOpened: number[]; photoDeletes: number[]; photoDeleteDelayMs: number; myUploads: { jobId: number; bytes: number; contentType: string; width: number; height: number }[]; myCompletes: { id: number; notes: string | null }[]; myActionStatus: number; myUploadDelayMs: number; myUploadFailures: number
 }
@@ -97,7 +102,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -150,6 +155,81 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         const made: FakePhoto = { id: 500 + session.myPhotos.length, job_id: mine.id, created_at: '2026-12-21T10:00:00Z', uploaded_by_name: session.user!.name, width: 16, height: 16, size_bytes: body.length, url: `/photos/${500 + session.myPhotos.length}` }
         session.myPhotos.push(made)
         return route.fulfill({ status: 201, json: made })
+      }
+      const payoutPath = /^\/api\/payouts(?:\/(summary|jobs|pay|history|\d+))?(?:\/(receipt|void|\d+))?$/.exec(path)
+      if (payoutPath) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Only the business owner can see or change payouts.' } })
+        const method = route.request().method()
+        if (session.payoutsDelayMs) await new Promise((r) => setTimeout(r, session.payoutsDelayMs))
+        if (session.payoutsStatus !== 200) return route.fulfill({ status: session.payoutsStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        const params = new URL(route.request().url()).searchParams
+        const [first, second] = [payoutPath[1], payoutPath[2]]
+        const unpaid = (techId: number) => session.payJobs.filter((j) => j.technician_id === techId && j.payout_id === null)
+        const sum = (amounts: string[]) => asText(amounts.reduce((total, a) => total + hundredths(a), 0n))
+        const detailOf2 = (p: FakePayout) => ({
+          payout_id: p.id, receipt_number: p.receipt_number, technician_id: p.technician_id, technician_name: session.payTechs.find((t) => t.id === p.technician_id)!.name, jobs: p.job_ids.length,
+          total: sum(Object.values(p.amounts)), paid_at: p.paid_at, voided_at: p.voided_at, paid_by_name: 'Asha Patel', voided_by_name: p.voided_at ? 'Asha Patel' : null,
+          items: p.job_ids.map((id) => ({ job_id: id, customer_name: session.payJobs.find((j) => j.job_id === id)!.customer_name, completed_at: session.payJobs.find((j) => j.job_id === id)!.completed_at, amount: p.amounts[id]! })),
+          business: { name: 'Shah Pest Control', phone: null, address: null, upi_id: null, warranty_terms: null },
+        })
+        if (first === 'summary' && method === 'GET') {
+          return route.fulfill({ json: session.payTechs.map((t) => {
+            const mine = session.payJobs.filter((j) => j.technician_id === t.id)
+            const owed = mine.filter((j) => j.payout_id === null)
+            const paid = mine.filter((j) => j.payout_id !== null)
+            return { technician_id: t.id, name: t.name, is_active: t.is_active, unpaid_jobs: owed.length, unpaid_total: sum(owed.map((j) => j.technician_cut)), paid_jobs: paid.length, paid_total: sum(paid.map((j) => j.technician_cut)), unpaid_jobs_with_no_pay_set: owed.filter((j) => hundredths(j.technician_cut) === 0n).length }
+          }) })
+        }
+        if (first === 'jobs' && !second && method === 'GET') {
+          const tech = Number(params.get('technician_id'))
+          if (!session.payTechs.some((t) => t.id === tech)) return route.fulfill({ status: 404, json: { detail: 'Technician not found.' } })
+          return route.fulfill({ json: unpaid(tech).slice(0, Number(params.get('limit') ?? 100)).map((j) => ({ job_id: j.job_id, completed_at: j.completed_at, customer_name: j.customer_name, technician_cut: j.technician_cut, technician_paid_at: null })) })
+        }
+        if (first === 'jobs' && second && method === 'PATCH') {
+          const job = session.payJobs.find((j) => String(j.job_id) === second)
+          if (!job) return route.fulfill({ status: 404, json: { detail: 'Job not found.' } })
+          if (job.payout_id !== null) return route.fulfill({ status: 409, json: { detail: 'This job is already paid out. Void the payout first.' } })
+          const body = route.request().postDataJSON() as { technician_cut: string }
+          session.payoutActions.push(`correct ${job.job_id} ${body.technician_cut}`)
+          job.technician_cut = body.technician_cut
+          return route.fulfill({ json: { job_id: job.job_id, completed_at: job.completed_at, customer_name: job.customer_name, technician_cut: job.technician_cut, technician_paid_at: null } })
+        }
+        if (first === 'pay' && method === 'POST') {
+          const body = route.request().postDataJSON() as { technician_id: number; job_ids: number[]; expected_total?: string }
+          session.payoutActions.push(`pay ${body.technician_id} ${[...body.job_ids].sort((a, b) => a - b).join(',')} ${body.expected_total ?? ''}`)
+          if (!session.payTechs.some((t) => t.id === body.technician_id)) return route.fulfill({ status: 404, json: { detail: 'Technician not found.' } })
+          const rows = body.job_ids.map((id) => session.payJobs.find((j) => j.job_id === id && j.technician_id === body.technician_id && j.payout_id === null))
+          if (rows.some((r) => !r)) return route.fulfill({ status: 409, json: { detail: 'Some of those jobs are not completed, are not this technician\'s, or are already paid. Nothing was changed.' } })
+          const total = sum(rows.map((r) => r!.technician_cut))
+          if (body.expected_total !== undefined && body.expected_total !== total) return route.fulfill({ status: 409, json: { detail: 'The jobs add up to a different amount than expected. Nothing was changed.' } })
+          const made: FakePayout = { id: 70 + session.payouts.length, receipt_number: `PAY-${String(session.payouts.length + 1).padStart(5, '0')}`, technician_id: body.technician_id, paid_at: '2026-12-21T12:00:00Z', voided_at: null, job_ids: [...body.job_ids].sort((a, b) => a - b), amounts: Object.fromEntries(rows.map((r) => [r!.job_id, r!.technician_cut])) }
+          session.payouts.push(made)
+          for (const r of rows) r!.payout_id = made.id
+          return route.fulfill({ status: 201, json: { payout_id: made.id, receipt_number: made.receipt_number, technician_id: made.technician_id, jobs: made.job_ids.length, total } })
+        }
+        if (first === 'history' && method === 'GET') {
+          const offset = Number(params.get('offset') ?? 0)
+          const limit = Number(params.get('limit') ?? 50)
+          return route.fulfill({ json: [...session.payouts].reverse().slice(offset, offset + limit).map((p) => { const d = detailOf2(p); return { payout_id: d.payout_id, receipt_number: d.receipt_number, technician_id: d.technician_id, technician_name: d.technician_name, jobs: d.jobs, total: d.total, paid_at: d.paid_at, voided_at: d.voided_at } }) })
+        }
+        const one = session.payouts.find((p) => String(p.id) === first)
+        if (first && /^\d+$/.test(first)) {
+          if (!one) return route.fulfill({ status: 404, json: { detail: 'Payout not found.' } })
+          if (!second && method === 'GET') return route.fulfill({ json: detailOf2(one) })
+          if (second === 'receipt' && method === 'GET') {
+            session.receiptsOpened.push(one.id)
+            return route.fulfill({ status: 200, contentType: 'text/html', headers: { 'content-security-policy': "default-src 'none'" }, body: `<!DOCTYPE html><html lang="en"><head><title>Receipt</title></head><body><h1>PAYOUT RECEIPT</h1><p>${one.receipt_number}</p>${one.voided_at ? '<p>VOID</p>' : ''}</body></html>` })
+          }
+          if (second === 'void' && method === 'POST') {
+            session.payoutActions.push(`void ${one.id}`)
+            if (one.voided_at) return route.fulfill({ status: 409, json: { detail: 'This payout is already voided.' } })
+            one.voided_at = '2026-12-21T14:00:00Z'
+            for (const j of session.payJobs) if (j.payout_id === one.id) j.payout_id = null
+            return route.fulfill({ json: detailOf2(one) })
+          }
+        }
+        return route.fulfill({ status: 404, json: { detail: 'Not found.' } })
       }
       const myOne = /^\/api\/my\/jobs\/([^/]+)(\/complete|\/photos)?$/.exec(path)
       if (myOne) {
