@@ -5,6 +5,7 @@ import { AccountPage } from '@/features/auth/AccountPage'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
 import { RequireAuth, RequireRole } from '@/features/auth/guards'
 import { BillPage } from '@/features/bills/BillPage'
+import { MoneyPage } from '@/features/bills/MoneyPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { CustomerPage } from '@/features/customers/CustomerPage'
 import { CustomersPage } from '@/features/customers/CustomersPage'
@@ -44,7 +45,7 @@ export default function App() {
             <Route path="jobs/new" element={<NewJobPage />} />
             <Route path="jobs/:id" element={<JobPage />} />
             <Route path="jobs/:id/edit" element={<EditJobPage />} />
-            <Route path="money" element={<Placeholder title="Money" step="step 18" />} />
+            <Route path="money" element={<MoneyPage />} />
             <Route path="money/bills/:id" element={<BillPage />} />
             <Route path="more" element={<More />} />
             <Route path="prices" element={<PriceListPage />} />

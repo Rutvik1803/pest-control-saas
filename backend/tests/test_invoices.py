@@ -346,3 +346,31 @@ def test_row_level_security_alone_still_protects_invoices(shop, world):
         conn.execute(text("SELECT set_config('app.business_id', :b, true)"), {"b": str(shop.business)})
         count = conn.execute(text("SELECT count(*) FROM invoices")).scalar_one()
     assert count == 1
+
+
+# --- finding the finished jobs that still need a bill (the Money page) -----------------------------------------------
+
+def test_finished_jobs_without_a_bill_can_be_listed_and_match_what_home_counts(shop, world):
+    a, b, c = shop.completed_job(), shop.completed_job(), shop.completed_job()
+    open_job = shop.job(day=shop.today)                                   # not finished: never "to be billed"
+    assert invoice_for(shop.boss, b["id"]).status_code == 201
+    ids = lambda **p: [j["id"] for j in shop.boss.get("/jobs", params=p).json()]  # noqa: E731
+    assert ids(status="completed", invoiced=False) == [a["id"], c["id"]]       # the two with no bill
+    assert ids(status="completed", invoiced=True) == [b["id"]]                 # the one with a bill
+    assert open_job["id"] in ids(invoiced=False) and open_job["id"] not in ids(status="completed", invoiced=False)
+    assert len(ids(status="completed")) == 3                                   # no filter: all of them
+    # The list and Home's number are the same rule, so they can never disagree.
+    assert len(ids(status="completed", invoiced=False)) == shop.boss.get("/overview").json()["completed_not_invoiced"]
+    invoice_for(shop.boss, a["id"])
+    assert ids(status="completed", invoiced=False) == [c["id"]]
+    assert len(ids(status="completed", invoiced=False)) == shop.boss.get("/overview").json()["completed_not_invoiced"]
+    # Another business's finished jobs are never in the list.
+    rival = Shop(world)
+    rival_job = rival.completed_job()
+    assert rival_job["id"] not in ids(status="completed", invoiced=False)
+    assert [j["id"] for j in rival.boss.get("/jobs", params={"status": "completed", "invoiced": False}).json()] == [rival_job["id"]]
+
+
+@pytest.mark.parametrize("value", ["maybe", "2", ""])
+def test_a_bad_invoiced_filter_is_refused(shop, value):
+    assert shop.boss.get("/jobs", params={"invoiced": value}).status_code == 422

@@ -28,6 +28,10 @@ When a browser job fails, its Playwright traces are kept for 7 days under the ru
 
 `pip-audit` reports **GHSA-rr9w-vmjp-9cg9** on Pillow 13.0.0 (the newest version; no fixed release exists yet): a crash in Pillow's `ImageMath` integer divide and modulo on a crafted image. This app only opens, checks and re-saves photos and never uses `ImageMath`, so the weakness cannot be reached. The workflow ignores exactly that advisory (`--ignore-vuln`), with the reason beside it, and `backend/tests/test_code_rules.py` **fails if `ImageMath` is ever used**, so the reasoning cannot quietly stop being true. **When a fixed Pillow is released:** update `backend/constraints.txt` and delete the ignore flag. (Found on 2026-12-22 by running the scanner before a commit.)
 
+## Running the browser tests when port 5173 is taken
+
+The app is always served on port 5173 (the address the backend trusts), and CI uses exactly that. On a developer machine where something else already uses 5173 (for example another project's dev server), set `E2E_PORT` for the browser runs only: `E2E_PORT=5174 npm run e2e` and `E2E_PORT=5174 npm run e2e:real`. The test servers then use that port, and the throwaway backend is told to trust it. Nothing else changes, and nothing running on the old port is touched.
+
 ## Rehearsing locally (how this was verified)
 
 Before the first push, the workflow's commands were run from a **fresh clone** of the branch, with no `.env`, against a **brand-new empty Postgres container**. That proves the committed files are enough and the setup works from nothing. To repeat it:

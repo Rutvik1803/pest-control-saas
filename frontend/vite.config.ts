@@ -8,13 +8,16 @@ import { defineConfig } from 'vitest/config'
 // "/api" prefix removed. That keeps the app and the API on one site, so the login cookie and the backend's
 // Origin check work without loosening any security setting. In production a reverse proxy does the same job.
 const API = 'http://127.0.0.1:8000'
+// 5173 is the address the backend trusts. The browser-test runs may pick another free port through E2E_PORT (never needed
+// normally), for example when another project's dev server already holds 5173; the backend they start is told to trust it.
+const PORT = Number(process.env['E2E_PORT'] ?? 5173)
 const proxy = { '/api': { target: API, rewrite: (path: string) => path.replace(/^\/api/, '') } }
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
-  // The backend only trusts http://localhost:5173, so fail loudly instead of silently moving to another port.
-  server: { port: 5173, strictPort: true, proxy },
+  // The backend only trusts one address, so fail loudly instead of silently moving to another port.
+  server: { port: PORT, strictPort: true, proxy },
   preview: { port: 4173, strictPort: true, proxy },
   test: {
     environment: 'jsdom',

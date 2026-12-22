@@ -5,6 +5,19 @@ export type Bill = components['schemas']['InvoiceOut']
 export type BillSummary = components['schemas']['InvoiceSummary']
 export type PaymentMethod = components['schemas']['PayIn']['payment_method']
 
+/** The server returns bills 50 at a time, newest first. */
+export const BILLS_PAGE_SIZE = 50
+
+/** Bills for the Money page: the unpaid ones, the paid ones, optionally narrowed to a bill number or customer name. */
+export function listBills(params: { status: 'unpaid' | 'paid'; q: string; offset: number; signal?: AbortSignal }): Promise<BillSummary[]> {
+  return unwrap(
+    client.GET('/invoices', {
+      params: { query: { status: params.status, ...(params.q ? { q: params.q } : {}), limit: BILLS_PAGE_SIZE, offset: params.offset } },
+      signal: params.signal,
+    }),
+  )
+}
+
 /** A job's own bill (a job has at most one), or null if it has none yet. */
 export async function findJobBill(jobId: number, signal?: AbortSignal): Promise<BillSummary | null> {
   const found = await unwrap(client.GET('/invoices', { params: { query: { job_id: jobId, limit: 1 } }, signal }))

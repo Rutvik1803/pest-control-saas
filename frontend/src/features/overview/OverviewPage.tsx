@@ -45,7 +45,7 @@ function attentionItems(o: Overview) {
   return [
     { show: o.overdue_jobs > 0, to: '/jobs?view=overdue', tone: 'danger' as const, number: o.overdue_jobs, label: o.overdue_jobs === 1 ? 'overdue job' : 'overdue jobs', hint: 'Still scheduled for an earlier day' },
     { show: o.unconfirmed_tomorrow > 0, to: '/jobs?view=confirm', tone: 'warning' as const, number: o.unconfirmed_tomorrow, label: o.unconfirmed_tomorrow === 1 ? 'visit tomorrow not confirmed' : 'visits tomorrow not confirmed', hint: 'Phone these customers' },
-    { show: o.completed_not_invoiced > 0, to: '/money', tone: 'warning' as const, number: o.completed_not_invoiced, label: o.completed_not_invoiced === 1 ? 'finished job without a bill' : 'finished jobs without a bill', hint: 'Make the bill so it can be paid' },
+    { show: o.completed_not_invoiced > 0, to: '/money?view=bill', tone: 'warning' as const, number: o.completed_not_invoiced, label: o.completed_not_invoiced === 1 ? 'finished job without a bill' : 'finished jobs without a bill', hint: 'Make the bill so it can be paid' },
     { show: unpaid > 0, to: '/money', tone: 'warning' as const, number: unpaid, label: unpaid === 1 ? 'unpaid bill' : 'unpaid bills', hint: `${formatRupees(o.unpaid_total)} still to collect` },
     { show: o.reminders_due > 0, to: '/more', tone: 'info' as const, number: o.reminders_due, label: o.reminders_due === 1 ? 'WhatsApp reminder to send' : 'WhatsApp reminders to send', hint: 'Due today' },
     { show: o.warranties_expiring > 0, to: '/more', tone: 'info' as const, number: o.warranties_expiring, label: o.warranties_expiring === 1 ? 'warranty ending soon' : 'warranties ending soon', hint: 'Within the next 30 days' },

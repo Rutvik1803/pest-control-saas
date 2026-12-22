@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const URL = 'http://localhost:5173'
+const URL = `http://localhost:${process.env['E2E_PORT'] ?? 5173}`
 const acct = (name: string) => ({ phone: process.env[`REAL_${name}_PHONE`]!, password: process.env[`REAL_${name}_PASSWORD`]! })
 const meStatus = (page: Page) => page.evaluate(async () => (await fetch('/api/auth/me')).status)
 const status = (page: Page, path: string) => page.evaluate(async (p) => (await fetch(p)).status, path)

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { acct, api, made, signIn } from './support'
+import { BASE, acct, api, made, signIn } from './support'
 
 const main = (page: Page) => page.getByRole('main')
 const rows = (page: Page) => main(page).getByRole('list').getByRole('listitem')
@@ -142,7 +142,7 @@ test("another business's price list is invisible and untouchable", async ({ page
   const other = await browser.newContext()
   const otherPage = await other.newPage()
   const key = test.info().project.name === 'phone' ? 'C_PHONE' : 'C_DESKTOP'
-  await otherPage.goto('http://localhost:5173/login')
+  await otherPage.goto(`${BASE}/login`)
   await otherPage.getByLabel('Phone number').fill(acct(key).phone)
   await otherPage.getByLabel('Password', { exact: true }).fill(acct(key).password)
   await otherPage.getByRole('button', { name: 'Sign in' }).click()

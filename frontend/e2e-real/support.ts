@@ -1,5 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 
+/** Where the app under test is (normally http://localhost:5173). */
+export const BASE = `http://localhost:${process.env['E2E_PORT'] ?? 5173}`
+
 export const acct = (name: string) => ({ phone: process.env[`REAL_${name}_PHONE`]!, password: process.env[`REAL_${name}_PASSWORD`]! })
 
 export type Reply = { status: number; json: any } // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -47,7 +50,7 @@ export async function completeAsTechnician(browser: import('@playwright/test').B
   const context = await browser.newContext()
   const page = await context.newPage()
   const { phone, password } = acct('T')
-  await page.goto('http://localhost:5173/login')
+  await page.goto(`${BASE}/login`)
   await page.getByLabel('Phone number').fill(phone)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()

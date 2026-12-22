@@ -30,6 +30,8 @@ export type JobFilters = {
   dateTo?: string
   technicianId?: number
   confirmed?: boolean
+  /** false = no bill yet (with status completed: the finished jobs still to be billed); true = has a bill. */
+  invoiced?: boolean
 }
 
 export function listJobs(params: JobFilters & { offset: number; signal?: AbortSignal }): Promise<JobSummary[]> {
@@ -42,6 +44,7 @@ export function listJobs(params: JobFilters & { offset: number; signal?: AbortSi
           date_to: params.dateTo,
           technician_id: params.technicianId,
           confirmed: params.confirmed,
+          invoiced: params.invoiced,
           limit: JOBS_PAGE_SIZE,
           offset: params.offset,
         },

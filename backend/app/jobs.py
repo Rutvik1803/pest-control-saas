@@ -316,6 +316,8 @@ def list_jobs(
     technician_id: Annotated[BigId | None, Query()] = None,
     customer_id: Annotated[BigId | None, Query()] = None,
     confirmed: Annotated[bool | None, Query(description="true = the customer confirmed the visit, false = not yet")] = None,
+    invoiced: Annotated[bool | None, Query(description="true = the job has a bill, false = it has none yet (with status=completed: "
+                                                       "the finished jobs still to be billed, the same ones Home counts)")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     me: CurrentUser = Depends(office),
@@ -336,9 +338,11 @@ def list_jobs(
              "AND (CAST(:tech AS bigint) IS NULL OR j.technician_id = :tech) "
              "AND (CAST(:cust AS bigint) IS NULL OR j.customer_id = :cust) "
              "AND (CAST(:confirmed AS boolean) IS NULL OR j.customer_confirmed = :confirmed) "
+             "AND (CAST(:invoiced AS boolean) IS NULL OR EXISTS (SELECT 1 FROM invoices i WHERE i.job_id = j.id "
+             "AND i.business_id = j.business_id) = :invoiced) "
              "ORDER BY j.scheduled_date NULLS LAST, j.id LIMIT :limit OFFSET :offset"),
         {"b": me.business_id, "status": status, "date_from": date_from, "date_to": date_to,
-         "tech": technician_id, "cust": customer_id, "confirmed": confirmed, "limit": limit, "offset": offset},
+         "tech": technician_id, "cust": customer_id, "confirmed": confirmed, "invoiced": invoiced, "limit": limit, "offset": offset},
     ).mappings().all()
     return [_summary(r, me.role) for r in rows]
 

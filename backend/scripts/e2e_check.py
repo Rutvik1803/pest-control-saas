@@ -550,6 +550,10 @@ def main():
         one = j(boss.get("/invoices", params={"job_id": inv["job_id"]}))
         check("a job's own bill is found by its job id (exactly that one)", [i["id"] for i in one] == [inv["id"]], str(one))
         check("a job id with no bill gives an empty list, not an error", j(boss.get("/invoices", params={"job_id": 999999999})) == [])
+        todo = j(boss.get("/jobs", params={"status": "completed", "invoiced": "false", "limit": 100}))
+        check("finished jobs still to be billed: none of them has a bill, and the count matches Home",
+              all(x["status"] == "completed" for x in todo) and not any(x["id"] == inv["job_id"] for x in todo)
+              and len(todo) == j(boss.get("/overview"))["completed_not_invoiced"], str(len(todo)))
 
         missed = []
         for jid_ in jobs10[:6]:

@@ -65,7 +65,7 @@ describe('the home overview', () => {
     expect(link('6 visits tomorrow')).toHaveAttribute('href', '/jobs?view=tomorrow')
     expect(link('2 overdue jobs')).toHaveAttribute('href', '/jobs?view=overdue')
     expect(link('3 visits tomorrow not confirmed')).toHaveAttribute('href', '/jobs?view=confirm')
-    expect(link('1 finished job without a bill')).toHaveAttribute('href', '/money')
+    expect(link('1 finished job without a bill')).toHaveAttribute('href', '/money?view=bill')
     expect(link(/^5 unpaid bills/)).toHaveAttribute('href', '/money')
     expect(link('7 WhatsApp reminders to send')).toHaveAttribute('href', '/more')
     expect(link('2 warranties ending soon')).toHaveAttribute('href', '/more')

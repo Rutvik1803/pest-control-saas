@@ -253,6 +253,15 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: the Money page ✅
+```
+/money  (Money tab)        header: "₹X still to collect" (Home's numbers)      chips: To collect (n) | To bill (n) | Paid        ?view=bill|paid
+  To collect / Paid:  GET /invoices?status=unpaid|paid&q=&limit=50&offset=      search box (bill number or customer)     card --> /money/bills/:id
+  To bill:            GET /jobs?status=completed&invoiced=false                 card --> /jobs/:id      [Make the bill] --> POST /jobs/:id/invoice --> /money/bills/:id
+Home:  "N unpaid bills" --> /money     "N finished jobs without a bill" --> /money?view=bill
+```
+The jobs filter `invoiced=false` uses the same rule as Home's "finished jobs without a bill" count, and a test keeps the two equal.
+
 ### Frontend: bills and payment ✅
 ```
 /jobs/:id (finished)  Bill card:  GET /invoices?job_id=  -> none: [Make the bill] POST /jobs/:id/invoice --> /money/bills/:id ("Bill INV-0000N made.")

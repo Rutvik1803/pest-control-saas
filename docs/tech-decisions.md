@@ -264,6 +264,16 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **The bill never shows or calculates a price of its own:** every amount is the exact text the server sent, formatted with Indian digit grouping.
 - **No way yet to void a bill or edit one.** The server has neither; a wrong bill is an owner's conversation for now, and the "cannot be removed" sentence says so before the press.
 
+
+### The Money page (`frontend/src/features/bills/MoneyPage.tsx`, plus a small backend addition)
+- **Three views, kept in the address** (`/money`, `?view=bill`, `?view=paid`; anything unexpected falls back to the default): **To collect** (unpaid bills), **To bill** (finished jobs with no bill) and **Paid**. The chips show the counts from Home's own numbers, and the header says what is still owed in total (the server's exact figure, written the Indian way).
+- **To bill has a "Make the bill" button on each job,** so a day's work can be billed without opening each job; the card itself opens the job (the button sits above the card's link). It is the same piece of code as the job page's button (`useMakeBill`): one press makes one bill, it opens the new bill, and "already has a bill" catches up.
+- **One small backend addition: `GET /jobs?invoiced=`** (true = has a bill, false = none yet). With `status=completed&invoiced=false` it lists the finished jobs still to be billed, by the same rule Home counts, and a test makes sure the list and the count cannot disagree.
+- **Search by bill number or customer** (To collect and Paid), after a short pause, trimmed, not case sensitive, with `%` and quotes treated as plain characters (the server does the matching). There is nothing to search in To bill, so the box is not shown there.
+- **50 at a time with "Show more"**, like the other lists. The last list stays on screen, marked "Updating…", while another loads; an empty old list counts as loading so it is never read as "nothing here".
+- **After a bill is made or paid:** the lists of bills, the list of jobs to bill and Home's numbers are marked out of date, so the page, the job and Home agree.
+- **Home's "finished jobs without a bill" line now opens the To bill view;** the "unpaid bills" line opens To collect.
+
 ### The price list and the quote calculator (`frontend/src/features/prices/`, `features/quote/`)
 - **The browser never works out a price.** The server is the single source of price maths (exact decimals, each line rounded to whole paise half-up, the total is the sum of the rounded lines, so it always adds up on the bill). The screen only checks that what is typed is a valid amount, asks the server, and shows its answer. A unit test feeds back a total that deliberately does not equal the sum of its lines and checks the screen shows the server's number; a mutation test proves that a screen that adds the lines up itself would be caught. **Proven on the real backend:** half a paisa rounds up (0.01 sq ft at ₹2.50 is ₹0.03), 850.5 sq ft is ₹2,126.25, and two lines of ₹0.03 total ₹0.06.
 - **Amounts are text and whole hundredths, never floating point (`lib/decimal.ts`).** "2.50" becomes 250 hundredths for checking and is sent as exact text ("2.50"); a third decimal, a comma ("2,50"), a sign, an exponent or a ₹ sign is refused with a plain message. The limits match the server and its database (rate 0 to 1,000 with 2 decimals; area more than 0 and at most 50,000; warranty 0 to 120 months).
@@ -407,6 +417,7 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-22 | The photo area is one shared piece taking a "source" from the technician or the office; the service report is the server's own page opened in a new tab, not rebuilt in the app | No two copies to keep in step; the server already guarantees what the report leaves out |
 | 2026-12-22 | Bills open as their own page under Money; recording a payment asks first (staff cannot undo it); the list of bills can be filtered by job | The Money tab stays lit; a mistaken payment by staff could not be repaired by them; a job needs to find its own bill |
 | 2026-12-22 | CI ignores ONE pip-audit advisory (GHSA-rr9w-vmjp-9cg9, Pillow ImageMath) with the reason written beside it, and a test fails if ImageMath is ever used | No fixed Pillow exists; the weakness is unreachable from our code; the guard keeps that true; remove the ignore when a fix ships |
+| 2026-12-22 | Money is one page with three views (to collect, to bill, paid); the jobs list can be filtered by whether a job has a bill; the browser tests can run on another port (E2E_PORT) | One place for the money work; the list and Home's count share a rule; a test must never mean stopping another project's server |
 
 ## Bugs we hit and what they taught
 

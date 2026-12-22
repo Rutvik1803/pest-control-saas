@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { api, freshPhone, made, signIn } from './support'
+import { BASE, api, freshPhone, made, signIn } from './support'
 
 const rows = (page: Page) => page.getByRole('main').getByRole('list').getByRole('listitem')
 const searchBox = (page: Page) => page.getByRole('searchbox', { name: 'Search customers' })
@@ -69,7 +69,7 @@ test('another business\'s customers are invisible: not in the list, not in searc
   // Business C creates a customer through its own session (a separate browser profile).
   const other = await browser.newContext()
   const otherPage = await other.newPage()
-  await otherPage.goto('http://localhost:5173/login')
+  await otherPage.goto(`${BASE}/login`)
   const cKey = test.info().project.name === 'phone' ? 'C_PHONE' : 'C_DESKTOP'
   const { acct } = await import('./support')
   await otherPage.getByLabel('Phone number').fill(acct(cKey).phone)

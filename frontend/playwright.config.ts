@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test'
 
-const PORT = 5173 // the backend only trusts this address, so it never changes
+const PORT = Number(process.env['E2E_PORT'] ?? 5173) // 5173 is the address the backend trusts; E2E_PORT is only for a machine where it is taken
 
 // The same screens are checked at the sizes people really use. "channel: chrome" uses the installed Chrome, so no
 // browser download is needed locally (CI runners have Chrome too).

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+const BASE = `http://localhost:${process.env['E2E_PORT'] ?? 5173}`
 const acct = (name: string) => ({ phone: process.env[`REAL_${name}_PHONE`]!, password: process.env[`REAL_${name}_PASSWORD`]! })
 
 type Reply = { status: number; json: any } // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -55,7 +56,7 @@ test('the overview shows exactly what the server counts, with real jobs, a real 
   // ---- the technician finishes today's job (their own session, a separate browser profile) ---------------------------
   const techContext = await browser.newContext()
   const techPage = await techContext.newPage()
-  await techPage.goto('http://localhost:5173/login')
+  await techPage.goto(`${BASE}/login`)
   const t = acct('T')
   await techPage.getByLabel('Phone number').fill(t.phone)
   await techPage.getByLabel('Password', { exact: true }).fill(t.password)

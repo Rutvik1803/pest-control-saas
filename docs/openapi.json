@@ -4832,6 +4832,24 @@
             }
           },
           {
+            "description": "true = the job has a bill, false = it has none yet (with status=completed: the finished jobs still to be billed, the same ones Home counts)",
+            "in": "query",
+            "name": "invoiced",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true = the job has a bill, false = it has none yet (with status=completed: the finished jobs still to be billed, the same ones Home counts)",
+              "title": "Invoiced"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,

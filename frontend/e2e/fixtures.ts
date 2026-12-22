@@ -85,7 +85,7 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
-  invoices: FakeInvoice[]; invoiceActions: string[]; invoicesDelayMs: number; invoicesStatus: number; billsOpened: number[]
+  invoices: FakeInvoice[]; billSearches: string[]; invoiceActions: string[]; invoicesDelayMs: number; invoicesStatus: number; billsOpened: number[]
   myPhotos: FakePhoto[]; reportsOpened: number[]; photoDeletes: number[]; photoDeleteDelayMs: number; myUploads: { jobId: number; bytes: number; contentType: string; width: number; height: number }[]; myCompletes: { id: number; notes: string | null }[]; myActionStatus: number; myUploadDelayMs: number; myUploadFailures: number
 }
 
@@ -97,7 +97,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, invoices: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -301,8 +301,12 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
           const jobId = params.get('job_id')
           const status = params.get('status')
           const limit = Number(params.get('limit') ?? 50)
-          const rows = [...session.invoices].reverse().filter((i) => (!jobId || String(i.job_id) === jobId) && (!status || i.status === status))
-          return route.fulfill({ json: rows.slice(0, limit).map(summaryOf) })
+          const q = (params.get('q') ?? '').trim().toLowerCase()
+          const offset = Number(params.get('offset') ?? 0)
+          session.billSearches.push(q)
+          const rows = [...session.invoices].reverse().filter((i) => (!jobId || String(i.job_id) === jobId) && (!status || i.status === status)
+            && (!q || i.invoice_number.toLowerCase().includes(q) || summaryOf(i).customer_name.toLowerCase().includes(q)))
+          return route.fulfill({ json: rows.slice(offset, offset + limit).map(summaryOf) })
         }
         const inv = session.invoices.find((i) => String(i.id) === billRoute[1])
         if (!inv) return route.fulfill({ status: 404, json: { detail: 'Invoice not found.' } })
@@ -429,7 +433,7 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         const wanted = Number(params.get('customer_id'))
         const rows = path === '/api/warranties' ? session.warranties.filter((w) => w.customer.id === wanted) : (() => {
           // The same filters and order as the real server: soonest first, no date last, then by id; 50 a page by default.
-          const [status, from, to, tech, confirmed] = ['status', 'date_from', 'date_to', 'technician_id', 'confirmed'].map((key) => params.get(key))
+          const [status, from, to, tech, confirmed, invoiced] = ['status', 'date_from', 'date_to', 'technician_id', 'confirmed', 'invoiced'].map((key) => params.get(key))
           const matching = session.jobs
             .filter((j) => !params.has('customer_id') || j.customer.id === wanted)
             .filter((j) => !status || j.status === status)
@@ -437,6 +441,7 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
             .filter((j) => !to || (j.scheduled_date !== null && j.scheduled_date <= to))
             .filter((j) => !tech || j.technician?.id === Number(tech))
             .filter((j) => confirmed === null || j.customer_confirmed === (confirmed === 'true'))
+            .filter((j) => invoiced === null || session.invoices.some((i) => i.job_id === j.id) === (invoiced === 'true')) // has a bill, or none yet
           const ordered = params.has('customer_id') ? matching : [...matching].sort((a, b) => (a.scheduled_date ?? '9999').localeCompare(b.scheduled_date ?? '9999') || a.id - b.id)
           const limit = Number(params.get('limit') ?? 50)
           const offset = Number(params.get('offset') ?? 0)

@@ -1,39 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Receipt } from 'lucide-react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 
-import { ApiError } from '@/api/client'
 import { Badge } from '@/components/Badge'
 import { Button } from '@/components/ui/button'
 import type { Job } from '@/features/jobs/api'
 import { formatRupees } from '@/lib/format'
-import { useOneAtATime } from '@/lib/useOneAtATime'
 
-import { createBill, findJobBill, summaryOf } from './api'
+import { findJobBill } from './api'
+import { useMakeBill } from './useMakeBill'
 
 /** On a finished job: the bill, or the way to make it. A job has at most one bill, and a bill cannot be removed. */
 export function BillCard({ job }: { job: Job }) {
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  const oneAtATime = useOneAtATime()
   const key = ['bill-of-job', job.id] as const
   const bill = useQuery({ queryKey: key, queryFn: ({ signal }) => findJobBill(job.id, signal) })
 
-  const make = useMutation({
-    mutationFn: () => createBill(job.id),
-    onSuccess: (made) => {
-      queryClient.setQueryData(key, summaryOf(made))
-      void queryClient.invalidateQueries({ queryKey: ['bills'] })
-      void queryClient.invalidateQueries({ queryKey: ['overview'] })
-      navigate(`/money/bills/${made.id}`, { state: { made: true } })
-    },
-    onError: (error) => {
-      // "This job already has a bill" (someone made it a moment ago): show it, and look again so the card catches up.
-      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: key })
-    },
-    onSettled: oneAtATime.finish,
-  })
-  const problem = make.isError ? (make.error instanceof ApiError ? (make.error.status === 401 ? null : make.error.message) : 'Something went wrong. Please try again.') : null
+  const { make, pending, problem } = useMakeBill(job.id)
 
   return (
     <section aria-labelledby="bill" className="rounded-xl border p-4">
@@ -71,9 +53,9 @@ export function BillCard({ job }: { job: Job }) {
               {problem}
             </p>
           ) : null}
-          <Button size="lg" className="w-full sm:w-auto" disabled={make.isPending} onClick={() => oneAtATime.start() && make.mutate()}>
+          <Button size="lg" className="w-full sm:w-auto" disabled={pending} onClick={make}>
             <Receipt aria-hidden />
-            {make.isPending ? 'Making the bill…' : 'Make the bill'}
+            {pending ? 'Making the bill…' : 'Make the bill'}
           </Button>
         </div>
       )}

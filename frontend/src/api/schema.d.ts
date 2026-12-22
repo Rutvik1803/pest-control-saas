@@ -3371,6 +3371,8 @@ export interface operations {
                 customer_id?: number | null;
                 /** @description true = the customer confirmed the visit, false = not yet */
                 confirmed?: boolean | null;
+                /** @description true = the job has a bill, false = it has none yet (with status=completed: the finished jobs still to be billed, the same ones Home counts) */
+                invoiced?: boolean | null;
                 limit?: number;
                 offset?: number;
             };

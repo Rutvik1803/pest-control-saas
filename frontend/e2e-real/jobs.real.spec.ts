@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { acct, addDays, api, freshPhone, made, shortDate, signIn } from './support'
+import { BASE, acct, addDays, api, freshPhone, made, shortDate, signIn } from './support'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = () => `${test.info().project.name}${Date.now().toString(36)}`
@@ -167,7 +167,7 @@ test("another business's customer, technician and job are invisible and untoucha
   const other = await browser.newContext()
   const otherPage = await other.newPage()
   const key = test.info().project.name === 'phone' ? 'C_PHONE' : 'C_DESKTOP'
-  await otherPage.goto('http://localhost:5173/login')
+  await otherPage.goto(`${BASE}/login`)
   await otherPage.getByLabel('Phone number').fill(acct(key).phone)
   await otherPage.getByLabel('Password', { exact: true }).fill(acct(key).password)
   await otherPage.getByRole('button', { name: 'Sign in' }).click()

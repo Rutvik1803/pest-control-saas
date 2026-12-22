@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
-import { acct, addDays, api, freshPhone, made, signIn } from './support'
+import { BASE, acct, addDays, api, freshPhone, made, signIn } from './support'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = () => `${test.info().project.name}${Date.now().toString(36)}`
@@ -153,7 +153,7 @@ test('photos are private: not without signing in, not for another technician, no
   // Nobody signed in cannot.
   const stranger = await browser.newContext()
   const strangerPage = await stranger.newPage()
-  await strangerPage.goto('http://localhost:5173/login')
+  await strangerPage.goto(`${BASE}/login`)
   expect((await api(strangerPage, 'GET', `/photos/${photo.id}`)).status).toBe(401)
   await stranger.close()
   // Another business cannot.

@@ -16,7 +16,7 @@ test.describe('the home overview', () => {
     await expect(page.getByText('Monday, 21 December 2026')).toBeVisible()
     for (const [name, href] of [
       [/^4 visits today/, '/jobs'], [/^6 visits tomorrow/, '/jobs?view=tomorrow'], [/^2 overdue jobs/, '/jobs?view=overdue'],
-      [/^3 visits tomorrow not confirmed/, '/jobs?view=confirm'], [/^1 finished job without a bill/, '/money'], [/^5 unpaid bills/, '/money'],
+      [/^3 visits tomorrow not confirmed/, '/jobs?view=confirm'], [/^1 finished job without a bill/, '/money?view=bill'], [/^5 unpaid bills/, '/money'],
       [/^7 WhatsApp reminders to send/, '/more'], [/^2 warranties ending soon/, '/more'],
     ] as const) {
       await expect(tile(page, name)).toHaveAttribute('href', href)
