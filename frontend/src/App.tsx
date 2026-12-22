@@ -27,6 +27,7 @@ import { RemindersPage } from '@/features/reminders/RemindersPage'
 import { SettingsPage } from '@/features/reminders/SettingsPage'
 import { TodayPage } from '@/features/today/TodayPage'
 import { VisitPage } from '@/features/today/VisitPage'
+import { WarrantyLookupPage } from '@/features/warranties/WarrantyLookupPage'
 import { More } from '@/pages/More'
 import { Placeholder } from '@/pages/Placeholder'
 
@@ -55,6 +56,7 @@ export default function App() {
             <Route path="more" element={<More />} />
             <Route path="more/reminders" element={<RemindersPage />} />
             <Route path="more/reminders/settings" element={<SettingsPage />} />
+            <Route path="more/warranties" element={<WarrantyLookupPage />} />
             <Route path="prices" element={<PriceListPage />} />
             <Route path="quote" element={<QuotePage />} />
             {/* Only the owner changes prices */}

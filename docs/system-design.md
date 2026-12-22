@@ -351,6 +351,17 @@ Quote calculator:  choose service + area (1 to 20 lines) --(400 ms pause, cancel
 ```
 The same server maths prices a job when it is created, so a quote and the job made from it cannot disagree. A rate change affects only quotes made from then on. Owner and staff can quote; only the owner changes prices or sees technician pay; technicians see none of it.
 
+### Frontend: warranty lookup ✅
+```
+Home "N warranties ending soon" --> /more/warranties?view=ending      More --> Warranty lookup --> /more/warranties
+GET /warranties?q=&status=&limit=50&offset=    search box (name, area, address or phone; the last 4 digits work), 300 ms after typing stops
+   chips: All (all) | Running (covered) | Ending soon (expiring, next 30 days, soonest first) | Ended (expired)     ?view=&q= in the address
+   card: customer (link), call link, area and address; service, badge in words (Running / Ending soon / Ended), "Ends 10 Jan 2028 · 385 days left",
+         "24 months warranty · treated on ... · 1,200 sq ft", link "Open the job"
+   no match: says what was searched, offers "Clear the search" and "Look in the customers" (/customers?q=)       "Show more" for each further 50
+```
+Owner and staff only (a technician is steered to Today and the server answers 403). Dates and areas are shown from the server's exact text; the days left and the status are the server's own (the screen never works out a date). The search is sent as plain text and the server treats `%`, `_` and `\` as ordinary characters. Home's count and this page use one definition of "ending soon", so the number on Home and the list it opens agree. An erased customer's warranties stay (the business keeps its records) and are listed under "Erased customer #id" with no phone.
+
 ### Frontend: one customer ✅
 ```
 /customers/:id  --GET /customers/:id-->  details (phone call link, area, address, private notes)   [404: "not found", same for another business's customer]

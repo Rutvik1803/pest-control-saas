@@ -64,6 +64,7 @@ Entries 1 to 27 are from 2026-12-17; entries 28 to 31 are from 2026-12-21.
 | 52 | Technician pay: a spoken name that hid its visible words again, a harness that refused a broken baseline, and an equivalent mutant | **Real bug and lessons** | Low |
 | 53 | WhatsApp reminders: an explanation that vanished with its card, a link checker built before it was needed, and a handled-elsewhere case | **Real bug** | Low |
 | 54 | Reminder replies and wording: a long button pushed the phone page sideways, and "Saved." vanished with the form | **Real bug** | Low |
+| 55 | Warranty lookup: no app bug; three wrong guesses in my own tests and one tool slip | Test slips | Low |
 
 Each entry has the same shape: **What we saw → Why → How we fixed it → What stops it coming back → Lesson.**
 
@@ -481,6 +482,16 @@ These came out of testing and are tracked in [security.md](security.md):
 5. **A wrong expectation in the real-server test.** After "said STOP" the customer page says "This customer said STOP, so no WhatsApp messages are sent to them." and my test looked for other words. The app was right; the test was changed, after checking the page.
 ### Planted bugs for this step
 - **26 of 26 caught** (two did not compile at first and were redone). They covered: an unknown blank accepted, a message over 600 characters or an empty message accepted, days out of range accepted (365, and 0 for the warranty), everything sent even when unchanged, a change of only spaces sent, a number of days sent as text, the built-in wording sending an empty message instead of `null`, putting the built-in wording back without asking, STOP and "confirmed" tapped twice, a double tap stopping twice, no refresh of the customer or the job after a reply, "the visit is no longer scheduled" not told, the link after a reply going to the wrong place, the link to the wording page going the wrong way, staff able to change the wording, and a Save button too small to tap.
+
+
+## 55. Warranty lookup: no bug in the app this time, only slips in my own tests
+
+1. **No defect was found in the app** by the unit, browser or real-server checks, and the 28 deliberate bugs were all caught (two did not compile at first and were redone as `(void x, ...)` forms). I am recording that plainly, because "nothing broke" is also a result.
+2. **Three wrong guesses in tests, each fixed by reading what the screen really says.** I wrote the date as "Sun, 10 Jan 2031" when lists use "10 Jan 2031" (a weekday is only on the visit screens); I expected "250.5 sq ft" when the server stores "250.50" and the screen shows it exactly; and a link search for "Mehul Shah" matched three links (the name, the call link and the job link all contain the name), so it needed `exact`.
+3. **A cached view is not asked again.** A test expected a new request each time a view button was pressed, but pressing "All" a second time uses what was already loaded (as designed). The test now checks that each view was asked for once and that the screen matches.
+4. **A tooling slip.** I typed `npx eslint` out of habit; this project uses `oxlint` (`npm run lint`). `npx` offered to download a package that is not part of the project; nothing in the project changed. Lesson: use the project's own scripts.
+### Planted bugs for this step
+- **28 of 28 caught.** They covered: spaces sent with the search, a request for every keystroke, each of the three filters asking for the wrong thing, any `?view=` accepted, a very long `?q=` not cut, the search or the view missing from (or always written to) the address, a wrong state label, the days left or the end date not shown (the treated date shown instead), the job or customer link opening the wrong record, the area shown unformatted, "Show more" never offered or starting in the wrong place, an old empty list read as "nothing here" while loading, the "look in the customers" link not encoded, a clear button that does nothing, the chosen view not marked, the More page or Home's line not leading to the right place, the view buttons or the search box too small to tap, and a long name or service running off the screen.
 
 ---
 

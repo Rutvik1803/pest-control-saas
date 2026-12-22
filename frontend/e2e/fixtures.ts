@@ -110,6 +110,7 @@ export type FakeSession = {
   services: FakeService[]; servicePosts: Record<string, unknown>[]; servicePatches: Record<string, unknown>[]; quoteRequests: Record<string, unknown>[]; servicesStatus: number; quoteStatus: number; quoteDelayMs: number; customersDelayMs: number
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
+  warrantyQueries: string[]; warrantiesDelayMs: number
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
   reminderSettings: FakeReminderSettings; settingsPatches: Record<string, unknown>[]; reminders: FakeReminder[]; reminderActions: string[]; remindersStatus: number; remindersDelayMs: number
   payTechs: { id: number; name: string; is_active: boolean }[]; payJobs: FakePayJob[]; payouts: FakePayout[]; payoutActions: string[]; payoutsStatus: number; payoutsDelayMs: number
@@ -126,7 +127,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminderSettings: { ...DEFAULT_REMINDER_SETTINGS }, settingsPatches: [], reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, warrantyQueries: [], warrantiesDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminderSettings: { ...DEFAULT_REMINDER_SETTINGS }, settingsPatches: [], reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -602,6 +603,23 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         if (path === '/api/jobs') session.jobListQueries.push(params.toString())
         if (path === '/api/jobs' && session.jobsDelayMs) await new Promise((r) => setTimeout(r, session.jobsDelayMs))
         const wanted = Number(params.get('customer_id'))
+        if (path === '/api/warranties' && !params.has('customer_id')) {
+          // The lookup: the same search, filters, order and paging as the real server.
+          session.warrantyQueries.push(params.toString())
+          if (session.warrantiesDelayMs) await new Promise((r) => setTimeout(r, session.warrantiesDelayMs))
+          const q = (params.get('q') ?? '').trim()
+          if (q.length > 100 || /[\u0000-\u001f]/.test(q)) return route.fulfill({ status: 422, json: { detail: 'Invalid search.' } })
+          const status = params.get('status') ?? 'all'
+          const lower = q.toLowerCase()
+          const digits = q.replace(/[ -]/g, '')
+          const matching = session.warranties
+            .filter((w) => !q || [w.customer.name, w.customer.area, w.customer.address].some((v) => v?.toLowerCase().includes(lower)) || w.customer.phone.includes(digits))
+            .filter((w) => status === 'all' || (status === 'covered' && w.status !== 'expired') || (status === 'expiring' && w.status === 'expiring') || (status === 'expired' && w.status === 'expired'))
+          const ordered = [...matching].sort((a, b) => (status === 'expiring' ? a.warranty_ends_on.localeCompare(b.warranty_ends_on) : 0) || b.warranty_ends_on.localeCompare(a.warranty_ends_on) || a.job_id - b.job_id)
+          const limit = Number(params.get('limit') ?? 50)
+          const offset = Number(params.get('offset') ?? 0)
+          return route.fulfill({ json: ordered.slice(offset, offset + limit) })
+        }
         const rows = path === '/api/warranties' ? session.warranties.filter((w) => w.customer.id === wanted) : (() => {
           // The same filters and order as the real server: soonest first, no date last, then by id; 50 a page by default.
           const [status, from, to, tech, confirmed, invoiced] = ['status', 'date_from', 'date_to', 'technician_id', 'confirmed', 'invoiced'].map((key) => params.get(key))
