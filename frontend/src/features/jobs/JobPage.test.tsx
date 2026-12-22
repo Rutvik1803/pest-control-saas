@@ -10,13 +10,17 @@ import { renderApp } from '@/test/renderApp'
 
 import type { Photo } from '@/features/photos/types'
 
+import { createBill, findJobBill, type Bill, type BillSummary } from '@/features/bills/api'
 import { deletePhoto, getJob, listJobPhotos, uploadJobPhoto, type Job } from './api'
 import { JobPage } from './JobPage'
 
 vi.mock('./api', async (original) => ({ ...(await original<typeof import('./api')>()), getJob: vi.fn(), listJobPhotos: vi.fn(), uploadJobPhoto: vi.fn(), deletePhoto: vi.fn() }))
+vi.mock('@/features/bills/api', async (original) => ({ ...(await original<typeof import('@/features/bills/api')>()), findJobBill: vi.fn(), createBill: vi.fn() }))
 vi.mock('@/features/photos/shrinkPhoto', () => ({ shrinkPhoto: vi.fn(async (file: File) => file) }))
 vi.mock('@/features/auth/api', () => ({ fetchMe: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }))
 const mockGet = vi.mocked(getJob)
+const mockFind = vi.mocked(findJobBill)
+const mockMake = vi.mocked(createBill)
 const mockPhotos = vi.mocked(listJobPhotos)
 const mockUpload = vi.mocked(uploadJobPhoto)
 const mockDelete = vi.mocked(deletePhoto)
@@ -36,6 +40,7 @@ function show(role: Role = 'owner', entry: Parameters<typeof renderApp>[1] = '/j
       <Route element={<RequireAuth />}>
         <Route path="/jobs/:id" element={<JobPage />} />
         <Route path="/jobs" element={<h1>Jobs page</h1>} />
+        <Route path="/money/bills/:id" element={<h1>Bill page</h1>} />
       </Route>
     </Routes>,
     entry,
@@ -45,8 +50,9 @@ function show(role: Role = 'owner', entry: Parameters<typeof renderApp>[1] = '/j
 beforeEach(() => {
   mockGet.mockReset()
   mockGet.mockResolvedValue(JOB)
-  for (const mock of [mockPhotos, mockUpload, mockDelete]) mock.mockReset()
+  for (const mock of [mockPhotos, mockUpload, mockDelete, mockFind, mockMake]) mock.mockReset()
   mockPhotos.mockResolvedValue([])
+  mockFind.mockResolvedValue(null)
 })
 
 describe('the job page', () => {
@@ -378,5 +384,107 @@ describe('the service report', () => {
     mockGet.mockResolvedValue(finished)
     show('staff')
     expect(await screen.findByRole('link', { name: /Open the service report/ })).toBeInTheDocument()
+  })
+})
+
+describe("the job's bill", () => {
+  const finished = { ...JOB, status: 'completed' as const, completion_notes: 'Done', completed_at: '2026-12-21T10:00:00Z' }
+  const summary = (over: Partial<BillSummary> = {}): BillSummary => ({ id: 9, invoice_number: 'INV-00009', status: 'unpaid', amount: '3000.00', issued_at: '2026-12-21T10:00:00Z', paid_at: null, payment_method: null, job_id: 55, customer_name: 'Mehul Shah', ...over })
+  const made = { ...summary(), service_completed_at: null, customer: { id: 7, name: 'Mehul Shah', phone: '9876543210', address: null, area: null }, items: [], business: { name: 'x', phone: null, address: null, upi_id: null, warranty_terms: null } } as Bill
+
+  it.each(['quoted', 'scheduled', 'cancelled'] as const)('offers no bill for a %s job (only a finished job can be billed)', async (status) => {
+    mockGet.mockResolvedValue({ ...JOB, status })
+    show()
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('heading', { name: 'Bill' })).toBeNull()
+    expect(mockFind).not.toHaveBeenCalled()
+  })
+
+  it('looks for the job\'s own bill, and says so while it looks', async () => {
+    mockGet.mockResolvedValue(finished)
+    mockFind.mockImplementation(() => new Promise(() => {}))
+    show()
+    expect(await screen.findByText('Checking for a bill…')).toBeInTheDocument()
+    expect(mockFind).toHaveBeenCalledWith(55, expect.any(AbortSignal))
+  })
+  it('offers to make the bill when there is none, and says what that does', async () => {
+    mockGet.mockResolvedValue(finished)
+    show()
+    expect(await screen.findByText(/has no bill yet. Making the bill gives it the next bill number, and a bill cannot be removed./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Make the bill' })).toBeEnabled()
+  })
+  it('makes the bill and goes to it, with the notice that it was made', async () => {
+    mockGet.mockResolvedValue(finished)
+    mockMake.mockResolvedValue(made)
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Make the bill' }))
+    expect(mockMake).toHaveBeenCalledWith(55)
+    expect(await screen.findByRole('heading', { name: 'Bill page' })).toBeInTheDocument()
+    expect(screen.getByTestId('where')).toHaveTextContent('/money/bills/9')
+    expect(JSON.parse(screen.getByTestId('where').dataset['state']!)).toEqual({ made: true })
+  })
+  it('sends one request even for two presses so quick the screen has not changed between them', async () => {
+    mockGet.mockResolvedValue(finished)
+    mockMake.mockImplementation(() => new Promise(() => {}))
+    show()
+    const button = await screen.findByRole('button', { name: 'Make the bill' })
+    await act(async () => {
+      button.click()
+      button.click()
+    })
+    expect(mockMake).toHaveBeenCalledTimes(1)
+  })
+  it('shows the bill that exists: its number, amount and whether it is paid, and a way in', async () => {
+    mockGet.mockResolvedValue(finished)
+    mockFind.mockResolvedValue(summary())
+    show()
+    expect(await screen.findByText('INV-00009')).toBeInTheDocument()
+    expect(screen.getByText('Not paid yet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the bill' })).toHaveAttribute('href', '/money/bills/9')
+    expect(screen.queryByRole('button', { name: 'Make the bill' })).toBeNull() // a job has one bill
+  })
+  it('shows a paid bill as paid', async () => {
+    mockGet.mockResolvedValue(finished)
+    mockFind.mockResolvedValue(summary({ status: 'paid', paid_at: '2026-12-21T12:00:00Z', payment_method: 'cash' }))
+    show()
+    expect(await screen.findByText('Paid', { selector: 'span' })).toBeInTheDocument()
+  })
+  it('says the job already has a bill when someone made it a moment ago, and catches up to show it', async () => {
+    mockGet.mockResolvedValue(finished)
+    mockFind.mockResolvedValueOnce(null).mockResolvedValue(summary())
+    mockMake.mockRejectedValue(new ApiError(409, 'This job already has an invoice.'))
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Make the bill' }))
+    expect(await screen.findByRole('link', { name: 'Open the bill' })).toBeInTheDocument()
+    expect(mockFind).toHaveBeenCalledTimes(2)
+  })
+  it('says a plain sentence for any other failure, and nothing for an ended session', async () => {
+    mockGet.mockResolvedValue(finished)
+    mockMake.mockRejectedValueOnce(new Error('boom: secret')).mockRejectedValue(new ApiError(401, 'Please sign in.'))
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Make the bill' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Please try again.')
+    expect(document.body.textContent).not.toMatch(/secret/)
+    await user.click(screen.getByRole('button', { name: 'Make the bill' }))
+    await vi.waitFor(() => expect(mockMake).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+  it('says plainly when it cannot look, and can try again', async () => {
+    mockGet.mockResolvedValue(finished)
+    mockFind.mockRejectedValueOnce(new ApiError(0, "We can't reach the server. Check your internet connection and try again.")).mockResolvedValue(summary())
+    const user = userEvent.setup()
+    show()
+    const region = await screen.findByRole('region', { name: 'Bill' })
+    expect(await within(region).findByRole('alert')).toHaveTextContent(/can't reach the server/i)
+    await user.click(within(region).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('INV-00009')).toBeInTheDocument()
+  })
+  it('is open to staff too', async () => {
+    mockGet.mockResolvedValue(finished)
+    show('staff')
+    expect(await screen.findByRole('button', { name: 'Make the bill' })).toBeInTheDocument()
   })
 })

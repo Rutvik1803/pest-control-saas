@@ -8,6 +8,7 @@ import { Badge } from '@/components/Badge'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/PageHeader'
 import { useSignedInUser } from '@/features/auth/sessionContext'
+import { BillCard } from '@/features/bills/BillCard'
 import { showArea } from '@/features/quote/quoteInput'
 import { formatLongDate, formatRupees, formatShortDate } from '@/lib/format'
 import { telHref } from '@/lib/phone'
@@ -187,6 +188,8 @@ export function JobPage() {
             <p className="text-base break-words whitespace-pre-wrap">{job.completion_notes ?? 'No notes were left.'}</p>
           </section>
         ) : null}
+
+        {job.status === 'completed' ? <BillCard job={job} /> : null}
 
         {job.status === 'completed' ? <ServiceReportCard job={job} /> : null}
       </div>

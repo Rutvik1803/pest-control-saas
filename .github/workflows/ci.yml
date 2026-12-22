@@ -81,7 +81,10 @@ jobs:
       - name: Insecure code patterns (bandit)
         run: python -m bandit -q -r app
       - name: Known-vulnerable dependencies (pip-audit)
-        run: python -m pip_audit --local --skip-editable
+        # One advisory is ignored on purpose: GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0, no fixed version yet) concerns ImageMath's
+        # divide and modulo, which this app never uses (tests/test_code_rules.py fails if that ever changes). Remove the
+        # --ignore-vuln flag as soon as a fixed Pillow is released and constraints.txt is updated. See docs/security.md.
+        run: python -m pip_audit --local --skip-editable --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   frontend:
     name: Frontend (lint, types, unit tests, build)

@@ -57,3 +57,14 @@ export function formatWeekdayDate(isoDate: string): string {
   if (Number.isNaN(date.getTime()) || date.getUTCDate() !== d) return isoDate
   return new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(date)
 }
+
+/**
+ * The calendar date of a moment (a timestamp such as "2026-12-21T10:00:00Z") as the viewer's own device sees it, for
+ * showing "paid on 21 Dec 2026". It is only for showing: nothing is decided from it (what counts as "today" comes from
+ * the server). Near midnight, a device in a different time zone from the business may show the neighbouring day.
+ */
+export function formatMomentDate(moment: string): string {
+  const parsed = new Date(moment)
+  if (Number.isNaN(parsed.getTime())) return moment
+  return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}

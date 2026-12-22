@@ -253,6 +253,17 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: bills and payment ✅
+```
+/jobs/:id (finished)  Bill card:  GET /invoices?job_id=  -> none: [Make the bill] POST /jobs/:id/invoice --> /money/bills/:id ("Bill INV-0000N made.")
+                                                          -> has one: INV-0000N, amount, Paid / Not paid yet, [Open the bill]
+/money/bills/:id      GET /invoices/:id   To collect / Collected   Customer   The work (area x rate = amount, warranty)
+                      Payment:  unpaid: [Paid in cash | Paid by UPI | Paid another way] -> "Record ₹X as paid ...?" -> POST /invoices/:id/pay {payment_method}
+                                paid:   "Paid in cash on 21 Dec 2026."   owner only: [Undo this payment] -> "Put this bill back to unpaid?" -> POST /invoices/:id/undo-payment
+                      Printable bill: /api/invoices/:id/bill (the server's page, new tab, print or save as PDF from the browser)
+```
+Server rules the screens rely on: only a finished job can be billed (409), one bill per job (409), bill numbers per business never repeat or skip, only an unpaid bill can be paid and only once (409), only the owner can undo a payment (403), the bill never shows the technician or their pay. The Money page itself (the list of unpaid bills) is the next step.
+
 ### Frontend: the office's photos and the service report ✅
 ```
 /jobs/:id (office)   Photos:  GET /jobs/:id/photos   add: POST /jobs/:id/photos   delete (asks first): DELETE /photos/:id   open full size: /api/photos/:id (new tab)

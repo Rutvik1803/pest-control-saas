@@ -4188,7 +4188,7 @@
     },
     "/invoices": {
       "get": {
-        "description": "Owner or staff. Newest first. Filter by status (find who still owes money), by customer, or search the invoice number or customer name.",
+        "description": "Owner or staff. Newest first. Filter by status (find who still owes money), by customer, by job (a job has at most one bill), or search the invoice number or customer name.",
         "operationId": "list_invoices_invoices_get",
         "parameters": [
           {
@@ -4229,6 +4229,26 @@
                 }
               ],
               "title": "Customer Id"
+            }
+          },
+          {
+            "description": "The bill of this job (a job has at most one), or an empty list",
+            "in": "query",
+            "name": "job_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9223372036854775807,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The bill of this job (a job has at most one), or an empty list",
+              "title": "Job Id"
             }
           },
           {

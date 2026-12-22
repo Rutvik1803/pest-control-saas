@@ -244,7 +244,7 @@ export interface paths {
         };
         /**
          * List invoices
-         * @description Owner or staff. Newest first. Filter by status (find who still owes money), by customer, or search the invoice number or customer name.
+         * @description Owner or staff. Newest first. Filter by status (find who still owes money), by customer, by job (a job has at most one bill), or search the invoice number or customer name.
          */
         get: operations["list_invoices_invoices_get"];
         put?: never;
@@ -3049,6 +3049,8 @@ export interface operations {
                 /** @description unpaid or paid */
                 status?: ("unpaid" | "paid") | null;
                 customer_id?: number | null;
+                /** @description The bill of this job (a job has at most one), or an empty list */
+                job_id?: number | null;
                 /** @description Part of an invoice number or customer name */
                 q?: string | null;
                 limit?: number;

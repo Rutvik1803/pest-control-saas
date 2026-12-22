@@ -547,6 +547,9 @@ def main():
         check("the invoice is paid once, with a method and a time", paid["status"] == "paid" and paid["payment_method"] in ("cash", "upi", "other") and paid["paid_at"])
         check("staff cannot undo a payment (403)", stf3.post(f"/invoices/{inv['id']}/undo-payment").status_code == 403)
         check("owner can undo it, then it is unpaid again", j(boss.post(f"/invoices/{inv['id']}/undo-payment"))["status"] == "unpaid")
+        one = j(boss.get("/invoices", params={"job_id": inv["job_id"]}))
+        check("a job's own bill is found by its job id (exactly that one)", [i["id"] for i in one] == [inv["id"]], str(one))
+        check("a job id with no bill gives an empty list, not an error", j(boss.get("/invoices", params={"job_id": 999999999})) == [])
 
         missed = []
         for jid_ in jobs10[:6]:

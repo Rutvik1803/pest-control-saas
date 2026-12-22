@@ -128,6 +128,8 @@ def test_the_list_is_newest_first_and_filters_work(shop):
     assert ids() == [c["id"], b["id"], a["id"]]
     assert ids(status="unpaid") == [c["id"], a["id"]] and ids(status="paid") == [b["id"]]
     assert ids(customer_id=other_customer) == [b["id"]]
+    assert ids(job_id=b["job_id"]) == [b["id"]] and ids(job_id=a["job_id"]) == [a["id"]]   # a job's own bill
+    assert ids(job_id=999_999_999) == []                                                   # no such job: an empty list, not an error
     assert ids(q="inv-00002") == [b["id"]] and ids(q="asha") == [b["id"]] and ids(q="mehul") == [c["id"], a["id"]]
     assert ids(q="%") == [] and ids(q="zzz") == []                        # % is a plain character
     assert len(ids(limit=2)) == 2 and ids(limit=2, offset=2) == [a["id"]]
@@ -136,7 +138,7 @@ def test_the_list_is_newest_first_and_filters_work(shop):
 
 
 @pytest.mark.parametrize("params", [{"status": "owing"}, {"limit": 0}, {"limit": 101}, {"offset": -1},
-                                    {"q": "a\u0000b"}, {"q": "x" * 101}, {"customer_id": 0}])
+                                    {"q": "a\u0000b"}, {"q": "x" * 101}, {"customer_id": 0}, {"job_id": 0}, {"job_id": "abc"}, {"job_id": -1}])
 def test_bad_list_filters_are_rejected(shop, params):
     assert shop.boss.get("/invoices", params=params).status_code == 422
 
@@ -319,6 +321,7 @@ def test_one_business_cannot_see_or_change_anothers_invoices(shop, world, owner)
 
     assert rival.boss.get("/invoices").json() == []
     assert rival.boss.get("/invoices", params={"q": "mehul"}).json() == []
+    assert rival.boss.get("/invoices", params={"job_id": job["id"]}).json() == []     # asking for our job by its id finds nothing
     missing = rival.boss.get("/invoices/999999999")
     probes = [rival.boss.get(f"/invoices/{invoice['id']}"), rival.boss.get(f"/invoices/{invoice['id']}/bill"),
               rival.boss.post(f"/invoices/{invoice['id']}/pay", json={"payment_method": "cash"}),

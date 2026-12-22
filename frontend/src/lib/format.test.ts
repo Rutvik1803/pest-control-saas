@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { count, formatLongDate, formatRupees, formatShortDate, formatWeekdayDate, warrantyTimeLeft } from './format'
+import { count, formatLongDate, formatMomentDate, formatRupees, formatShortDate, formatWeekdayDate, warrantyTimeLeft } from './format'
 
 describe('rupees', () => {
   it.each([
@@ -89,5 +89,15 @@ describe('weekday dates for lists', () => {
   it('returns what it was given when it is not a real date', () => {
     expect(formatWeekdayDate('2026-02-30')).toBe('2026-02-30')
     expect(formatWeekdayDate('')).toBe('')
+  })
+})
+
+describe('formatMomentDate', () => {
+  it('shows the date of a moment in words', () => {
+    expect(formatMomentDate('2026-12-21T10:00:00Z')).toBe('21 Dec 2026') // mid-day: the same date in every time zone that matters
+  })
+  it('shows what it was given, not "Invalid Date", when the text is not a moment', () => {
+    expect(formatMomentDate('not a date')).toBe('not a date')
+    expect(formatMomentDate('')).toBe('')
   })
 })

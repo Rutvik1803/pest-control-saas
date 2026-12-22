@@ -218,14 +218,15 @@ def create_invoice(job_id: JobId, request: Request, me: CurrentUser = Depends(of
     response_model=list[InvoiceSummary],
     summary="List invoices",
     description=(
-        "Owner or staff. Newest first. Filter by status (find who still owes money), by customer, or search the "
-        "invoice number or customer name."
+        "Owner or staff. Newest first. Filter by status (find who still owes money), by customer, by job (a job has at most "
+        "one bill), or search the invoice number or customer name."
     ),
     responses={**OFFICE},
 )
 def list_invoices(
     status: Annotated[Status | None, Query(description="unpaid or paid")] = None,
     customer_id: Annotated[BigId | None, Query()] = None,
+    job_id: Annotated[BigId | None, Query(description="The bill of this job (a job has at most one), or an empty list")] = None,
     q: Annotated[SafeText | None, Query(max_length=100, description="Part of an invoice number or customer name")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
@@ -242,9 +243,10 @@ def list_invoices(
              "WHERE inv.business_id = :b "
              "AND (CAST(:status AS text) IS NULL OR inv.status = :status) "
              "AND (CAST(:cust AS bigint) IS NULL OR c.id = :cust) "
+             "AND (CAST(:job AS bigint) IS NULL OR inv.job_id = :job) "
              "AND (inv.invoice_number ILIKE :pat ESCAPE '\\' OR c.name ILIKE :pat ESCAPE '\\') "
              "ORDER BY inv.id DESC LIMIT :limit OFFSET :offset"),
-        {"b": me.business_id, "status": status, "cust": customer_id, "pat": pattern, "limit": limit, "offset": offset},
+        {"b": me.business_id, "status": status, "cust": customer_id, "job": job_id, "pat": pattern, "limit": limit, "offset": offset},
     ).mappings().all()
     return rows
 

@@ -26,3 +26,16 @@ def test_endpoints_use_tenantdb_so_changes_are_saved_before_the_response():
             if re.search(r"Depends\(\s*tenant_db\s*\)", line):
                 offenders.append(f"{path.relative_to(APP.parent)}:{number}: {line.strip()}")
     assert offenders == [], "Use TenantDb (see app/auth.py):\n" + "\n".join(offenders)
+
+
+def test_pillow_imagemath_is_never_used():
+    """pip-audit reports GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0, no fixed version yet): ImageMath's integer divide and modulo can
+    crash on a crafted TIFF. We only open, check and re-save photos, and never use ImageMath, so the weakness cannot be reached.
+    CI therefore ignores that one advisory (see .github/workflows/ci.yml). This test keeps that reasoning true: if anything
+    ever uses ImageMath, it fails, and the ignore must be removed (or the code changed) first."""
+    offenders = []
+    for path in list(APP.rglob("*.py")) + list((APP.parent / "scripts").rglob("*.py")):
+        for number, line in enumerate(path.read_text().splitlines(), start=1):
+            if re.search(r"\bImageMath\b", line):
+                offenders.append(f"{path.relative_to(APP.parent)}:{number}: {line.strip()}")
+    assert offenders == [], "ImageMath is used, so the pip-audit exception for GHSA-rr9w-vmjp-9cg9 no longer holds:\n" + "\n".join(offenders)

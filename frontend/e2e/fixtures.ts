@@ -47,6 +47,8 @@ export type FakePhoto = { id: number; job_id: number; created_at: string; upload
 /** A real, tiny picture the fake server hands out for every photo (so a screen really has something to draw). */
 export const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCzRRRWByn/2Q==', 'base64')
 
+export type FakeInvoice = { id: number; invoice_number: string; status: 'unpaid' | 'paid'; amount: string; issued_at: string; paid_at: string | null; payment_method: 'cash' | 'upi' | 'other' | null; job_id: number }
+
 export type FakeService = { id: number; name: string; pest_type: 'cockroach' | 'termite' | 'rodent' | 'other'; rate_per_sqft: string; warranty_months: number; is_active: boolean }
 export const SAMPLE_SERVICES: FakeService[] = [
   { id: 1, name: 'Cockroach - drilling', pest_type: 'cockroach', rate_per_sqft: '2.50', warranty_months: 24, is_active: true },
@@ -83,6 +85,7 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
+  invoices: FakeInvoice[]; invoiceActions: string[]; invoicesDelayMs: number; invoicesStatus: number; billsOpened: number[]
   myPhotos: FakePhoto[]; reportsOpened: number[]; photoDeletes: number[]; photoDeleteDelayMs: number; myUploads: { jobId: number; bytes: number; contentType: string; width: number; height: number }[]; myCompletes: { id: number; notes: string | null }[]; myActionStatus: number; myUploadDelayMs: number; myUploadFailures: number
 }
 
@@ -94,7 +97,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, invoices: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -261,6 +264,69 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         const kept = session.jobDetails.get(found.id) ?? jobOut(found, priceLines([{ service_id: 1, area_sqft: '1200.00' }]).lines, 'Seeded notes')
         // The list row and the detail are one job: whatever changed on the row shows in the detail too.
         return { ...(kept as object), status: found.status, scheduled_date: found.scheduled_date, technician: found.technician, customer_confirmed: found.customer_confirmed, technician_cut: jobOut(found, [], null).technician_cut }
+      }
+      const billOf = (inv: FakeInvoice) => {
+        const job = session.jobs.find((j) => j.id === inv.job_id)!
+        const detail = detailOf(job) as unknown as { items: { service_id: number; service_name: string; area_sqft: string; rate_per_sqft: string; amount: string; warranty_months: number }[] }
+        return {
+          ...inv, service_completed_at: '2026-12-21T09:00:00Z', customer: { id: job.customer.id, name: job.customer.name, phone: job.customer.phone, address: '12, Shyamal Society', area: job.customer.area },
+          items: detail.items.map((i) => ({ ...i, warranty_ends_on: i.warranty_months > 0 ? '2028-12-21' : null })),
+          business: { name: 'Shah Pest Control', phone: null, address: null, upi_id: null, warranty_terms: null },
+        }
+      }
+      const summaryOf = (inv: FakeInvoice) => ({ ...inv, customer_name: session.jobs.find((j) => j.id === inv.job_id)!.customer.name })
+      const makeBill = /^\/api\/jobs\/([^/]+)\/invoice$/.exec(path)
+      if (makeBill && route.request().method() === 'POST') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        const job = session.jobs.find((j) => String(j.id) === makeBill[1])
+        if (!job) return route.fulfill({ status: 404, json: { detail: 'Job not found.' } })
+        session.invoiceActions.push(`make ${job.id}`)
+        if (session.invoicesDelayMs) await new Promise((r) => setTimeout(r, session.invoicesDelayMs))
+        if (session.invoicesStatus !== 200) return route.fulfill({ status: session.invoicesStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (job.status !== 'completed') return route.fulfill({ status: 409, json: { detail: 'Only a completed job can be invoiced.' } })
+        if (session.invoices.some((i) => i.job_id === job.id)) return route.fulfill({ status: 409, json: { detail: 'This job already has an invoice.' } })
+        const made: FakeInvoice = { id: 9 + session.invoices.length, invoice_number: `INV-${String(session.invoices.length + 1).padStart(5, '0')}`, status: 'unpaid', amount: job.total_amount, issued_at: '2026-12-21T10:00:00Z', paid_at: null, payment_method: null, job_id: job.id }
+        session.invoices.push(made)
+        return route.fulfill({ status: 201, json: billOf(made) })
+      }
+      const billRoute = /^\/api\/invoices(?:\/(\d+)(\/pay|\/undo-payment|\/bill)?)?$/.exec(path)
+      if (billRoute) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        if (session.invoicesDelayMs && route.request().method() === 'GET') await new Promise((r) => setTimeout(r, session.invoicesDelayMs))
+        if (session.invoicesStatus !== 200 && route.request().method() === 'GET' && billRoute[2] !== '/bill') return route.fulfill({ status: session.invoicesStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (!billRoute[1]) {
+          const params = new URL(route.request().url()).searchParams
+          const jobId = params.get('job_id')
+          const status = params.get('status')
+          const limit = Number(params.get('limit') ?? 50)
+          const rows = [...session.invoices].reverse().filter((i) => (!jobId || String(i.job_id) === jobId) && (!status || i.status === status))
+          return route.fulfill({ json: rows.slice(0, limit).map(summaryOf) })
+        }
+        const inv = session.invoices.find((i) => String(i.id) === billRoute[1])
+        if (!inv) return route.fulfill({ status: 404, json: { detail: 'Invoice not found.' } })
+        if (!billRoute[2]) return route.fulfill({ json: billOf(inv) })
+        if (billRoute[2] === '/bill') {
+          session.billsOpened.push(inv.id)
+          return route.fulfill({ status: 200, contentType: 'text/html', headers: { 'content-security-policy': "default-src 'none'" }, body: `<!DOCTYPE html><html lang="en"><head><title>Bill</title></head><body><h1>INVOICE</h1><p>${inv.invoice_number}</p></body></html>` })
+        }
+        const body = route.request().method() === 'POST' ? ((route.request().postDataJSON() ?? {}) as { payment_method?: 'cash' | 'upi' | 'other' }) : {}
+        if (billRoute[2] === '/pay') {
+          session.invoiceActions.push(`pay ${inv.id} ${body.payment_method}`)
+          if (session.invoicesDelayMs) await new Promise((r) => setTimeout(r, session.invoicesDelayMs))
+          if (session.invoicesStatus !== 200) return route.fulfill({ status: session.invoicesStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+          if (inv.status === 'paid') return route.fulfill({ status: 409, json: { detail: 'This invoice is already paid.' } })
+          Object.assign(inv, { status: 'paid', paid_at: '2026-12-21T12:00:00Z', payment_method: body.payment_method ?? 'other' })
+          return route.fulfill({ json: billOf(inv) })
+        }
+        if (session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Only the owner can do this.' } })
+        session.invoiceActions.push(`undo ${inv.id}`)
+        if (session.invoicesDelayMs) await new Promise((r) => setTimeout(r, session.invoicesDelayMs))
+        if (session.invoicesStatus !== 200) return route.fulfill({ status: session.invoicesStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (inv.status !== 'paid') return route.fulfill({ status: 409, json: { detail: 'This invoice is not paid.' } })
+        Object.assign(inv, { status: 'unpaid', paid_at: null, payment_method: null })
+        return route.fulfill({ json: billOf(inv) })
       }
       const acting = /^\/api\/jobs\/([^/]+)\/(cancel|confirm|unconfirm)$/.exec(path)
       if (acting && route.request().method() === 'POST') {
