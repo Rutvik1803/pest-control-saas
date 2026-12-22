@@ -284,6 +284,17 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **After paying or voiding:** the lists of who is owed and receipts, the jobs, and Home's numbers are marked out of date.
 - **The screen is never the source of the money:** every figure is the exact text the server sent, formatted with Indian digit grouping; the only sum the screen makes is the safety check above.
 
+
+### WhatsApp reminders (`frontend/src/features/reminders/`; no backend change)
+- **Nothing is sent by the app.** Each reminder card has "Open in WhatsApp", which opens WhatsApp (in a new tab) with the customer's number and the message already typed; a person presses Send there, comes back and taps "I sent it". This was the decision from the start (free click-to-send links, no paid WhatsApp business service).
+- **Where:** `/more/reminders`, under the More tab (which stays lit); Home's "reminders to send" line and the More page lead there. Owner and staff only (the server refuses a technician).
+- **Four views, kept in the address:** To send (due now), Coming up, Sent and Skipped. The chip shows the count of what is due, from Home's own number.
+- **Each card:** the kind (visit confirmation, warranty ending, check-in after the visit, payment reminder), the customer (a link), when the visit is and when the message is due, the message exactly as it will read ("You can change it in WhatsApp before you send"), and the buttons. After WhatsApp has been opened, "I sent it" becomes the main button.
+- **Mis-taps are cheap:** "I sent it" and "Skip" show a note ("Marked as sent: Mehul Shah.") with an **Undo**; a Sent or Skipped card has "Not sent after all" / "Put it back to send". If someone else handled it first, the reason is shown at the top of the page and the list catches up.
+- **A customer who said STOP** is shown with a warning and only "Skip this one" (the server also creates no reminders for them). **A number WhatsApp cannot use** is shown with the server's reason, no link, and "Fix the number" (to the customer's edit page).
+- **The WhatsApp link is checked before it is used** (`lib/whatsapp.ts`): only a real `https` link to the WhatsApp host with a 8 to 15 digit number and a single `text` parameter becomes a link; anything else never does.
+- **STOP buttons on the reminder, and the reminder wording, come next (step 21).**
+
 ### The price list and the quote calculator (`frontend/src/features/prices/`, `features/quote/`)
 - **The browser never works out a price.** The server is the single source of price maths (exact decimals, each line rounded to whole paise half-up, the total is the sum of the rounded lines, so it always adds up on the bill). The screen only checks that what is typed is a valid amount, asks the server, and shows its answer. A unit test feeds back a total that deliberately does not equal the sum of its lines and checks the screen shows the server's number; a mutation test proves that a screen that adds the lines up itself would be caught. **Proven on the real backend:** half a paisa rounds up (0.01 sq ft at ₹2.50 is ₹0.03), 850.5 sq ft is ₹2,126.25, and two lines of ₹0.03 total ₹0.06.
 - **Amounts are text and whole hundredths, never floating point (`lib/decimal.ts`).** "2.50" becomes 250 hundredths for checking and is sent as exact text ("2.50"); a third decimal, a comma ("2,50"), a sign, an exponent or a ₹ sign is refused with a plain message. The limits match the server and its database (rate 0 to 1,000 with 2 decimals; area more than 0 and at most 50,000; warranty 0 to 120 months).
@@ -429,6 +440,7 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-22 | CI ignores ONE pip-audit advisory (GHSA-rr9w-vmjp-9cg9, Pillow ImageMath) with the reason written beside it, and a test fails if ImageMath is ever used | No fixed Pillow exists; the weakness is unreachable from our code; the guard keeps that true; remove the ignore when a fix ships |
 | 2026-12-22 | Money is one page with three views (to collect, to bill, paid); the jobs list can be filtered by whether a job has a bill; the browser tests can run on another port (E2E_PORT) | One place for the money work; the list and Home's count share a rule; a test must never mean stopping another project's server |
 | 2026-12-22 | Technician pay is its own owner-only area under Money; the screen sends its total as a safety check and the server re-adds it | A stale screen can never pay a wrong amount; staff never see what technicians are paid |
+| 2026-12-22 | WhatsApp reminders: the app opens WhatsApp with the message typed and a person sends it; every WhatsApp link from the server is checked (https, the WhatsApp host, 8 to 15 digits, only `text`) before it becomes a link | No paid messaging service; a bad or tampered link can never send someone to another site |
 
 ## Bugs we hit and what they taught
 

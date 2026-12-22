@@ -253,6 +253,15 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: WhatsApp reminders ✅
+```
+Home "N WhatsApp reminders to send"  /  More --> /more/reminders        chips: To send (n) | Coming up | Sent | Skipped     ?view=
+GET /reminders?status=&when=&limit=50&offset=      card: kind, customer, message, [Open in WhatsApp] (checked link, new tab)  [I sent it]  [Skip]
+   POST /reminders/:id/sent | /skip | /reopen      Undo after each tap;  409 "not pending" --> told at the top of the page, list looks again
+   customer said STOP --> only "Skip this one"      number unusable --> the server's reason + "Fix the number" (/customers/:id/edit)
+```
+Server rules the screens rely on: reminders are made by the server (a confirmation the day before a visit, a warranty reminder, optional check-in and payment reminders); only pending ones can be sent or skipped (409 otherwise); reopen puts a sent or skipped one back; STOP customers get none; the message and link are built by the server, fully encoded.
+
 ### Frontend: technician pay ✅
 ```
 /money (owner)  [Technician pay]    Home "owed to technicians" -->  /money/payouts

@@ -23,6 +23,7 @@ import { JobPage } from '@/features/jobs/JobPage'
 import { JobsPage } from '@/features/jobs/JobsPage'
 import { NewJobPage } from '@/features/jobs/NewJobPage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
+import { RemindersPage } from '@/features/reminders/RemindersPage'
 import { TodayPage } from '@/features/today/TodayPage'
 import { VisitPage } from '@/features/today/VisitPage'
 import { More } from '@/pages/More'
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="money" element={<MoneyPage />} />
             <Route path="money/bills/:id" element={<BillPage />} />
             <Route path="more" element={<More />} />
+            <Route path="more/reminders" element={<RemindersPage />} />
             <Route path="prices" element={<PriceListPage />} />
             <Route path="quote" element={<QuotePage />} />
             {/* Only the owner changes prices */}

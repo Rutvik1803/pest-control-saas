@@ -52,6 +52,16 @@ export type FakeInvoice = { id: number; invoice_number: string; status: 'unpaid'
 export type FakePayJob = { job_id: number; technician_id: number; completed_at: string; customer_name: string; technician_cut: string; payout_id: number | null }
 export type FakePayout = { id: number; receipt_number: string; technician_id: number; paid_at: string; voided_at: string | null; job_ids: number[]; amounts: Record<number, string> }
 
+export type FakeReminder = {
+  id: number; kind: 'job_confirmation' | 'warranty_expiry' | 'followup' | 'payment_due'; status: 'pending' | 'sent' | 'skipped'; due_on: string; sent_at: string | null; job_id: number | null
+  scheduled_date: string | null; customer: { id: number; name: string; phone: string; whatsapp_opt_out: boolean }; message: string; whatsapp_link: string | null; link_problem: string | null
+}
+export const reminder = (id: number, over: Partial<FakeReminder> = {}): FakeReminder => ({
+  id, kind: 'job_confirmation', status: 'pending', due_on: '2026-12-21', sent_at: null, job_id: 55, scheduled_date: '2026-12-22',
+  customer: { id: 2, name: `Customer ${id}`, phone: '9876500002', whatsapp_opt_out: false }, message: `Hello Customer ${id}, your pest control visit is tomorrow.`,
+  whatsapp_link: `https://wa.me/919876500002?text=${encodeURIComponent(`Hello Customer ${id}, your pest control visit is tomorrow.`)}`, link_problem: null, ...over,
+})
+
 export type FakeService = { id: number; name: string; pest_type: 'cockroach' | 'termite' | 'rodent' | 'other'; rate_per_sqft: string; warranty_months: number; is_active: boolean }
 export const SAMPLE_SERVICES: FakeService[] = [
   { id: 1, name: 'Cockroach - drilling', pest_type: 'cockroach', rate_per_sqft: '2.50', warranty_months: 24, is_active: true },
@@ -88,6 +98,7 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
+  reminders: FakeReminder[]; reminderActions: string[]; remindersStatus: number; remindersDelayMs: number
   payTechs: { id: number; name: string; is_active: boolean }[]; payJobs: FakePayJob[]; payouts: FakePayout[]; payoutActions: string[]; payoutsStatus: number; payoutsDelayMs: number
   receiptsOpened: number[]
   invoices: FakeInvoice[]; billSearches: string[]; invoiceActions: string[]; invoicesDelayMs: number; invoicesStatus: number; billsOpened: number[]
@@ -102,7 +113,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -230,6 +241,36 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
           }
         }
         return route.fulfill({ status: 404, json: { detail: 'Not found.' } })
+      }
+      const reminderPath = /^\/api\/reminders(?:\/(\d+)\/(sent|skip|reopen))?$/.exec(path)
+      if (reminderPath) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Only the owner and office staff handle reminders.' } })
+        if (session.remindersDelayMs) await new Promise((r) => setTimeout(r, session.remindersDelayMs))
+        if (session.remindersStatus !== 200) return route.fulfill({ status: session.remindersStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (!reminderPath[1]) {
+          const params = new URL(route.request().url()).searchParams
+          const [status, when] = [params.get('status') ?? 'pending', params.get('when') ?? 'due']
+          const offset = Number(params.get('offset') ?? 0)
+          const limit = Number(params.get('limit') ?? 50)
+          const rows = session.reminders
+            .filter((r) => status === 'all' || r.status === status)
+            .filter((r) => when === 'all' || (when === 'due' ? r.due_on <= '2026-12-21' : r.due_on > '2026-12-21'))
+            .sort((a, b) => a.due_on.localeCompare(b.due_on) || a.id - b.id)
+          return route.fulfill({ json: rows.slice(offset, offset + limit) })
+        }
+        const one = session.reminders.find((r) => String(r.id) === reminderPath[1])
+        if (!one) return route.fulfill({ status: 404, json: { detail: 'Reminder not found.' } })
+        session.reminderActions.push(`${reminderPath[2]} ${one.id}`)
+        if (reminderPath[2] === 'reopen') {
+          if (one.status === 'pending') return route.fulfill({ status: 409, json: { detail: 'This reminder is already pending.' } })
+          Object.assign(one, { status: 'pending', sent_at: null })
+        } else {
+          if (one.status !== 'pending') return route.fulfill({ status: 409, json: { detail: 'This reminder is not pending.' } })
+          if (reminderPath[2] === 'sent') Object.assign(one, { status: 'sent', sent_at: '2026-12-21T12:00:00Z' })
+          else one.status = 'skipped'
+        }
+        return route.fulfill({ json: one })
       }
       const myOne = /^\/api\/my\/jobs\/([^/]+)(\/complete|\/photos)?$/.exec(path)
       if (myOne) {
