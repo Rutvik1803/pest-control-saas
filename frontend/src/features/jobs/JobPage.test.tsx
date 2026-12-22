@@ -1,6 +1,6 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
+import { Link, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/client'
@@ -8,12 +8,19 @@ import { fetchMe, type Role } from '@/features/auth/api'
 import { RequireAuth } from '@/features/auth/guards'
 import { renderApp } from '@/test/renderApp'
 
-import { getJob, type Job } from './api'
+import type { Photo } from '@/features/photos/types'
+
+import { deletePhoto, getJob, listJobPhotos, uploadJobPhoto, type Job } from './api'
 import { JobPage } from './JobPage'
 
-vi.mock('./api', async (original) => ({ ...(await original<typeof import('./api')>()), getJob: vi.fn() }))
+vi.mock('./api', async (original) => ({ ...(await original<typeof import('./api')>()), getJob: vi.fn(), listJobPhotos: vi.fn(), uploadJobPhoto: vi.fn(), deletePhoto: vi.fn() }))
+vi.mock('@/features/photos/shrinkPhoto', () => ({ shrinkPhoto: vi.fn(async (file: File) => file) }))
 vi.mock('@/features/auth/api', () => ({ fetchMe: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }))
 const mockGet = vi.mocked(getJob)
+const mockPhotos = vi.mocked(listJobPhotos)
+const mockUpload = vi.mocked(uploadJobPhoto)
+const mockDelete = vi.mocked(deletePhoto)
+const photo = (id: number, over: Partial<Photo> = {}): Photo => ({ id, job_id: 55, created_at: '2026-12-21T10:00:00Z', uploaded_by_name: 'Imran Khan', width: 100, height: 100, size_bytes: 1000, url: `/photos/${id}`, ...over })
 
 const JOB: Job = {
   id: 55, status: 'scheduled', scheduled_date: '2026-12-22', total_amount: '3000.00', customer_confirmed: false, created_at: '2026-12-21T10:00:00Z',
@@ -38,6 +45,8 @@ function show(role: Role = 'owner', entry: Parameters<typeof renderApp>[1] = '/j
 beforeEach(() => {
   mockGet.mockReset()
   mockGet.mockResolvedValue(JOB)
+  for (const mock of [mockPhotos, mockUpload, mockDelete]) mock.mockReset()
+  mockPhotos.mockResolvedValue([])
 })
 
 describe('the job page', () => {
@@ -178,5 +187,196 @@ describe('the job page', () => {
     expect(section.getAllByRole('listitem')).toHaveLength(2)
     expect(section.getByText('100 sq ft × ₹12.00 · no warranty')).toBeInTheDocument()
     expect(section.getByText('₹4,200.00')).toBeInTheDocument()
+  })
+})
+
+describe("the job's photos (office)", () => {
+  it('shows no photo area for a quote (a quote has no visit yet)', async () => {
+    mockGet.mockResolvedValue({ ...JOB, status: 'quoted', scheduled_date: null, technician: null })
+    show()
+    await screen.findByText('Quote')
+    expect(screen.queryByRole('heading', { name: 'Photos' })).toBeNull()
+    expect(mockPhotos).not.toHaveBeenCalled()
+  })
+
+  it('keeps each job\'s photos to itself when the office opens one job and then another', async () => {
+    mockGet.mockImplementation(async (id) => ({ ...JOB, id }))
+    mockPhotos.mockImplementation(async (id) => (id === 55 ? [photo(7)] : []))
+    const user = userEvent.setup()
+    vi.mocked(fetchMe).mockResolvedValue({ id: 1, name: 'Asha', role: 'owner', business_id: 3 })
+    renderApp(
+      <Routes>
+        <Route element={<RequireAuth />}>
+          <Route
+            path="/jobs/:id"
+            element={
+              <>
+                <JobPage />
+                <Link to="/jobs/56">other job</Link>
+              </>
+            }
+          />
+        </Route>
+      </Routes>,
+      '/jobs/55',
+    )
+    expect(await screen.findByRole('img', { name: 'Photo 1' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'other job' }))
+    expect(await screen.findByText('No photos yet.', { exact: false })).toBeInTheDocument()
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
+  it('shows the technician\'s photos, who added each, and says they are private to the team', async () => {
+    mockPhotos.mockResolvedValue([photo(7), photo(9, { uploaded_by_name: 'Ravi Shah' })])
+    show()
+    expect(await screen.findByRole('img', { name: 'Photo 1' })).toHaveAttribute('src', '/api/photos/7')
+    expect(screen.getByText('Added by Imran Khan')).toBeInTheDocument()
+    expect(screen.getByText('Added by Ravi Shah')).toBeInTheDocument()
+    expect(screen.getByText(/not shown on the customer's service report/)).toBeInTheDocument()
+    expect(mockPhotos).toHaveBeenCalledWith(55, expect.any(AbortSignal))
+  })
+  it('opens a photo full size in a new tab, safely', async () => {
+    mockPhotos.mockResolvedValue([photo(7)])
+    show()
+    const link = await screen.findByRole('link', { name: 'Open photo 1 full size' })
+    expect(link).toHaveAttribute('href', '/api/photos/7')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+  it('shows a photo\'s uploader name as plain text', async () => {
+    mockPhotos.mockResolvedValue([photo(7, { uploaded_by_name: '<img src=x onerror="window.__pwned=1">' })])
+    show()
+    expect(await screen.findByText('Added by <img src=x onerror="window.__pwned=1">')).toBeInTheDocument()
+    expect(document.querySelector('img[src="x"]')).toBeNull()
+  })
+
+  it('lets the office add a photo for a scheduled job, using the office address', async () => {
+    mockUpload.mockResolvedValue(photo(11, { uploaded_by_name: 'Asha Patel' }))
+    const user = userEvent.setup()
+    show()
+    await screen.findByText('No photos yet.', { exact: false })
+    const file = new File([new Uint8Array([1, 2, 3])], 'p.jpg', { type: 'image/jpeg' })
+    await user.upload(screen.getByTestId('photo-input'), file)
+    expect(await screen.findByRole('img', { name: 'Photo 1' })).toHaveAttribute('src', '/api/photos/11')
+    expect(mockUpload).toHaveBeenCalledWith(55, file)
+  })
+  it('keeps a cancelled job\'s photos but offers no way to add more', async () => {
+    mockGet.mockResolvedValue({ ...JOB, status: 'cancelled' })
+    mockPhotos.mockResolvedValue([photo(7)])
+    show()
+    expect(await screen.findByRole('img', { name: 'Photo 1' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add (more )?photos/ })).toBeNull()
+    expect(screen.getByText('New photos cannot be added to this job.')).toBeInTheDocument()
+  })
+
+  describe('deleting', () => {
+    it('asks first, says it is for good, and Keep changes nothing', async () => {
+      mockPhotos.mockResolvedValue([photo(7), photo(9)])
+      const user = userEvent.setup()
+      show()
+      await user.click(await screen.findByRole('button', { name: 'Delete photo 2' }))
+      expect(screen.getByRole('group', { name: 'Confirm deleting photo 2' })).toHaveTextContent('Delete photo 2 for good? This cannot be undone.')
+      expect(mockDelete).not.toHaveBeenCalled()
+      await user.click(screen.getByRole('button', { name: 'Keep it' }))
+      expect(screen.queryByRole('group', { name: /Confirm deleting/ })).toBeNull()
+      expect(screen.getAllByRole('img')).toHaveLength(2)
+      expect(mockDelete).not.toHaveBeenCalled()
+    })
+    it('deletes only the chosen photo, after the second press, and the rest stay', async () => {
+      mockPhotos.mockResolvedValue([photo(7), photo(9)])
+      mockDelete.mockResolvedValue(undefined)
+      const user = userEvent.setup()
+      show()
+      await user.click(await screen.findByRole('button', { name: 'Delete photo 1' }))
+      await user.click(screen.getByRole('button', { name: 'Yes, delete it' }))
+      expect(mockDelete).toHaveBeenCalledWith(7)
+      await vi.waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(1))
+      expect(screen.getByRole('img', { name: 'Photo 1' })).toHaveAttribute('src', '/api/photos/9') // the other one, renumbered
+      expect(screen.queryByRole('group', { name: /Confirm deleting/ })).toBeNull()
+    })
+    it('sends one request even for two presses so quick the screen has not changed between them', async () => {
+      mockPhotos.mockResolvedValue([photo(7)])
+      mockDelete.mockImplementation(() => new Promise(() => {}))
+      const user = userEvent.setup()
+      show()
+      await user.click(await screen.findByRole('button', { name: 'Delete photo 1' }))
+      const yes = screen.getByRole('button', { name: 'Yes, delete it' })
+      await act(async () => {
+        yes.click()
+        yes.click()
+      })
+      expect(mockDelete).toHaveBeenCalledTimes(1)
+    })
+    it('shows why it failed, inside the question, and keeps the photo', async () => {
+      mockPhotos.mockResolvedValue([photo(7)])
+      mockDelete.mockRejectedValue(new ApiError(0, "We can't reach the server. Check your internet connection and try again."))
+      const user = userEvent.setup()
+      show()
+      await user.click(await screen.findByRole('button', { name: 'Delete photo 1' }))
+      await user.click(screen.getByRole('button', { name: 'Yes, delete it' }))
+      expect(await within(screen.getByRole('group', { name: 'Confirm deleting photo 1' })).findByRole('alert')).toHaveTextContent(/can't reach the server/i)
+      expect(screen.getByRole('button', { name: 'Yes, delete it' })).toBeEnabled() // can try again
+    })
+    it('catches up quietly when someone else already deleted it', async () => {
+      mockPhotos.mockResolvedValueOnce([photo(7)]).mockResolvedValue([])
+      mockDelete.mockRejectedValue(new ApiError(404, 'Photo not found.'))
+      const user = userEvent.setup()
+      show()
+      await user.click(await screen.findByRole('button', { name: 'Delete photo 1' }))
+      await user.click(screen.getByRole('button', { name: 'Yes, delete it' }))
+      expect(await screen.findByText('No photos yet.', { exact: false })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+    it('shows nothing of its own when the session ended', async () => {
+      mockPhotos.mockResolvedValue([photo(7)])
+      mockDelete.mockRejectedValue(new ApiError(401, 'Please sign in.'))
+      const user = userEvent.setup()
+      show()
+      await user.click(await screen.findByRole('button', { name: 'Delete photo 1' }))
+      await user.click(screen.getByRole('button', { name: 'Yes, delete it' }))
+      await vi.waitFor(() => expect(mockDelete).toHaveBeenCalled())
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+    it('is open to staff too', async () => {
+      mockPhotos.mockResolvedValue([photo(7)])
+      show('staff')
+      expect(await screen.findByRole('button', { name: 'Delete photo 1' })).toBeInTheDocument()
+    })
+  })
+})
+
+describe('the service report', () => {
+  const finished = { ...JOB, status: 'completed' as const, completion_notes: 'Treated the kitchen', completed_at: '2026-12-21T10:00:00Z' }
+
+  it('offers the report for a finished job: a link that opens in a new tab, with what it contains and does not contain', async () => {
+    mockGet.mockResolvedValue(finished)
+    show()
+    const link = await screen.findByRole('link', { name: /Open the service report/ })
+    expect(link).toHaveAttribute('href', '/api/jobs/55/report')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByText(/never shows prices, the technician's name or their pay/)).toBeInTheDocument()
+    expect(screen.getByText(/To print it or save it as a PDF/)).toBeInTheDocument()
+  })
+  it('warns that the technician\'s note appears as written, or says there is none', async () => {
+    mockGet.mockResolvedValue(finished)
+    show()
+    expect(await screen.findByText("The technician's note is shown on it exactly as written, so read it first.")).toBeInTheDocument()
+  })
+  it('says the report has no note when the technician left none', async () => {
+    mockGet.mockResolvedValue({ ...finished, completion_notes: null })
+    show()
+    expect(await screen.findByText('The technician left no note, so the report has none.')).toBeInTheDocument()
+  })
+  it.each(['quoted', 'scheduled', 'cancelled'] as const)('offers no report for a %s job (the server would refuse: 409)', async (status) => {
+    mockGet.mockResolvedValue({ ...JOB, status })
+    show()
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('link', { name: /service report/ })).toBeNull()
+  })
+  it('is open to staff too', async () => {
+    mockGet.mockResolvedValue(finished)
+    show('staff')
+    expect(await screen.findByRole('link', { name: /Open the service report/ })).toBeInTheDocument()
   })
 })

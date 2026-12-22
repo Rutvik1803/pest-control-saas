@@ -8,13 +8,15 @@ import { fetchMe, type Role } from '@/features/auth/api'
 import { RequireAuth, RequireRole } from '@/features/auth/guards'
 import { renderApp } from '@/test/renderApp'
 
-import { completeMyJob, getMyJob, listMyPhotos, uploadMyPhoto, type MyJob, type MyPhoto } from './api'
-import { MAX_PHOTOS_PER_JOB } from './photoRules'
-import { shrinkPhoto } from './shrinkPhoto'
+import { MAX_PHOTOS_PER_JOB } from '@/features/photos/photoRules'
+import { shrinkPhoto } from '@/features/photos/shrinkPhoto'
+import type { Photo as MyPhoto } from '@/features/photos/types'
+
+import { completeMyJob, getMyJob, listMyPhotos, uploadMyPhoto, type MyJob } from './api'
 import { VisitPage } from './VisitPage'
 
 vi.mock('./api', async (original) => ({ ...(await original<typeof import('./api')>()), getMyJob: vi.fn(), completeMyJob: vi.fn(), listMyPhotos: vi.fn(), uploadMyPhoto: vi.fn() }))
-vi.mock('./shrinkPhoto', () => ({ shrinkPhoto: vi.fn() }))
+vi.mock('@/features/photos/shrinkPhoto', () => ({ shrinkPhoto: vi.fn() }))
 vi.mock('@/features/auth/api', () => ({ fetchMe: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }))
 const mockGet = vi.mocked(getMyJob)
 const mockComplete = vi.mocked(completeMyJob)
@@ -104,6 +106,11 @@ describe('finishing a visit', () => {
   const finishNow = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(await screen.findByRole('button', { name: 'Mark this visit as done' }))
   }
+
+  it('tells the technician their note appears on the customer\'s service report, so they write it for the customer', async () => {
+    show()
+    expect(await screen.findByText(/It also appears on the customer's service report, so write it for the customer\./)).toBeInTheDocument()
+  })
 
   it('asks first, and says what finishing means', async () => {
     const user = userEvent.setup()
@@ -222,6 +229,13 @@ describe('finishing a visit', () => {
 })
 
 describe('the photos', () => {
+  it('offers the technician no way to delete a photo (only the office can)', async () => {
+    mockPhotos.mockResolvedValue([photo(7)])
+    show()
+    await screen.findByRole('img', { name: 'Photo 1' })
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull()
+  })
+
   it('shows the photos already on the visit, numbered, from the server\'s own address and by number only', async () => {
     mockPhotos.mockResolvedValue([photo(7), photo(9)])
     show()

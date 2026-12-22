@@ -1,8 +1,9 @@
-import { BASE_URL, client, unwrap, uploadClient } from '@/api/client'
+import { client, unwrap, uploadClient } from '@/api/client'
 import type { components } from '@/api/schema'
+import { photoForm } from '@/features/photos/photoForm'
+import type { Photo } from '@/features/photos/types'
 
 export type MyJob = components['schemas']['MyJob']
-export type MyPhoto = components['schemas']['PhotoOut']
 
 /**
  * The signed-in technician's own visits for today, as the BUSINESS counts "today" (the server decides, not the phone).
@@ -22,27 +23,18 @@ export function completeMyJob(id: number, notes: string | null): Promise<MyJob> 
   return unwrap(client.POST('/my/jobs/{job_id}/complete', { params: { path: { job_id: id } }, body: { notes } }))
 }
 
-export function listMyPhotos(id: number, signal?: AbortSignal): Promise<MyPhoto[]> {
+export function listMyPhotos(id: number, signal?: AbortSignal): Promise<Photo[]> {
   return unwrap(client.GET('/my/jobs/{job_id}/photos', { params: { path: { job_id: id } }, signal }))
 }
 
 /** Sends one photo (the server checks it and saves a clean copy). Uses the client with the longer time limit. */
-export function uploadMyPhoto(id: number, photo: Blob): Promise<MyPhoto> {
+export function uploadMyPhoto(id: number, photo: Blob): Promise<Photo> {
   return unwrap(
     uploadClient.POST('/my/jobs/{job_id}/photos', {
       params: { path: { job_id: id } },
       // The body is a form with one field, "file": the generated type says string, but a form takes the file itself.
       body: { file: photo as unknown as string },
-      bodySerializer: () => {
-        const form = new FormData()
-        form.append('file', photo, 'photo.jpg')
-        return form
-      },
+      bodySerializer: () => photoForm(photo),
     }),
   )
-}
-
-/** Where a photo can be shown. Built from the number only, never from text the server sent. */
-export function photoSrc(photoId: number): string {
-  return `${BASE_URL}/photos/${Math.trunc(photoId)}`
 }

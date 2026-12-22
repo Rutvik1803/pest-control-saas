@@ -83,7 +83,7 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
-  myPhotos: FakePhoto[]; myUploads: { jobId: number; bytes: number; contentType: string; width: number; height: number }[]; myCompletes: { id: number; notes: string | null }[]; myActionStatus: number; myUploadDelayMs: number; myUploadFailures: number
+  myPhotos: FakePhoto[]; reportsOpened: number[]; photoDeletes: number[]; photoDeleteDelayMs: number; myUploads: { jobId: number; bytes: number; contentType: string; width: number; height: number }[]; myCompletes: { id: number; notes: string | null }[]; myActionStatus: number; myUploadDelayMs: number; myUploadFailures: number
 }
 
 /**
@@ -94,13 +94,13 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, myPhotos: [], myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
     page.on('request', (request) => seen.push(request.url()))
     // Only addresses that START with /api/ (not the app's own files such as /src/api/client.ts).
-    await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
+    await page.context().route((url) => url.pathname.startsWith('/api/'), async (route) => { // on the whole browser, so a new tab (a photo, the report) is served by the fake API too
       const path = new URL(route.request().url()).pathname
       if (path === '/api/health') return route.fulfill({ json: { status: 'ok' } })
       if (path === '/api/auth/me') {
@@ -122,6 +122,31 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         if (session.myJobsDelayMs) await new Promise((r) => setTimeout(r, session.myJobsDelayMs))
         if (session.myJobsStatus !== 200) return route.fulfill({ status: session.myJobsStatus, json: { detail: 'internal secret: pg_hba.conf' } })
         return route.fulfill({ json: session.myJobs }) // no prices and no pay: the real server never sends them to a technician
+      }
+      const takePhoto = async (jobId: number, route: import('@playwright/test').Route) => {
+        // Sending a photo: the same rules as the real server (a real picture, at most 8 MB, at most 12 a visit).
+        const mine = { id: jobId }
+        const photosOf = () => session.myPhotos.filter((p) => p.job_id === mine.id)
+        const bytes = route.request().postDataBuffer() ?? Buffer.alloc(0)
+        const contentType = route.request().headers()['content-type'] ?? ''
+        // The picture's own size, read from its JPEG header, so tests can see what the phone really sent.
+        let [width, height] = [0, 0]
+        for (let i = bytes.indexOf(Buffer.from([0xff, 0xd8])); i > -1 && i < bytes.length - 9; i++) {
+          if (bytes[i] === 0xff && (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2)) { height = bytes.readUInt16BE(i + 5); width = bytes.readUInt16BE(i + 7); break }
+        }
+        session.myUploads.push({ jobId: mine.id, bytes: bytes.length, contentType, width, height })
+        if (session.myUploadDelayMs) await new Promise((r) => setTimeout(r, session.myUploadDelayMs))
+        if (session.myUploadFailures > 0) { session.myUploadFailures -= 1; return route.abort('connectionrefused') }
+        if (photosOf().length >= 12) return route.fulfill({ status: 409, json: { detail: 'A job can have at most 12 photos.' } })
+        if (bytes.length > 8_000_000) return route.fulfill({ status: 413, json: { detail: 'The photo is too large.' } })
+        const start = bytes.indexOf('\r\n\r\n')
+        const body = start === -1 ? Buffer.alloc(0) : bytes.subarray(start + 4)
+        if (!contentType.startsWith('multipart/form-data') || !bytes.includes('name="file"') || body[0] !== 0xff || body[1] !== 0xd8) {
+          return route.fulfill({ status: 422, json: { detail: 'That is not a valid photo.' } })
+        }
+        const made: FakePhoto = { id: 500 + session.myPhotos.length, job_id: mine.id, created_at: '2026-12-21T10:00:00Z', uploaded_by_name: session.user!.name, width: 16, height: 16, size_bytes: body.length, url: `/photos/${500 + session.myPhotos.length}` }
+        session.myPhotos.push(made)
+        return route.fulfill({ status: 201, json: made })
       }
       const myOne = /^\/api\/my\/jobs\/([^/]+)(\/complete|\/photos)?$/.exec(path)
       if (myOne) {
@@ -145,33 +170,45 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
           return route.fulfill({ json: mine })
         }
         if (method === 'GET') return route.fulfill({ json: photosOf() })
-        // Sending a photo: the same rules as the real server (a real picture, at most 8 MB, at most 12 a visit).
-        const bytes = route.request().postDataBuffer() ?? Buffer.alloc(0)
-        const contentType = route.request().headers()['content-type'] ?? ''
-        // The picture's own size, read from its JPEG header, so tests can see what the phone really sent.
-        let [width, height] = [0, 0]
-        for (let i = bytes.indexOf(Buffer.from([0xff, 0xd8])); i > -1 && i < bytes.length - 9; i++) {
-          if (bytes[i] === 0xff && (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2)) { height = bytes.readUInt16BE(i + 5); width = bytes.readUInt16BE(i + 7); break }
+        return takePhoto(mine.id, route)
+      }
+      const officePhotos = /^\/api\/jobs\/([^/]+)\/photos$/.exec(path)
+      if (officePhotos) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        const found = session.jobs.find((j) => String(j.id) === officePhotos[1])
+        if (!found) return route.fulfill({ status: 404, json: { detail: 'Job not found.' } })
+        if (route.request().method() === 'GET') {
+          if (session.jobsDelayMs) await new Promise((r) => setTimeout(r, session.jobsDelayMs))
+          return route.fulfill({ json: session.myPhotos.filter((p) => p.job_id === found.id) })
         }
-        session.myUploads.push({ jobId: mine.id, bytes: bytes.length, contentType, width, height })
-        if (session.myUploadDelayMs) await new Promise((r) => setTimeout(r, session.myUploadDelayMs))
-        if (session.myUploadFailures > 0) { session.myUploadFailures -= 1; return route.abort('connectionrefused') }
-        if (photosOf().length >= 12) return route.fulfill({ status: 409, json: { detail: 'A job can have at most 12 photos.' } })
-        if (bytes.length > 8_000_000) return route.fulfill({ status: 413, json: { detail: 'The photo is too large.' } })
-        const start = bytes.indexOf('\r\n\r\n')
-        const body = start === -1 ? Buffer.alloc(0) : bytes.subarray(start + 4)
-        if (!contentType.startsWith('multipart/form-data') || !bytes.includes('name="file"') || body[0] !== 0xff || body[1] !== 0xd8) {
-          return route.fulfill({ status: 422, json: { detail: 'That is not a valid photo.' } })
-        }
-        const made: FakePhoto = { id: 500 + session.myPhotos.length, job_id: mine.id, created_at: '2026-12-21T10:00:00Z', uploaded_by_name: session.user.name, width: 16, height: 16, size_bytes: body.length, url: `/photos/${500 + session.myPhotos.length}` }
-        session.myPhotos.push(made)
-        return route.fulfill({ status: 201, json: made })
+        if (session.myActionStatus !== 200) return route.fulfill({ status: session.myActionStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (found.status !== 'scheduled' && found.status !== 'completed') return route.fulfill({ status: 409, json: { detail: 'Photos can only be added to a scheduled or completed job.' } })
+        return takePhoto(found.id, route)
+      }
+      const reportOf = /^\/api\/jobs\/([^/]+)\/report$/.exec(path)
+      if (reportOf) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+        const found = session.jobs.find((j) => String(j.id) === reportOf[1])
+        if (!found) return route.fulfill({ status: 404, json: { detail: 'Job not found.' } })
+        if (found.status !== 'completed') return route.fulfill({ status: 409, json: { detail: 'A service report is only available for a completed job.' } })
+        session.reportsOpened.push(found.id)
+        return route.fulfill({ status: 200, contentType: 'text/html', body: `<!DOCTYPE html><html lang="en"><head><title>Service report</title></head><body><h1>SERVICE REPORT</h1><p>Job #${found.id}</p><p>${found.customer.name.replace(/</g, '&lt;')}</p></body></html>` })
       }
       const onePhoto = /^\/api\/photos\/(\d+)$/.exec(path)
       if (onePhoto) {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
         const found = session.myPhotos.find((p) => String(p.id) === onePhoto[1])
         if (!found) return route.fulfill({ status: 404, json: { detail: 'Photo not found.' } })
+        if (route.request().method() === 'DELETE') {
+          if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
+          if (session.myActionStatus !== 200) return route.fulfill({ status: session.myActionStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+          if (session.photoDeleteDelayMs) await new Promise((r) => setTimeout(r, session.photoDeleteDelayMs))
+          session.photoDeletes.push(found.id)
+          session.myPhotos = session.myPhotos.filter((p) => p.id !== found.id)
+          return route.fulfill({ status: 204 })
+        }
         return route.fulfill({ status: 200, contentType: 'image/jpeg', body: TINY_JPEG })
       }
       if (path === '/api/technicians') {

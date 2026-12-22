@@ -11,10 +11,21 @@ import { parseId } from '@/lib/ids'
 import { formatLongDate } from '@/lib/format'
 import { usePageTitle } from '@/lib/usePageTitle'
 
-import { getMyJob } from './api'
+import { PhotoSection } from '@/features/photos/PhotoSection'
+import type { PhotoSource } from '@/features/photos/types'
+
+import { getMyJob, listMyPhotos, uploadMyPhoto } from './api'
 import { FinishPanel } from './FinishPanel'
-import { PhotoSection } from './PhotoSection'
 import { VisitFacts } from './VisitFacts'
+
+/** The technician's photos for one visit: their own endpoints, no deleting, kept privately for them and the office. */
+const mine = (jobId: number): PhotoSource => ({
+  key: ['my-job', jobId, 'photos'],
+  list: (signal) => listMyPhotos(jobId, signal),
+  upload: (photo) => uploadMyPhoto(jobId, photo),
+  canAdd: true,
+  privacy: 'Photos are kept private and the office can see them.',
+})
 
 const BackToToday = (
   <Link to="/today" className="mb-4 inline-flex min-h-11 items-center gap-2 text-base font-medium text-primary underline-offset-4 hover:underline">
@@ -79,7 +90,7 @@ export function VisitPage() {
         <section aria-label="The visit" className="flex flex-col gap-3 rounded-xl border p-4">
           <VisitFacts job={job} />
         </section>
-        <PhotoSection jobId={job.id} />
+        <PhotoSection source={mine(job.id)} />
         {done ? null : <FinishPanel job={job} onDone={() => setJustFinished(true)} />}
       </div>
     </>

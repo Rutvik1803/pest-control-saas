@@ -46,7 +46,7 @@ export function FinishPanel({ job, onDone }: { job: MyJob; onDone: () => void })
             {issue}
           </p>
         ) : null}
-        <p className="text-base text-muted-foreground">The office will read this.</p>
+        <p className="text-base text-muted-foreground">The office will read this. It also appears on the customer&apos;s service report, so write it for the customer.</p>
       </div>
 
       {asking ? (

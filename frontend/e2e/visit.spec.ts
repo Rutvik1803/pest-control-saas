@@ -180,6 +180,11 @@ test.describe('finishing a visit', () => {
     await expect(main(page).getByText('1 visit to do, 1 done.')).toBeVisible() // the list was refreshed, not shown from before
   })
 
+  test('tells the technician their note appears on the customer\'s service report', async ({ page }) => {
+    await page.goto('/today/1')
+    await expect(main(page).getByText("It also appears on the customer's service report, so write it for the customer.")).toBeVisible()
+  })
+
   test('"Not yet" changes nothing', async ({ page, session }) => {
     await page.goto('/today/1')
     await finishButton(page).click()

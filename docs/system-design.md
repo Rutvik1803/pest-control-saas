@@ -253,6 +253,13 @@ Browser --(cookie, same site)--> localhost:5173 --/api--> FastAPI :8000 --> Post
 ```
 API types come from `docs/openapi.json`, so a backend change that the screens don't match fails the frontend build.
 
+### Frontend: the office's photos and the service report ✅
+```
+/jobs/:id (office)   Photos:  GET /jobs/:id/photos   add: POST /jobs/:id/photos   delete (asks first): DELETE /photos/:id   open full size: /api/photos/:id (new tab)
+                     Finished job -> "Service report for the customer" -> /api/jobs/:id/report (the server's page, new tab, print or save as PDF from the browser)
+```
+The technician and the office share one photo area (`features/photos`); they differ only in the endpoints they give it and in who may delete. Server rules the screens rely on: photos only for scheduled or finished jobs (409 otherwise), at most 12 of at most 8 MB, only real JPEG, PNG or WebP; the report only for a finished job (409), and it never shows prices, the technician or their pay.
+
 ### Frontend: finishing a visit and photos ✅
 ```
 /today (list) --tap--> /today/:id   GET /my/jobs/:id (the visit)  +  GET /my/jobs/:id/photos

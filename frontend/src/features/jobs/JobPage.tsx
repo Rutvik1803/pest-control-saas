@@ -15,6 +15,8 @@ import { usePageTitle } from '@/lib/usePageTitle'
 
 import { getJob, parseJobId } from './api'
 import { JobActions } from './JobActions'
+import { JobPhotos } from './JobPhotos'
+import { ServiceReportCard } from './ServiceReportCard'
 import { JOB_STATUS } from './status'
 
 function NotFound() {
@@ -173,6 +175,8 @@ export function JobPage() {
           <p className="mt-3 text-base text-muted-foreground">The price is fixed when the job is made. Later price changes do not change it.</p>
         </section>
 
+        {job.status !== 'quoted' ? <JobPhotos job={job} /> : null}
+
         {job.status === 'quoted' || job.status === 'scheduled' ? <JobActions job={job} onDone={setDone} /> : null}
 
         {job.status === 'completed' ? (
@@ -183,6 +187,8 @@ export function JobPage() {
             <p className="text-base break-words whitespace-pre-wrap">{job.completion_notes ?? 'No notes were left.'}</p>
           </section>
         ) : null}
+
+        {job.status === 'completed' ? <ServiceReportCard job={job} /> : null}
       </div>
     </>
   )

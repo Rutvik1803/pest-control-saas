@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { photoSrc } from './api'
+import { photoSrc } from './photoSrc'
 
 describe('photoSrc', () => {
   it('points at our own API, by number only', () => {

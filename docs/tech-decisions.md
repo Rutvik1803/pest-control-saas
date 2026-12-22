@@ -245,6 +245,14 @@ A reference list of every tool and library in the project, why it was picked, wh
 - **After finishing:** the visit shows as Done with the note; the day's list is marked out of date; photos can still be added.
 - **A small shared check for notes** (`lib/text.ts`) replaced two copies of the same rule in the job forms.
 
+
+### Office photos and the service report (`frontend/src/features/photos/`, `features/jobs/`)
+- **One photo area for both sides** (`features/photos/PhotoSection.tsx`). Each side hands it a small "source": where its photos are listed and uploaded, whether the person may delete one, whether adding is allowed, and one sentence on who can see them. The technician's source has no delete; the office's has it. The shrinking, one-at-a-time sending, limits and error lines are written once.
+- **On the job page, photos appear for every job that has had a visit** (not for a quote). A scheduled or finished job takes new photos; a cancelled job keeps the ones it has and says "New photos cannot be added to this job." Each photo shows who added it, and tapping it opens the full-size picture in a new tab (safe link settings; the picture needs the sign-in cookie).
+- **Deleting a photo is for good, so it asks first** ("Delete photo 2 for good? This cannot be undone.") and a quick double tap sends one request. If someone else already deleted it, the list quietly catches up instead of showing an error.
+- **The service report is the server's page, opened in a new tab** (`GET /jobs/:id/report`). The server writes it (no prices, no technician name, no pay; the technician's note as text), so the app does not rebuild it: a link on the job page, offered only for a finished job, with a sentence on what it contains and a note on printing or saving as a PDF from the browser. The page has no scripts (the server forbids them), so the print button is the browser's.
+- **The note on the report is the technician's note, as written.** There is no way yet for the office to edit it before printing; the screens warn both sides instead (problems-and-fixes 49).
+
 ### The price list and the quote calculator (`frontend/src/features/prices/`, `features/quote/`)
 - **The browser never works out a price.** The server is the single source of price maths (exact decimals, each line rounded to whole paise half-up, the total is the sum of the rounded lines, so it always adds up on the bill). The screen only checks that what is typed is a valid amount, asks the server, and shows its answer. A unit test feeds back a total that deliberately does not equal the sum of its lines and checks the screen shows the server's number; a mutation test proves that a screen that adds the lines up itself would be caught. **Proven on the real backend:** half a paisa rounds up (0.01 sq ft at ₹2.50 is ₹0.03), 850.5 sq ft is ₹2,126.25, and two lines of ₹0.03 total ₹0.06.
 - **Amounts are text and whole hundredths, never floating point (`lib/decimal.ts`).** "2.50" becomes 250 hundredths for checking and is sent as exact text ("2.50"); a third decimal, a comma ("2,50"), a sign, an exponent or a ₹ sign is refused with a plain message. The limits match the server and its database (rate 0 to 1,000 with 2 decimals; area more than 0 and at most 50,000; warranty 0 to 120 months).
@@ -385,6 +393,7 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-21 | The jobs list is views over the server's filters; one edit screen schedules a quote or changes a job; a lock closes the moment a button is pressed | No new backend; one set of rules; a double tap cannot send twice |
 | 2026-12-21 | The technician's Today page shows each visit complete on its card (address, call button, work, notes), with a button into the visit; no maps link yet | At the door the technician needs one screen; a map link would add a web address the rules forbid |
 | 2026-12-22 | Photos are shrunk on the phone (2000 px, JPEG) before upload, and uploads get a 60-second limit; the server re-checks everything | Phone photos are huge and the connection is slow; the server's 8 MB limit and re-encoding stay the real protection |
+| 2026-12-22 | The photo area is one shared piece taking a "source" from the technician or the office; the service report is the server's own page opened in a new tab, not rebuilt in the app | No two copies to keep in step; the server already guarantees what the report leaves out |
 
 ## Bugs we hit and what they taught
 
