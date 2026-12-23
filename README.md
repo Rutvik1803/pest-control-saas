@@ -1,12 +1,27 @@
 # Pest Control App
 
-A multi-tenant web app for small pest control businesses: customers, quotes, scheduled jobs, technician mobile view, bills with warranty, and reminders.
+A multi-tenant web app for small pest control businesses: customers, quotes, scheduled jobs, a technician's phone view with photos, bills with warranty, technician pay, WhatsApp reminders, warranty lookup, and the owner's team, business details and activity log. It is installable on a phone and opens even with no signal.
 
-**Stack:** React + TypeScript (PWA), FastAPI, PostgreSQL.
+**Stack:** React 19 + TypeScript + Vite (PWA), FastAPI, PostgreSQL (row-level security), Alembic.
+**Built as:** a backend first (tested to 750+ tests), then a frontend one small step at a time (28 steps), each step tested at four layers and attacked on purpose before it was committed. Status: **all 28 steps are done**, see [PROGRESS.md](PROGRESS.md). What is left is deployment and paper, see [docs/before-going-live.md](docs/before-going-live.md).
 
-Status and next task: see [PROGRESS.md](PROGRESS.md).
+All the pictures below use **made-up data only**; regenerate them with `npm run screenshots` in `frontend/`.
 
-**Docs:** [CI](docs/ci.md) · [Deployment](docs/deployment.md) · [API endpoints](docs/api-endpoints.md) · [System design](docs/system-design.md) · [Tech decisions](docs/tech-decisions.md) · [Problems and fixes](docs/problems-and-fixes.md) · [Security plan](docs/security.md) · [Friend's workflow](docs/friend-answers.md)
+| | | | |
+|---|---|---|---|
+| ![Home](docs/images/screens/home.png) **Home**: what needs attention today | ![Quote calculator](docs/images/screens/quote.png) **Quote calculator**: the server's exact price, total always in sight | ![A customer](docs/images/screens/customer.png) **A customer**: warranties and visits | ![A technician's day](docs/images/screens/today.png) **A technician's day**: no prices, no pay |
+| ![WhatsApp reminders](docs/images/screens/reminders.png) **WhatsApp reminders**: one tap opens the message ready to send | ![Warranty lookup](docs/images/screens/warranties.png) **Warranty lookup**: is this house still covered? | ![Team](docs/images/screens/team.png) **Team**: pay per job, passwords, access | ![Activity log](docs/images/screens/activity.png) **Activity log**: who did what, and when |
+
+## What is worth looking at
+
+- **One business can never see another's data**: every table has `business_id`, composite foreign keys, **row-level security in the database** (proved on its own by removing the application's filters in a test), and every screen is checked against the real backend for it.
+- **Security as a feature, tested rather than claimed:** [a test that walks every endpoint](backend/tests/test_every_endpoint.py) (each refuses a visitor, each change refuses another site's form, none can return a hash), exact money (never floating point), numbered bills and receipts that never skip, a strict Content-Security-Policy proven in a real browser, and a [reconciled security checklist](docs/security.md).
+- **Tests that are tested:** 60 or more [deliberate bugs planted per step](docs/problems-and-fixes.md) to prove the tests would notice, including a round that was thrown away because its baseline was red.
+- **Offline without risk:** the service worker keeps only the app's own files, never data ([how it is tested](docs/tech-decisions.md)).
+- **Accessible by test:** every screen scanned with all of axe's rules at four sizes and 320 px wide, with text at 200%, keyboard focus and focus rings checked.
+- **An honest log of what went wrong:** [60 entries of problems found and fixed](docs/problems-and-fixes.md), real ones and my own mistakes alike.
+
+**Docs:** [Before going live](docs/before-going-live.md) · [Security](docs/security.md) · [System design](docs/system-design.md) · [Tech decisions](docs/tech-decisions.md) · [Problems and fixes](docs/problems-and-fixes.md) · [CI](docs/ci.md) · [Deployment](docs/deployment.md) · [API endpoints](docs/api-endpoints.md)
 
 ## Run the backend locally
 
@@ -36,6 +51,8 @@ npm run check      # lint + typecheck + API types + unit tests + build (run befo
 npm test           # unit and component tests (Vitest)
 npm run e2e        # real-browser tests at phone, small-phone, tablet and desktop sizes (Playwright, uses installed Chrome, fake API)
 npm run e2e:real   # real browser + REAL backend + local test database; starts both servers, makes throwaway accounts, removes them
+npm run e2e:pwa    # the BUILT app as a phone gets it: installable, opens offline, updates, strict Content-Security-Policy
+npm run screenshots # regenerates the pictures in docs/images/screens from made-up data
 npm run api:types  # regenerate API types after the backend changes (docs/openapi.json)
 npm run api:check  # fails if they are out of date
 ```
@@ -52,9 +69,9 @@ Made-up data only. Render your own with `python scripts/sample_bill.py` (in `bac
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest                                   # 738 tests (needs the Docker database up)
+pytest                                   # 862 tests (needs the Docker database up)
                                          # tip: on a laptop, run long test runs as `caffeinate -i pytest` so it cannot sleep mid-run
-python scripts/e2e_check.py              # 334 real-server and attack-style checks, uses temporary data
+python scripts/e2e_check.py              # 342 real-server and attack-style checks, uses temporary data
 pip install pip-audit bandit             # one-time
 pip-audit -r requirements.txt            # known-vulnerable dependencies
 bandit -q -r app                         # insecure code patterns (no output = clean)

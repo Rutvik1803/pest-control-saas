@@ -16,7 +16,8 @@
     "e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm run api:check && npm test && npm run build",
     "e2e:real": "playwright test -c playwright.real.config.ts",
-    "e2e:pwa": "playwright test -c playwright.pwa.config.ts"
+    "e2e:pwa": "playwright test -c playwright.pwa.config.ts",
+    "screenshots": "playwright test -c playwright.shots.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",

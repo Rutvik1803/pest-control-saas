@@ -121,9 +121,18 @@ async def database_rejected_the_value(request: Request, exc: DataError):
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "no-referrer"
+    headers = response.headers
+    headers["X-Content-Type-Options"] = "nosniff"
+    headers["X-Frame-Options"] = "DENY"
+    headers["Referrer-Policy"] = "no-referrer"
+    # Answers hold personal data: no browser or shared cache may keep them unless an endpoint says otherwise (bills and photos do).
+    headers.setdefault("Cache-Control", "no-store")
+    # A JSON answer has nothing to run, load or frame. (Pages the server makes, such as a bill, set their own policy; the development-only
+    # /docs page is HTML and is left alone.)
+    if headers.get("content-type", "").startswith("application/json"):
+        headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    if is_production:  # only meaningful over HTTPS, which production always is
+        headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
 
 

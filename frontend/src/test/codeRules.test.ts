@@ -61,6 +61,11 @@ describe('code rules', () => {
     expect(offenders(appCode, /\bMath\.random\b/)).toEqual([])
   })
 
+  it('the start-up file loads the zod setting before anything else (a strict Content-Security-Policy forbids the code zod would build)', () => {
+    const lines = readFileSync(join(SRC, 'main.tsx'), 'utf8').split('\n').filter((l) => /^import /.test(l))
+    expect(lines[0]).toBe("import './lib/zodConfig'")
+  })
+
   it('a test hook never returns a value (Vitest would run it as cleanup: see problems-and-fixes 37 and 41)', () => {
     // `beforeEach(() => something())` returns something(); it must be `beforeEach(() => { something() })`.
     expect(offenders(tests, /\b(beforeEach|afterEach|beforeAll|afterAll)\(\s*(async\s*)?\(\)\s*=>\s*[^{\s]/)).toEqual([])

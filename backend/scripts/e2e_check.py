@@ -58,7 +58,7 @@ def j(r):
 
 def start_server(port, extra_env=None):
     env = {**os.environ, **(extra_env or {})}
-    p = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port)],
+    p = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--no-server-header"],  # as in the Dockerfile
                          env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(40):
         try:
@@ -122,8 +122,9 @@ def main():
                                                     "/warranties", "/overview", "/audit", "/jobs/{job_id}/photos", "/my/jobs/{job_id}/photos",
                                                     "/photos/{photo_id}", "/jobs/{job_id}/report", "/customers/{customer_id}/export",
                                                     "/customers/{customer_id}/erase", "/ready", "/technicians"}, str(paths))
-        if "server" in r.headers:
-            note(f"response exposes 'server: {r.headers['server']}' (minor: reveals the stack)")
+        check("no 'Server' header: the software is not announced", "server" not in r.headers, r.headers.get("server", ""))
+        for header, expected in (("cache-control", "no-store"), ("content-security-policy", "default-src 'none'; frame-ancestors 'none'")):
+            check(f"JSON answers carry {header}: {expected}", r.headers.get(header) == expected, r.headers.get(header, ""))
 
         section("2. Login, sessions, logout (A's owner)")
         owner = client()

@@ -72,12 +72,21 @@ app.example.com {
         header @shell Cache-Control "no-cache"
         @assets path /assets/*
         header @assets Cache-Control "public, max-age=31536000, immutable"
+        header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        header X-Content-Type-Options "nosniff"
+        header Referrer-Policy "no-referrer"
         try_files {path} /index.html
         file_server
     }
 }
 ```
-A Content-Security-Policy for the app needs at least `default-src 'self'; worker-src 'self'; manifest-src 'self'` (the app loads nothing from other sites: the font is bundled). **This section has not been run on a real server yet:** the built-app browser tests (`npm run e2e:pwa`) check the files and the behaviour, but not these headers; check them with the browser's developer tools after the first deployment (Application tab: the manifest has no warnings, the worker is "activated").
+**The Content-Security-Policy** to send with the app's pages (`index.html` and every other page the proxy answers with it). This exact policy is proven against the built app: a real-browser test (`npm run e2e:pwa`, `csp.spec.ts`) sends it as a header and uses fifteen screens, the offline start, a form and a download, and fails on anything it blocks.
+```
+default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+```
+It allows no inline script and no inline style sheet, and nothing from another site (the font is bundled). `style-src-attr 'unsafe-inline'` is only for the few `style=""` attributes React sets; `blob:` is for a photo shown from the phone's own memory. Also send `Strict-Transport-Security` (the API already does in production), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` on the app's files. **This section has not been run on a real server yet:** check the headers with the browser's developer tools after the first deployment (Application tab: the manifest has no warnings, the worker is "activated"; Console: no policy violations).
+
+The API's own answers already carry `Cache-Control: no-store`, a policy of `default-src 'none'; frame-ancestors 'none'` on JSON, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, HSTS in production, and no `Server` header; the proxy does not need to add them. The final list of what is still to do is in [before-going-live.md](before-going-live.md).
 
 To release a new version, build and copy `dist/` over the old files. People are offered "Update now" within an hour (or the next time they come back to the app); nothing reloads by itself.
 

@@ -19,6 +19,12 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - Passwords are stored only as hashes. Accounts have a lockout counter and `token_version` to force logout.
 - CHECK constraints stop negative prices and areas.
 
+## Where this stands (end of the build, step 28)
+
+**Read this first.** `[x]` means built **and proven** by a test (the test is named or described on the line). `[~]` means a **known limitation accepted on purpose**, with the reason on the line. `[ ]` means **still to do**, and every one of those is either a deployment step (see [before-going-live.md](before-going-live.md)), a scale note, or a decision for later. Nothing marked `[ ]` is a known hole in the code.
+
+Checked in step 28: every line below against the tests and the code; the scanners (bandit, pip-audit, `npm audit`, a secret scan of the whole git history); a test that walks **every** endpoint (each refuses a visitor, each change refuses another site's form, none can return a password, hash, token or secret); the security headers; the strict Content-Security-Policy in a real browser. **Not done, and recommended before a second business signs up: an independent penetration test and a written privacy notice.** I am not a lawyer; the notice needs a qualified person (India's DPDP Act 2023).
+
 ## Checklist by phase
 
 ### Phase A: while building (before any real data exists)
@@ -29,8 +35,8 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **Changes are saved before the response is sent.** Endpoints use `conn: Connection = TenantDb`, never the plain `tenant_db`. FastAPI otherwise commits *after* sending the response, so a client could be told "saved" before it was saved, or told "saved" when the commit then failed. This was found by the real-server script (a flaky check) and is guarded by `tests/test_commit_before_response.py` plus a rule test. The normal test client cannot see this class of bug.
 - [x] **Customers have two layers of protection:** every query filters by the caller's business, and row-level security backs it up. A test removes the filters from the code and proves the database alone still hides other businesses' customers.
 - [x] Customer search treats `%` and `_` as ordinary characters, caps `limit` at 100, and rejects NUL characters.
-- [~] **Customer data is personal data** (names, phones, home addresses). v1 has no delete endpoint on purpose. Before a second business signs up we need a deletion/anonymisation design and a privacy notice (see Phase C). Never put real customer data in demos, logs, or AI prompts.
-- [ ] Customer search uses `ILIKE '%text%'`, which reads every customer of the business. Fine for thousands of rows. Add a trigram index (`pg_trgm`) if a business grows far beyond that.
+- [x] **Customer data is personal data** (names, phones, home addresses), and the owner can now download everything held about a customer and erase them (step 25; the money records stay). Never put real customer data in demos, logs, screenshots or AI prompts. A written **privacy notice** is still to do before a second business signs up (Phase C).
+- [ ] *Scale note, not needed now:* customer search uses `ILIKE '%text%'`, which reads every customer of the business. Fine for thousands of rows; add a trigram index (`pg_trgm`) if one business grows far beyond that.
 - [x] **Prices are exact and bounded.** Money is decimal text, never floating point. Rate (0 to 1,000) and area (up to 50,000) are limited in the API **and** by database CHECK constraints, so a huge or negative number can't produce a wrong or overflowing price. NaN, Infinity, `1e999`, and too many decimals are refused (tested).
 - [x] **Technicians cannot see prices.** The price list and the calculator refuse them (403). Staff can see prices but **not technician pay**; only the owner can see or change what a technician is paid, and a staff member asking for it in a calculation gets a 403 with nothing leaked.
 - [x] **Rate and pay changes are audited** with the old and new value (small, non-personal detail).
@@ -58,7 +64,7 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **Payout receipts are permanent and numbered without gaps.** Mistakes are voided, never deleted: the receipt stays in the history marked VOID with who voided it, and the application's database role has no permission to delete payouts. Receipt numbers never repeat or skip, including under 12 simultaneous payouts and after a void (tested on a real server).
 - [x] **The receipt page is as locked down as the bill:** escaped text, a policy that forbids scripts, no caching, no customer phone or address (tested with a unique sentinel customer), no prices. It is owner-only.
 - [x] **A slow or failed database can't hang or crash the service.** Connect and query time limits, a clean 503 with no details, and a 30-second overall request limit that answers 504 (verified by freezing the real test database). The database error text is logged, never shown.
-- [ ] A reverse proxy in front of the app should also set its own timeout and a maximum request size (not yet deployed).
+- [ ] *At deployment:* the reverse proxy should also set its own timeout and a maximum request size (the app already limits both itself; see `docs/before-going-live.md`).
 - [x] **The app never contacts a customer by itself.** Reminders are click-to-send: a person opens the link and presses Send in their own WhatsApp. A human sees every message.
 - [x] **A customer who opts out is never messaged again.** The flag skips all their pending reminders and stops new ones (tested, including after opting back in).
 - [x] **Reminder wording cannot be turned into code or into a different link.** The message is filled in a single pass (a customer named `{date}` stays `{date}`), wording is never evaluated (no `format`, `eval`, or attribute access: tested with `{customer_name.__class__}`, `{0}`, `%s`), unknown blanks are refused when saved, and the whole message is URL-encoded (names containing `&`, `?text=`, `<script>`, spaces, or Gujarati and Hindi text stay inside the one `text` parameter).
@@ -71,46 +77,46 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **"Sent" happens once.** One atomic statement, tested with 8 simultaneous presses on a real server. A database rule keeps status, sent time and handler consistent, and a unique index allows one reminder of each kind per job.
 - [~] Customer phone numbers are personal data and are in the link. Click-to-send keeps them on the owner's own phone and WhatsApp. If sending is ever automated through a provider, the numbers and messages pass through that provider, which needs its own review.
 - [x] **Every text field that reaches the database uses `SafeText`** (`app/validation.py`). Postgres can't store a NUL (0x00) character, and without this a hidden NUL in a name or phone caused a 500. Found by the end-to-end probe. **New customer names, addresses and notes must use it.** A safety net in `main.py` also turns any database "bad value" error into a clean 422 with no details.
-- [~] Inputs validated with Pydantic. Done for login; every new endpoint must do the same.
-- [~] Roles enforced on the server (`require_role`, tested). Each new endpoint must use it. Still to build: a technician sees only their own jobs.
+- [x] **Every input is validated by Pydantic, and a test now walks every endpoint** (`tests/test_every_endpoint.py`): each one refuses a visitor with no login (401), each change refuses a form on another site (403, even for a signed-in owner), and no answer's description can carry a password, hash, token or secret. An endpoint added tomorrow is covered the moment it exists; the list of public endpoints is exactly four, and adding to it must be a reviewed decision.
+- [x] Roles are enforced on the server (`require_role`) and each area's tests prove what staff and technicians get (403) for every endpoint of that area; a technician sees only their own jobs.
 - [x] **`users` isolation is tested.** The table has no row-level security, so every query in `app/users.py` filters by the owner's business in the SQL itself. Tests prove an owner can't list, deactivate, or reactivate another business's people, and that probing ids gives the same 404 as a missing id.
 - [x] Team management: owner-only, owners are never created through the API, people can't deactivate themselves or an owner, and deactivating ends every session at once. This matters twice: it also stops old sessions from coming back to life if the person is reactivated.
 - [~] Creating a team member with a phone number that exists anywhere in the system returns 409, which tells the owner that *some* business uses that number. Accepted for now because only logged-in owners can reach it. Revisit before self-signup.
 - [x] `SET LOCAL app.business_id` is set in one place, the `tenant_db` dependency. Every endpoint touching business data must use it.
-- [~] **Tenant isolation tests**: done for the database and the `tenant_db` dependency. Each new endpoint still needs its own test (user from business A requests business B's record by id, expects 404).
+- [x] **Tenant isolation is tested for every area** (another business's record by id gives the same 404 as a missing one; row-level security is proved alone by removing the filters), and again through the real browser against the real backend for every screen.
 - [x] CORS allows only our own frontend origin. No `*`. Foreign `Origin` on login/logout is refused.
-- [ ] Error responses never show stack traces or SQL.
+- [x] **Error responses never show stack traces, file paths or SQL:** a database failure is a plain 503, a bad value a plain 422, a bug a bare 500 (a test crashes an endpoint on purpose with a message full of SQL, a phone number and a file path and checks none of it appears), and the real error is logged, never shown. The screen shows a fixed sentence for any server trouble.
 
 ### Phase B: before my friend uses it for real
-- [ ] HTTPS only, HSTS on, security headers (CSP, `X-Content-Type-Options`, `frame-ancestors 'none'`).
+- [x] **Security headers on every answer** (`app/main.py`, tested): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` unless the endpoint sets its own (bills and photos do), a policy of `default-src 'none'; frame-ancestors 'none'` on every JSON answer (a page the server makes, such as a bill, sets its own), `Strict-Transport-Security` in production, and no `Server` header (`--no-server-header`). *Still to do at deployment:* serve everything over HTTPS (docs/deployment.md).
 - [x] Login uses a random session token in an `HttpOnly`, `SameSite=Lax` cookie (not `localStorage`), 12 hours, with an `Origin` check against CSRF. `Secure` and the `__Host-` cookie name switch on when `ENVIRONMENT=production`, so **check both after deploying** (the `__Host-` prefix only works over HTTPS).
 - [x] Sessions live on the server (`sessions` table). Only a SHA-256 hash of the token is stored, so a database leak doesn't expose live sessions.
 - [x] Account lockout: 5 wrong passwords lock the account for 15 minutes. Same generic error for every failure, so phone numbers can't be probed. Failed and successful logins go to `audit_log`.
-- [ ] Rate limit by IP on login and any public endpoint. Lockout alone doesn't stop one attacker trying one password on many accounts.
+- [x] **Rate limits by address** on login (20 a minute) and on everything (600 a minute), 429 with `Retry-After` (`app/limits.py`, tested). In memory per process: with several servers, add a shared store or the proxy's limit.
 - [x] **Request size and per-visitor rate limits** (`app/limits.py`): 1 MB per request (photos a little over 8 MB), refused with 413 before being read, whether or not the sender declares a length; 20 login attempts per minute and 600 requests per minute per address (429 with `Retry-After`; `/health` and `/ready` exempt). In memory per process: with several servers, add a shared store or the proxy's limit. `X-Forwarded-For` is trusted only when `TRUST_PROXY_HEADERS=true`.
 - [x] **Passwords can be changed and reset** (`/auth/change-password`, owner `POST /users/{id}/reset-password`, and `python -m app.reset_password` for a locked-out owner). Changing ends every other session; a weak password (common list, phone digits, same as current) is refused. All audited.
 - [x] **Photos are treated as hostile input** (`app/images.py`, `app/storage.py`): only JPEG/PNG/WebP, pixel limit checked before decoding, every photo re-encoded (strips location data and anything hidden after the image), random file names, private folder, served only to the office or the assigned technician with `no-store` and a sandbox policy. 12 photos per job.
 - [x] **Privacy tools** (`app/privacy.py`): owner-only customer export, and erase (anonymises the person, deletes their photos and files, keeps the money records). Needs a privacy notice before a second business (Phase C).
 - [x] **Audit viewer** (`GET /audit`, owner only, read-only) and an `account_locked` audit event.
-- [ ] **Lockout can be abused.** Anyone who knows the owner's phone number can lock them out by guessing wrong 5 times, repeating every 15 minutes. Fixes: rate limit by IP first, notify the owner when an account locks, and give a way to unlock that doesn't depend on logging in. (Partly done: an owner can unlock a team member with `POST /users/{id}/reactivate`. Nobody can unlock the owner yet.)
-- [ ] **Set `CORS_ORIGINS` in production** to the real frontend address (e.g. `["https://app.example.com"]`). The `Origin` check refuses anything not listed, so an unset value makes every login return 403. Verified: it does.
+- [~] **Lockout can still be abused, but less.** Anyone who knows an owner's phone number can lock them out by guessing wrong 5 times, repeating every 15 minutes. Done: the per-address login limit makes it slower, an owner can unlock a team member (`POST /users/{id}/reactivate`) and set their password, and a locked-out owner can be unlocked by the administrator (`python -m app.reset_password`, which also clears the lock). Not done: telling the owner when their account locks. Revisit before self-signup.
+- [ ] *At deployment:* set `CORS_ORIGINS` to the real frontend address (e.g. `["https://app.example.com"]`); an unset value makes every login return 403 (verified). In the checklist in `docs/before-going-live.md`.
 - [x] Real logout: logout deletes the session on the server, so a copied cookie stops working at once (tested). `revoke_all_sessions` logs a user out of every device. **Call it when a password is changed or reset.**
-- [ ] Photos: allow only JPEG/PNG/WebP, max size 5 MB, re-encode and strip location data (EXIF), random storage key, **private bucket**, short-lived signed links.
-- [ ] Bill PDF and WhatsApp links: escape user text in templates, URL-encode the WhatsApp message.
-- [ ] Database not open to the internet, TLS on the connection, `app_user` for the app and a separate owner role only for migrations.
-- [ ] Daily automatic backup, and **restore it once to prove it works**.
-- [ ] Log security events to `audit_log` (failed logins, marking paid, deleting a customer). Logs never contain passwords, tokens, or full phone numbers.
+- [x] Photos: see "Photos are treated as hostile input" above (the limit is 8 MB and 12 a job; private folder, never public, no location data kept). *At deployment:* the photo folder must be a backed-up volume.
+- [x] Bill, report and receipt pages escape all text (tested with `<script>`, `<img onerror>`, `<iframe>`), and every WhatsApp message is filled in one pass and fully URL-encoded; the app checks each link again before using it.
+- [~] The application connects as `app_user` (cannot bypass row-level security, cannot edit the audit log) and migrations use a separate owner role: done and tested. *At deployment:* the database must not be reachable from the internet, and the connection must use TLS (checklist in `docs/before-going-live.md`).
+- [~] `scripts/backup_and_verify.py` dumps the database, restores it into a scratch database and compares every row of every important table, and archives the photos (run and passing on the local test database). *At deployment:* schedule it (or the provider's backups) and run one restore drill on the production database.
+- [x] **Security events are logged** (failed and successful sign-ins, lockouts, password changes and resets, payments and undone payments, payouts, team changes, customer erasure and every other change; see the Activity log screen). Entries hold small non-personal facts only; a real-server test checks that no password, wrong guess or hash is ever in the log.
 - [x] Dependency checks are automated in CI (`pip-audit` for the backend, `npm audit` for the frontend, Dependabot for the workflow's actions). One advisory is ignored on purpose, with a guard test: see the "known advisory" item in the frontend list below and `docs/ci.md`.
-- [ ] **Limit request size.** There is no maximum body size: a 2 MB request is read in full before being rejected. Set a limit (about 1 MB) at the reverse proxy, e.g. nginx `client_max_body_size`, or in the app.
-- [ ] Hide the `server: uvicorn` header (minor information leak).
-- [ ] Production uses a paid database. No real data on a free tier that expires.
+- [x] **Request size is limited** by the app (1 MB, photos a little over 8 MB, refused with 413 before being read); the proxy should set its own limit too (docs/deployment.md).
+- [x] The `Server` header is switched off (`--no-server-header` in the Dockerfile; a test checks the flag).
+- [ ] *At deployment:* use a paid, backed-up database. No real data on a free tier that expires.
 
 ### Phase C: before a second business signs up
 - [~] Password reset today is owner-initiated or by the admin command. Self-service reset by email or phone verification is still to build and must not be guessable.
 - [ ] Write a short privacy notice. India's DPDP Act 2023 applies once I handle customers' personal data for other businesses. I should check this with a qualified person, since I'm not a lawyer.
 - [x] Customer data export and deletion on request (owner-run; see above).
 - [ ] Optional 2FA for the owner role.
-- [ ] A third-party penetration test or at least a full security review.
+- [~] **A full security review was done in step 28** (this checklist reconciled line by line against tests and code; scanners clean: bandit, pip-audit, npm audit, a secret scan of the whole history; a test that walks every endpoint; the strict Content-Security-Policy proven in a real browser). **An independent penetration test is still recommended before a second business signs up.**
 
 ## Frontend (started 2026-12-21)
 - [x] **The session cookie stays out of reach of the page's code.** It is HttpOnly and the app never reads, copies or stores a token (nothing in localStorage or sessionStorage).
@@ -124,7 +130,7 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **Frontend uses Node 24 LTS** (Node 20 reached end of life on 30 April 2026), pinned in `frontend/.nvmrc` and `engines`.
 - [x] **No raw HTML from data:** lint fails the build on `dangerouslySetInnerHTML`, `eval`, `new Function` and string timers (proven with a deliberate bad file). A test also shows a title like `<img onerror=...>` renders as plain text.
 - [x] **No third-party requests,** tested in a real browser on every run: the app only ever talks to its own address.
-- [ ] Strict Content-Security-Policy on the shipped app.
+- [x] **A strict Content-Security-Policy is proven to work with the built app** (`default-src 'self'` and no inline scripts or styles except style attributes; the exact policy is in `docs/deployment.md`). A real-browser test opens the built app with that policy as a header and uses fifteen screens, the offline start, a form and a download, and fails on any blocked script, style, image, font, connection or worker. This found that zod (the form-checking library) probes for `eval`; that probe is switched off (`src/lib/zodConfig.ts`, loaded first, with a rule that keeps it first).
 - [x] **Sign-in screen, proven in a real browser against the real backend:** the session is an `HttpOnly`, `SameSite=Lax` cookie that scripts on the page cannot see (`document.cookie`, localStorage and sessionStorage are all empty after signing in); every failure shows the same message (wrong password, unknown phone, locked account); five wrong passwords lock the account and even the right password then gets the same plain message, with no session created; one account's lockout does not affect another's.
 - [x] **Credentials never leave the form:** not in the address bar, not in storage, not shown after a rejected attempt (the password field is cleared), and sent only to our own address. Hostile text typed in or returned by the server is shown as plain text.
 - [x] **No double sends and a visible cool-down** after "too many attempts".
@@ -205,7 +211,7 @@ This app holds customer names, phones, home addresses, and when each home is emp
 - [x] **A known advisory, handled on purpose:** `pip-audit` reports GHSA-rr9w-vmjp-9cg9 (Pillow `ImageMath`, no fixed version exists). Our code never uses `ImageMath` (it only opens, checks and re-saves photos), so it cannot be reached; CI ignores exactly that one advisory, with the reason written in the workflow, and `tests/test_code_rules.py` fails if `ImageMath` is ever used. To do when a fixed Pillow is released: update `constraints.txt` and delete the ignore.
 - [x] **Every push is tested automatically on a clean machine** (`docs/ci.md`), including both browser suites against a throwaway database, the backend scanners (bandit, pip-audit), `npm audit`, and a **secret scan of the whole history**.
 - [x] **The CI workflow itself is hardened:** read-only repository access, no secrets, no deployment, third-party actions pinned to verified commit hashes (Dependabot proposes updates), exact library versions (`constraints.txt`, `package-lock.json`).
-- [ ] The PWA caches app files only, never API answers. Logout clears all cached data.
+- [x] The PWA caches the app's own files only, never API answers (tested by running the worker, and by searching the whole cache in a real browser). Signing out has nothing to clear in it, and wipes every cached answer in memory.
 - [x] Clear all cached customer data when the session ends (done in step 6).
 
 ## AI features (later)
