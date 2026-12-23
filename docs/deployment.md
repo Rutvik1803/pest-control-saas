@@ -51,6 +51,36 @@ Secrets go in the platform's secret store, never in git or the image.
    A proxy in front is the second line of defence for size and timeouts.
 7. **Turn on backups** (next section) **and restore one**.
 
+## Serving the web app (the frontend), as an installable app
+The frontend is plain files: `npm run build` in `frontend/` writes them to `frontend/dist/`. Serve that folder from the same address as the API (the app talks to `/api` on its own site), over **HTTPS**: browsers only allow an installable app and its service worker on HTTPS. What the proxy must do for the files:
+
+| Path | Header | Why |
+|---|---|---|
+| `/assets/*` | `Cache-Control: public, max-age=31536000, immutable` | The names carry a fingerprint, so a file never changes under its name. |
+| `/sw.js`, `/index.html`, `/manifest.webmanifest` | `Cache-Control: no-cache` | A worker or start page kept by a cache would never be replaced, so the app would never update. |
+| any other address that is not `/api` | serve `/index.html` | The app decides what to show for every address (`/customers/12`, ...). |
+| `/api/*` | forward to the backend | As above. |
+
+Example (Caddy), in addition to the `reverse_proxy` block above:
+```
+app.example.com {
+    encode gzip
+    handle /api/* { reverse_proxy backend:8000 }
+    handle {
+        root * /srv/pestcontrol/dist
+        @shell path /sw.js /index.html /manifest.webmanifest
+        header @shell Cache-Control "no-cache"
+        @assets path /assets/*
+        header @assets Cache-Control "public, max-age=31536000, immutable"
+        try_files {path} /index.html
+        file_server
+    }
+}
+```
+A Content-Security-Policy for the app needs at least `default-src 'self'; worker-src 'self'; manifest-src 'self'` (the app loads nothing from other sites: the font is bundled). **This section has not been run on a real server yet:** the built-app browser tests (`npm run e2e:pwa`) check the files and the behaviour, but not these headers; check them with the browser's developer tools after the first deployment (Application tab: the manifest has no warnings, the worker is "activated").
+
+To release a new version, build and copy `dist/` over the old files. People are offered "Update now" within an hour (or the next time they come back to the app); nothing reloads by itself.
+
 ## Backups: and proving they work
 - **Managed database:** turn on the provider's automatic backups and point-in-time recovery. **Restore one into a scratch database and check it** at least once, and again every few months.
 - **The Docker database (local or a single server):** `python scripts/backup_and_verify.py` dumps the database, restores it into a scratch database, compares **every row** of every important table plus the migration version, archives the photos, and says OK or FAIL. Run it on a schedule (for example nightly with `--keep 14`) and watch for FAIL.

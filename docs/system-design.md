@@ -351,6 +351,24 @@ Quote calculator:  choose service + area (1 to 20 lines) --(400 ms pause, cancel
 ```
 The same server maths prices a job when it is created, so a quote and the job made from it cannot disagree. A rate change affects only quotes made from then on. Owner and staff can quote; only the owner changes prices or sees technician pay; technicians see none of it.
 
+### Frontend: installable and offline-aware (PWA) ✅
+```
+Build (npm run build):  public/{manifest.webmanifest, icons/*.png, icon.svg, sw.js}  -->  dist/      sw.js gets a fingerprint of the build written into it
+Page head:   manifest link, theme colour #086733, apple-touch-icon, viewport-fit=cover
+Start-up (main.tsx):  listenForInstallOffer()   registerServiceWorker() (real builds only)   <PwaBanners /> above everything
+
+Service worker (sw.js)                    kept on the phone                          never touched
+   install: fetch /index.html and the       /index.html, /assets/* (the app's           anything under /api (data, and the printable
+   /assets/* files it names, into            own scripts, styles, fonts) under          bills, reports and receipts), any save (POST,
+   cache app-<build>; WAITS                  one cache named after the build            PATCH, DELETE), other sites, icons, the manifest
+   activate: delete older app-* caches, claim
+   any address of the app, navigating: the saved /index.html (works with no signal); nothing saved and no signal: a plain "You are offline" page
+   a message {type:'SKIP_WAITING'} (only the app sends it, only when the person taps Update now) makes the waiting version take over
+App:   "You are offline" bar (browser online/offline events)   "A new version of the app is ready. [Update now]" bar   More page: "Install the app"
+       data requests and saves use networkMode 'always': with no signal they FAIL at once with the usual message, and a save never waits to fire later
+```
+The browser decides there is a new version by comparing `sw.js` byte for byte, so the build writes its fingerprint into it (and refuses to build if the placeholder is missing or doubled). The app asks for a new version on every return to the front and hourly. A new version is never applied by itself: the screen would reload under someone who is typing.
+
 ### Frontend: the activity log and a customer's personal data (owner only) ✅
 ```
 More --> Activity log   /more/activity   GET /audit   newest first, 50 at a time ("Show more"), read only

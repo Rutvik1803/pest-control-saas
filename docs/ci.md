@@ -10,7 +10,7 @@ The workflow is [.github/workflows/ci.yml](../.github/workflows/ci.yml). It **on
 |---|---|---|
 | **Backend** | A throwaway Postgres 16 is started. The tables are created with Alembic as the owner role, the limited `app_user` role gets a login (as in `docs/deployment.md`), then: all backend tests, the live-server and attack-style checks (`scripts/e2e_check.py`), `bandit` (insecure code patterns) and `pip-audit` (known-vulnerable libraries). | about 6 minutes |
 | **Frontend** | `npm ci`, then `npm run check` (lint, typecheck, API types up to date, unit tests, build), then `npm audit --audit-level=high`. | about 2 minutes |
-| **Browser** | Real Chrome at four screen sizes against a fake server: layout, tap sizes, accessibility scans, keyboard use, hostile text. | about 5 minutes |
+| **Browser** | Real Chrome at four screen sizes against a fake server: layout, tap sizes, accessibility scans, keyboard use, hostile text. Then the **built** app (`npm run e2e:pwa`: a production build served as a phone gets it) for installability, opening offline, updates, and that no data is ever kept. | about 6 minutes |
 | **Real backend** | Real Chrome against the real backend and a real throwaway database, creating and deleting throwaway accounts. Proves the security rules end to end. | about 4 minutes |
 | **Secrets** | `gitleaks` over the **whole history** (every commit), the same version as the pre-commit hook. | under 1 minute |
 

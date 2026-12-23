@@ -19,6 +19,11 @@ describe('when a failed request is tried again', () => {
   it('never retries a change (a mutation), which could be done twice', () => {
     expect(createQueryClient().getDefaultOptions().mutations?.retry).toBe(false)
   })
+  it('fails at once with no connection, for reads and for saves, instead of waiting for the signal (a save must never fire later by itself)', () => {
+    const defaults = createQueryClient().getDefaultOptions()
+    expect(defaults.queries?.networkMode).toBe('always')
+    expect(defaults.mutations?.networkMode).toBe('always')
+  })
   it('re-checks the session when the app comes back to the front', () => {
     expect(createQueryClient().getDefaultOptions().queries?.refetchOnWindowFocus).toBe(true)
   })

@@ -7,14 +7,20 @@ import App from './App.tsx'
 import { SessionProvider } from './features/auth/session'
 import './index.css'
 import { createQueryClient } from './lib/queryClient'
+import { listenForInstallOffer } from './pwa/install'
+import { PwaBanners } from './pwa/PwaBanners'
+import { registerServiceWorker } from './pwa/register'
 
 const queryClient = createQueryClient()
+listenForInstallOffer()
+registerServiceWorker()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <SessionProvider>
+          <PwaBanners />
           <App />
         </SessionProvider>
       </BrowserRouter>

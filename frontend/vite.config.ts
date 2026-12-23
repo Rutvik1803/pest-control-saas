@@ -1,8 +1,13 @@
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+
+import { stampServiceWorker } from './src/pwa/stamp.ts'
 
 // The browser only ever talks to its own address. Anything under /api is forwarded to the backend, with the
 // "/api" prefix removed. That keeps the app and the API on one site, so the login cookie and the backend's
@@ -13,8 +18,24 @@ const API = 'http://127.0.0.1:8000'
 const PORT = Number(process.env['E2E_PORT'] ?? 5173)
 const proxy = { '/api': { target: API, rewrite: (path: string) => path.replace(/^\/api/, '') } }
 
+/** After a build, writes a fingerprint of the built app into dist/sw.js, so browsers notice that there is a new version. */
+function stampServiceWorkerPlugin(): Plugin {
+  return {
+    name: 'stamp-service-worker',
+    apply: 'build',
+    enforce: 'post',
+    closeBundle() {
+      const dist = path.resolve(import.meta.dirname, 'dist')
+      const worker = readFileSync(path.join(dist, 'sw.js'), 'utf8')
+      const page = readFileSync(path.join(dist, 'index.html'), 'utf8')
+      const buildId = createHash('sha256').update(page).update(worker).digest('hex').slice(0, 16)
+      writeFileSync(path.join(dist, 'sw.js'), stampServiceWorker(worker, buildId))
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), stampServiceWorkerPlugin()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
   // The backend only trusts one address, so fail loudly instead of silently moving to another port.
   server: { port: PORT, strictPort: true, proxy },

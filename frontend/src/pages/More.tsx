@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
+import { InstallCard } from '@/pwa/InstallCard'
 import { useSignedInUser } from '@/features/auth/sessionContext'
 import { usePageTitle } from '@/lib/usePageTitle'
 
@@ -23,6 +24,7 @@ export function More() {
   return (
     <>
       <PageHeader title="More" />
+      <InstallCard />
       <ul className="flex max-w-xl flex-col gap-2">
         {links.map((link) => (
           <li key={link.to}>
