@@ -351,6 +351,14 @@ Quote calculator:  choose service + area (1 to 20 lines) --(400 ms pause, cancel
 ```
 The same server maths prices a job when it is created, so a quote and the job made from it cannot disagree. A rate change affects only quotes made from then on. Owner and staff can quote; only the owner changes prices or sees technician pay; technicians see none of it.
 
+### Frontend: business details ✅
+```
+More --> Business details   /more/business   GET /business   name, phone, address, UPI id, warranty terms (owner and staff can read)
+   [Save changes]  (owner only; disabled until something changes)   PATCH /business   only the changed fields; an emptied detail is sent as null
+   422 messages are put beside their own box; "Saved." stays until something is changed again; staff see the same boxes read-only with a note
+```
+Where the details appear: the printable bill (name, address, phone, UPI id, warranty terms), the service report and the technician payout receipt (name, address, phone), and the WhatsApp messages (`{business_name}`). **All of these read the details when they are opened, not when they were made, so a change also shows on older bills and reports** (proved on a real server). After a save the screen refreshes the WhatsApp reminders and their wording preview, which carry the name. The form is rebuilt from the saved copy whenever that changes (a colleague's save, a refresh), so a colleague's change is never sent back; the "Saved." notice lives in the page above the form so it survives that rebuild.
+
 ### Frontend: the team (owner only) ✅
 ```
 More --> Team (owner only)   /more/team            GET /users     "Can sign in" (role, phone, technician's pay per job) | "Access switched off"

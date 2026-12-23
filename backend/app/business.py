@@ -99,7 +99,8 @@ def get_business(me: CurrentUser = Depends(office), conn: Connection = TenantDb)
     "",
     response_model=BusinessOut,
     summary="Change my business details",
-    description="Owner only. Send only the fields to change. Bills made from now on use the new details.",
+    description=("Owner only. Send only the fields to change. Bills, service reports and payout receipts read these details "
+                 "when they are opened, so a change shows on older ones too. WhatsApp reminders use the new name from then on."),
     responses={**NOT_LOGGED_IN, 403: {"model": ErrorOut, "description": "Only the owner can change these."}},
 )
 def update_business(body: BusinessUpdate, request: Request, me: CurrentUser = Depends(owner_only), conn: Connection = TenantDb):

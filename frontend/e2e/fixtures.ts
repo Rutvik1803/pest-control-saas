@@ -100,6 +100,9 @@ export const SAMPLE_TEAM: FakeMember[] = [
   { id: 5, name: 'Zubin Mistry', phone: '9000000005', role: 'technician', is_active: false, job_cut: '450.00', created_at: '2026-04-01T04:00:00Z' },
 ]
 
+export type FakeBusiness = { name: string; phone: string | null; address: string | null; upi_id: string | null; warranty_terms: string | null }
+export const SAMPLE_BUSINESS: FakeBusiness = { name: 'Shah Pest Control', phone: '9876543210', address: '12 Shyamal Society, Satellite', upi_id: 'shahpest@okaxis', warranty_terms: 'The warranty covers the treated area only.' }
+
 export const SAMPLE_WARRANTIES: FakeWarranty[] = [
   { customer: { id: 2, name: 'Mehul Shah', phone: '9876500002', area: 'Satellite', address: null }, job_id: 11, completed_at: '2026-01-10', service_name: 'Cockroach - drilling', area_sqft: '1200.00', warranty_months: 24, warranty_ends_on: '2028-01-10', days_left: 385, status: 'active' },
   { customer: { id: 2, name: 'Mehul Shah', phone: '9876500002', area: 'Satellite', address: null }, job_id: 12, completed_at: '2025-06-01', service_name: 'Termite - drilling', area_sqft: '900.00', warranty_months: 12, warranty_ends_on: '2027-01-05', days_left: 15, status: 'expiring' },
@@ -119,6 +122,7 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   warrantyQueries: string[]; warrantiesDelayMs: number
+  business: FakeBusiness; businessPatches: Record<string, unknown>[]; businessStatus: number; businessDelayMs: number
   team: FakeMember[]; teamStatus: number; teamDelayMs: number; teamActions: string[]; teamPosts: Record<string, unknown>[]; teamPasswords: string[]
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
   reminderSettings: FakeReminderSettings; settingsPatches: Record<string, unknown>[]; reminders: FakeReminder[]; reminderActions: string[]; remindersStatus: number; remindersDelayMs: number
@@ -136,7 +140,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, warrantyQueries: [], warrantiesDelayMs: 0, team: SAMPLE_TEAM.map((m) => ({ ...m })), teamStatus: 200, teamDelayMs: 0, teamActions: [], teamPosts: [], teamPasswords: [], jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminderSettings: { ...DEFAULT_REMINDER_SETTINGS }, settingsPatches: [], reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, warrantyQueries: [], warrantiesDelayMs: 0, business: { ...SAMPLE_BUSINESS }, businessPatches: [], businessStatus: 200, businessDelayMs: 0, team: SAMPLE_TEAM.map((m) => ({ ...m })), teamStatus: 200, teamDelayMs: 0, teamActions: [], teamPosts: [], teamPasswords: [], jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminderSettings: { ...DEFAULT_REMINDER_SETTINGS }, settingsPatches: [], reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -398,6 +402,28 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
         if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
         return route.fulfill({ json: [{ id: 3, name: 'Imran Khan' }, { id: 5, name: 'Zubin Mistry' }] }) // names only: the real list has no pay either
+      }
+      if (path === '/api/business') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Technicians cannot see this.' } })
+        if (session.businessDelayMs) await new Promise((r) => setTimeout(r, session.businessDelayMs))
+        if (session.businessStatus !== 200) return route.fulfill({ status: session.businessStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (route.request().method() === 'GET') return route.fulfill({ json: session.business })
+        if (session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Only the owner can change these.' } })
+        const body = route.request().postDataJSON() as Record<string, string | null>
+        session.businessPatches.push(body)
+        const bad = (field: string, msg: string) => route.fulfill({ status: 422, json: { detail: [{ loc: ['body', field], msg, type: 'value_error' }] } })
+        if (Object.keys(body).length === 0) return route.fulfill({ status: 422, json: { detail: [{ loc: ['body'], msg: 'Value error, Nothing to update.', type: 'value_error' }] } })
+        if ('name' in body && (body['name'] === null || !body['name'].trim())) return bad('name', 'Value error, The business name cannot be cleared.')
+        if (typeof body['phone'] === 'string' && !/^\+?[0-9]{5,15}$/.test(body['phone'].replace(/[ -]/g, ''))) return bad('phone', 'Value error, Phone must be 5 to 15 digits, with an optional leading +.')
+        if (typeof body['upi_id'] === 'string' && !/^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9]{2,64}$/.test(body['upi_id'].trim())) return bad('upi_id', 'Value error, A UPI id looks like name@bank.')
+        if (typeof body['address'] === 'string' && body['address'].length > 300) return bad('address', 'String should have at most 300 characters')
+        if (typeof body['warranty_terms'] === 'string' && body['warranty_terms'].length > 1000) return bad('warranty_terms', 'String should have at most 1000 characters')
+        for (const [field, value] of Object.entries(body)) {
+          const tidy = typeof value === 'string' ? (field === 'phone' ? value.replace(/[ -]/g, '') : value.trim() || null) : value
+          ;(session.business as Record<string, unknown>)[field] = tidy
+        }
+        return route.fulfill({ json: session.business })
       }
       const teamPath = /^\/api\/users(?:\/(\d+)\/(deactivate|reactivate|pay|reset-password))?$/.exec(path)
       if (teamPath) {

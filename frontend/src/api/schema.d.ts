@@ -125,7 +125,7 @@ export interface paths {
         head?: never;
         /**
          * Change my business details
-         * @description Owner only. Send only the fields to change. Bills made from now on use the new details.
+         * @description Owner only. Send only the fields to change. Bills, service reports and payout receipts read these details when they are opened, so a change shows on older ones too. WhatsApp reminders use the new name from then on.
          */
         patch: operations["update_business_business_patch"];
         trace?: never;

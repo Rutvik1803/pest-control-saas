@@ -22,6 +22,7 @@ import { EditJobPage } from '@/features/jobs/EditJobPage'
 import { JobPage } from '@/features/jobs/JobPage'
 import { JobsPage } from '@/features/jobs/JobsPage'
 import { NewJobPage } from '@/features/jobs/NewJobPage'
+import { BusinessPage } from '@/features/business/BusinessPage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
 import { RemindersPage } from '@/features/reminders/RemindersPage'
 import { SettingsPage } from '@/features/reminders/SettingsPage'
@@ -57,6 +58,7 @@ export default function App() {
             <Route path="money" element={<MoneyPage />} />
             <Route path="money/bills/:id" element={<BillPage />} />
             <Route path="more" element={<More />} />
+            <Route path="more/business" element={<BusinessPage />} />
             <Route path="more/reminders" element={<RemindersPage />} />
             <Route path="more/reminders/settings" element={<SettingsPage />} />
             <Route path="more/warranties" element={<WarrantyLookupPage />} />
