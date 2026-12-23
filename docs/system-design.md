@@ -351,6 +351,18 @@ Quote calculator:  choose service + area (1 to 20 lines) --(400 ms pause, cancel
 ```
 The same server maths prices a job when it is created, so a quote and the job made from it cannot disagree. A rate change affects only quotes made from then on. Owner and staff can quote; only the owner changes prices or sees technician pay; technicians see none of it.
 
+### Frontend: the activity log and a customer's personal data (owner only) ✅
+```
+More --> Activity log   /more/activity   GET /audit   newest first, 50 at a time ("Show more"), read only
+   filters: What was done (grouped list) | Who did it (the team) | From day | To day      ?action=&user=&from=&to= in the address (odd values dropped)
+   each entry: a sentence ("Asha Patel recorded a payment (upi)."), the time and where it came from, a link to what it was about (customer, job, bill, ...)
+Customer page (owner only, not for an already-erased customer)   "Their personal data"
+   [Download their data]   GET /customers/:id/export  --> a file  customer-<id>-data.json  made on this device, nothing kept in the app
+   [Erase their personal data]  asks, lists what will happen, needs the word ERASE typed   POST /customers/:id/erase {"confirm": "ERASE"}
+        after it: the customer shows as "Erased customer #id", every list in the app is read again, "Erased for good. N jobs cleared, M photos deleted." stays
+```
+The log's sentences are built on the screen from the entry's action and its small facts (amounts, receipt numbers), as plain text; money is formatted from the server's exact text. A kind of entry the screen does not know is still shown, in plain words, never hidden. A test reads the backend source and fails if the backend starts writing a kind of entry the filter list does not have. The log cannot be changed or cleared from anywhere (the server answers 405 to any write), and it never holds passwords or a customer's name (proved on a real server).
+
 ### Frontend: business details ✅
 ```
 More --> Business details   /more/business   GET /business   name, phone, address, UPI id, warranty terms (owner and staff can read)

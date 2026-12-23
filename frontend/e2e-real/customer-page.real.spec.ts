@@ -81,7 +81,7 @@ test('stopping WhatsApp skips a reminder that was waiting, and allowing it again
 
   await page.goto(`/customers/${customer.id}`)
   await main(page).getByRole('button', { name: 'Stop WhatsApp messages' }).click()
-  await expect(main(page).getByRole('status')).toContainText('Anything waiting for them was skipped')
+  await expect(main(page).getByRole('status').filter({ hasText: 'Anything waiting for them was skipped' })).toBeVisible() // (other parts of the page show their own "Loading…" status while they load)
   expect((await api(page, 'GET', `/customers/${customer.id}`)).json.whatsapp_opt_out).toBe(true)
   expect((await reminderFor()).status).toBe('skipped') // the server skipped it
 

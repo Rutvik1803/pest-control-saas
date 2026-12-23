@@ -103,6 +103,20 @@ export const SAMPLE_TEAM: FakeMember[] = [
 export type FakeBusiness = { name: string; phone: string | null; address: string | null; upi_id: string | null; warranty_terms: string | null }
 export const SAMPLE_BUSINESS: FakeBusiness = { name: 'Shah Pest Control', phone: '9876543210', address: '12 Shyamal Society, Satellite', upi_id: 'shahpest@okaxis', warranty_terms: 'The warranty covers the treated area only.' }
 
+export type FakeAudit = { id: number; created_at: string; action: string; entity: string | null; entity_id: number | null; detail: Record<string, unknown>; ip: string | null; user: { id: number; name: string } | null }
+/** `n` entries, newest first, one every ten minutes; the kind of entry cycles so filters have something to find. */
+export function auditEntries(n: number): FakeAudit[] {
+  const kinds: [string, string | null, Record<string, unknown>][] = [
+    ['login_success', null, {}], ['invoice_paid', 'invoice', { method: 'upi' }], ['job_completed', 'job', {}], ['login_failed', null, {}],
+    ['technician_pay_changed', 'user', { from: '500.00', to: '600.00' }], ['customer_created', 'customer', {}],
+  ]
+  return Array.from({ length: n }, (_, i) => {
+    const [action, entity, detail] = kinds[i % kinds.length]!
+    const id = n - i
+    return { id, created_at: new Date(Date.parse('2026-12-22T12:00:00Z') - i * 600_000).toISOString(), action, entity, entity_id: entity ? 10 + (i % 7) : null, detail, ip: i % 3 === 0 ? '203.0.113.7' : null, user: i % 2 === 0 ? { id: 1, name: 'Asha Patel' } : { id: 3, name: 'Imran Khan' } }
+  })
+}
+
 export const SAMPLE_WARRANTIES: FakeWarranty[] = [
   { customer: { id: 2, name: 'Mehul Shah', phone: '9876500002', area: 'Satellite', address: null }, job_id: 11, completed_at: '2026-01-10', service_name: 'Cockroach - drilling', area_sqft: '1200.00', warranty_months: 24, warranty_ends_on: '2028-01-10', days_left: 385, status: 'active' },
   { customer: { id: 2, name: 'Mehul Shah', phone: '9876500002', area: 'Satellite', address: null }, job_id: 12, completed_at: '2025-06-01', service_name: 'Termite - drilling', area_sqft: '900.00', warranty_months: 12, warranty_ends_on: '2027-01-05', days_left: 15, status: 'expiring' },
@@ -122,6 +136,7 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   warrantyQueries: string[]; warrantiesDelayMs: number
+  audit: FakeAudit[]; auditQueries: string[]; auditStatus: number; auditDelayMs: number; exports: number[]; erasures: number[]; exportStatus: number; eraseStatus: number
   business: FakeBusiness; businessPatches: Record<string, unknown>[]; businessStatus: number; businessDelayMs: number
   team: FakeMember[]; teamStatus: number; teamDelayMs: number; teamActions: string[]; teamPosts: Record<string, unknown>[]; teamPasswords: string[]
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
@@ -140,7 +155,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, warrantyQueries: [], warrantiesDelayMs: 0, business: { ...SAMPLE_BUSINESS }, businessPatches: [], businessStatus: 200, businessDelayMs: 0, team: SAMPLE_TEAM.map((m) => ({ ...m })), teamStatus: 200, teamDelayMs: 0, teamActions: [], teamPosts: [], teamPasswords: [], jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminderSettings: { ...DEFAULT_REMINDER_SETTINGS }, settingsPatches: [], reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, warrantyQueries: [], warrantiesDelayMs: 0, audit: auditEntries(8), auditQueries: [], auditStatus: 200, auditDelayMs: 0, exports: [], erasures: [], exportStatus: 200, eraseStatus: 200, business: { ...SAMPLE_BUSINESS }, businessPatches: [], businessStatus: 200, businessDelayMs: 0, team: SAMPLE_TEAM.map((m) => ({ ...m })), teamStatus: 200, teamDelayMs: 0, teamActions: [], teamPosts: [], teamPasswords: [], jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminderSettings: { ...DEFAULT_REMINDER_SETTINGS }, settingsPatches: [], reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -402,6 +417,43 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
         if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
         return route.fulfill({ json: [{ id: 3, name: 'Imran Khan' }, { id: 5, name: 'Zubin Mistry' }] }) // names only: the real list has no pay either
+      }
+      if (path === '/api/audit') {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Only the owner can read the audit log.' } })
+        session.auditQueries.push(new URL(route.request().url()).searchParams.toString())
+        if (session.auditDelayMs) await new Promise((r) => setTimeout(r, session.auditDelayMs))
+        if (session.auditStatus !== 200) return route.fulfill({ status: session.auditStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        const q = new URL(route.request().url()).searchParams
+        const [action, userId, from, to] = ['action', 'user_id', 'date_from', 'date_to'].map((k) => q.get(k))
+        const rows = session.audit
+          .filter((a) => !action || a.action === action)
+          .filter((a) => !userId || a.user?.id === Number(userId))
+          .filter((a) => !from || a.created_at.slice(0, 10) >= from)
+          .filter((a) => !to || a.created_at.slice(0, 10) <= to)
+          .sort((a, b) => b.id - a.id)
+        const limit = Number(q.get('limit') ?? 50)
+        const offset = Number(q.get('offset') ?? 0)
+        return route.fulfill({ json: rows.slice(offset, offset + limit) })
+      }
+      const privacyPath = /^\/api\/customers\/(\d+)\/(export|erase)$/.exec(path)
+      if (privacyPath) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Only the business owner.' } })
+        const target = session.customers.find((c) => String(c.id) === privacyPath[1])
+        if (!target) return route.fulfill({ status: 404, json: { detail: 'Customer not found.' } })
+        if (privacyPath[2] === 'export') {
+          session.exports.push(target.id)
+          if (session.exportStatus !== 200) return route.fulfill({ status: session.exportStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+          return route.fulfill({ json: { exported_at: '2026-12-22T10:00:00+05:30', customer: { ...target, anonymized_at: null }, jobs: [], invoices: [], reminders: [], photos: [] } })
+        }
+        const body = route.request().postDataJSON() as { confirm?: string }
+        if (body.confirm !== 'ERASE') return route.fulfill({ status: 422, json: { detail: [{ loc: ['body', 'confirm'], msg: "Input should be 'ERASE'", type: 'literal_error' }] } })
+        if (session.eraseStatus !== 200) return route.fulfill({ status: session.eraseStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        if (/^Erased customer #\d+$/.test(target.name)) return route.fulfill({ status: 409, json: { detail: 'This customer has already been erased.' } })
+        session.erasures.push(target.id)
+        Object.assign(target, { name: `Erased customer #${target.id}`, phone: '', address: null, area: null, notes: null, whatsapp_opt_out: true })
+        return route.fulfill({ json: { customer_id: target.id, jobs_cleared: 2, photos_deleted: 1 } })
       }
       if (path === '/api/business') {
         if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { count, formatLongDate, formatMomentDate, formatRupees, formatShortDate, formatWeekdayDate, warrantyTimeLeft } from './format'
+import { count, formatDateTime, formatLongDate, formatMomentDate, formatRupees, formatShortDate, formatWeekdayDate, warrantyTimeLeft } from './format'
 
 describe('rupees', () => {
   it.each([
@@ -99,5 +99,15 @@ describe('formatMomentDate', () => {
   it('shows what it was given, not "Invalid Date", when the text is not a moment', () => {
     expect(formatMomentDate('not a date')).toBe('not a date')
     expect(formatMomentDate('')).toBe('')
+  })
+})
+
+describe('formatDateTime', () => {
+  it('shows the date and the time of day, in words', () => {
+    expect(formatDateTime('2026-12-22T10:15:00Z')).toMatch(/^2[23] Dec 2026, \d{1,2}:\d{2}\s?(am|pm)$/i)
+  })
+  it('shows what it was given when it is not a moment, never "Invalid Date"', () => {
+    expect(formatDateTime('not a date')).toBe('not a date')
+    expect(formatDateTime('')).toBe('')
   })
 })

@@ -12,6 +12,7 @@ const LINKS: { to: string; label: string; hint: string; ownerOnly?: boolean }[] 
   { to: '/prices', label: 'Price list', hint: 'What you charge per square foot' },
   { to: '/more/business', label: 'Business details', hint: 'Name, phone, address, UPI id and warranty terms printed on bills' },
   { to: '/more/team', label: 'Team', hint: 'Add people, pay per job, reset a password, switch access off', ownerOnly: true },
+  { to: '/more/activity', label: 'Activity log', hint: 'Who did what, and when: sign-ins, payments, changes', ownerOnly: true },
   { to: '/account', label: 'Account', hint: 'Your details, change password, sign out' },
 ]
 

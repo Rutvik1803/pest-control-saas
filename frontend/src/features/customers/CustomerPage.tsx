@@ -4,13 +4,16 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
 import { ApiError } from '@/api/client'
 import { Button } from '@/components/ui/button'
+import { useSession } from '@/features/auth/sessionContext'
+import { count } from '@/lib/format'
 import { telHref } from '@/lib/phone'
 import { usePageTitle } from '@/lib/usePageTitle'
 
-import { parseCustomerId, type Customer } from './api'
+import { parseCustomerId, type Customer, type Erasure } from './api'
 import { CustomerNotFound } from './CustomerNotFound'
 import { ERASED_MESSAGE, isErased } from './erased'
 import { VisitsSection, WarrantiesSection } from './CustomerHistory'
+import { PrivacySection } from './PrivacySection'
 import { useCustomer } from './useCustomer'
 import { WhatsAppControl } from './WhatsAppControl'
 
@@ -57,6 +60,10 @@ export function CustomerPage() {
   const query = useCustomer(id)
   const customer = query.data
   const erased = customer ? isErased(customer) : false
+  const { state } = useSession()
+  const isOwner = state.status === 'signedIn' && state.user.role === 'owner'
+  // Kept here, not in the section: once the customer is erased the section goes away, and the notice must stay.
+  const [erasure, setErasure] = useState<Erasure | null>(null)
   usePageTitle(customer?.name ?? 'Customer')
 
   // "Saved" arrives once, from the edit page. Keep it on screen, then clear it from the history entry.
@@ -124,6 +131,12 @@ export function CustomerPage() {
         </p>
       ) : null}
 
+      {erasure ? (
+        <p role="status" className="mb-4 rounded-lg bg-success-soft p-3 text-base font-medium text-success">
+          Erased for good. {count(erasure.jobs_cleared, 'job')} cleared, {count(erasure.photos_deleted, 'photo')} deleted.
+        </p>
+      ) : null}
+
       {saved ? (
         <p role="status" className="mb-4 rounded-lg bg-success-soft p-3 text-base font-medium text-success">
           Saved.
@@ -135,6 +148,7 @@ export function CustomerPage() {
         {erased ? null : <WhatsAppControl customer={customer} />}
         <WarrantiesSection customerId={customer.id} />
         <VisitsSection customerId={customer.id} />
+        {isOwner && !erased ? <PrivacySection customer={customer} onErased={setErasure} /> : null}
       </div>
     </>
   )

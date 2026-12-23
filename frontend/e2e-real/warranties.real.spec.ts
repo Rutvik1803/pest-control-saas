@@ -21,6 +21,8 @@ async function house(page: Page, browser: import('@playwright/test').Browser, ta
   const today: string = (await api(page, 'GET', '/overview')).json.today
   const job = await made(api(page, 'POST', '/jobs', { customer_id: customer.id, lines: [{ service_id: cockroach.id, area_sqft: '400' }, { service_id: termite.id, area_sqft: '250.5' }], technician_id: technician.id, scheduled_date: today }), 201)
   await completeAsTechnician(browser, job.id)
+  // Give the job its pay, so this test does not leave a finished job "with no pay set" in the shared business (the payouts tests count those).
+  await made(api(page, 'PATCH', `/payouts/jobs/${job.id}`, { technician_cut: '100.00' }), 200)
   return { customer, phone, job }
 }
 

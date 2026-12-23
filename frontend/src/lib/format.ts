@@ -68,3 +68,15 @@ export function formatMomentDate(moment: string): string {
   if (Number.isNaN(parsed.getTime())) return moment
   return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+/**
+ * A moment with its time, as the viewer's own device shows it: "22 Dec 2026, 3:45 pm". For the activity log, where the time of
+ * day matters. Only for showing: nothing is decided from it.
+ */
+export function formatDateTime(moment: string): string {
+  const parsed = new Date(moment)
+  if (Number.isNaN(parsed.getTime())) return moment
+  const date = parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  const time = parsed.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
+  return `${date}, ${time}`
+}

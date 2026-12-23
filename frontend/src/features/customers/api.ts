@@ -25,6 +25,8 @@ export function createCustomer(values: NewCustomer): Promise<Customer> {
 export type CustomerPatch = components['schemas']['CustomerUpdate']
 export type Warranty = components['schemas']['WarrantyOut']
 export type JobSummary = components['schemas']['JobSummary']
+export type CustomerExport = components['schemas']['ExportOut']
+export type Erasure = components['schemas']['ErasureOut']
 
 /** A customer id from the address bar: a plain positive whole number, or null. Anything else never reaches the server. */
 export const parseCustomerId = parseId
@@ -46,4 +48,14 @@ export function listWarranties(customerId: number, signal?: AbortSignal): Promis
 /** This customer's jobs (quotes, scheduled, done, cancelled). */
 export function listCustomerJobs(customerId: number, signal?: AbortSignal): Promise<JobSummary[]> {
   return unwrap(client.GET('/jobs', { params: { query: { customer_id: customerId, limit: 100 } }, signal }))
+}
+
+/** Everything held about one customer (owner only), to give them a copy of their data. It holds personal details: use it, do not keep it. */
+export function exportCustomer(id: number): Promise<CustomerExport> {
+  return unwrap(client.GET('/customers/{customer_id}/export', { params: { path: { customer_id: id } } }))
+}
+
+/** Replaces their personal details and deletes their photos, for good (owner only). Jobs and bills stay. The words ERASE must be sent. */
+export function eraseCustomer(id: number): Promise<Erasure> {
+  return unwrap(client.POST('/customers/{customer_id}/erase', { params: { path: { customer_id: id } }, body: { confirm: 'ERASE' } }))
 }

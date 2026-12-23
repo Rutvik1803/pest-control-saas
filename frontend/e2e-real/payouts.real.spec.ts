@@ -44,7 +44,7 @@ test('paying a technician through the screen: the exact total, a numbered receip
   await page.goto('/money/payouts')
   const card = main(page).getByRole('listitem').filter({ hasText: 'Paid so far' }).filter({ hasText: me.name })
   await expect(card).toContainText(`owed for ${after.unpaid_jobs} finished job`)
-  await expect(card).toContainText('has no pay set')
+  await expect(card).toContainText(/jobs? (has|have) no pay set/) // one or several: other tests in this shared business leave jobs with no pay too
 
   // Pay two of the three (the one with no pay set is corrected first through the screen).
   await card.getByRole('link', { name: me.name }).click()
