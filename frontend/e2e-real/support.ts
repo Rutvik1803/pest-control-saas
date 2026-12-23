@@ -62,3 +62,15 @@ export async function completeAsTechnician(browser: import('@playwright/test').B
 /** "2028-01-10" the way the screen writes it: "10 Jan 2028". */
 export const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 export const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+
+/** Signs in with any phone and password (for a person the test has just added), in the page given. */
+export async function signInWith(page: Page, phone: string, password: string): Promise<number> {
+  await page.goto('/login')
+  await page.getByLabel('Phone number').fill(phone)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  const answered = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'))
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  const status = (await answered).status()
+  if (status === 200) await page.waitForURL((url) => url.pathname !== '/login')
+  return status
+}

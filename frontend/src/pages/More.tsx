@@ -2,23 +2,27 @@ import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
+import { useSignedInUser } from '@/features/auth/sessionContext'
 import { usePageTitle } from '@/lib/usePageTitle'
 
-const LINKS = [
+const LINKS: { to: string; label: string; hint: string; ownerOnly?: boolean }[] = [
   { to: '/more/reminders', label: 'WhatsApp reminders', hint: 'Messages to send today, each opens WhatsApp ready to send' },
   { to: '/more/warranties', label: 'Warranty lookup', hint: 'Is this house under warranty? Search by name or phone' },
   { to: '/quote', label: 'Quote calculator', hint: 'Type the square feet, see the price' },
   { to: '/prices', label: 'Price list', hint: 'What you charge per square foot' },
+  { to: '/more/team', label: 'Team', hint: 'Add people, pay per job, reset a password, switch access off', ownerOnly: true },
   { to: '/account', label: 'Account', hint: 'Your details, change password, sign out' },
 ]
 
 export function More() {
   usePageTitle('More')
+  const { role } = useSignedInUser()
+  const links = LINKS.filter((link) => !link.ownerOnly || role === 'owner')
   return (
     <>
       <PageHeader title="More" />
       <ul className="flex max-w-xl flex-col gap-2">
-        {LINKS.map((link) => (
+        {links.map((link) => (
           <li key={link.to}>
             <Link to={link.to} className="flex min-h-14 items-center justify-between gap-3 rounded-xl border p-4 hover:bg-accent">
               <span>
@@ -30,7 +34,7 @@ export function More() {
           </li>
         ))}
       </ul>
-      <p className="mt-6 text-muted-foreground">Team and business settings arrive in later steps.</p>
+      <p className="mt-6 text-muted-foreground">Business settings arrive in a later step.</p>
     </>
   )
 }

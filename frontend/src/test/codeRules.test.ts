@@ -57,6 +57,10 @@ describe('code rules', () => {
     expect(offenders(appCode, /\bconsole\.(log|debug|info|warn|error)\b/)).toEqual([])
   })
 
+  it('nothing secret is made with Math.random (passwords use the browser\'s secure random numbers)', () => {
+    expect(offenders(appCode, /\bMath\.random\b/)).toEqual([])
+  })
+
   it('a test hook never returns a value (Vitest would run it as cleanup: see problems-and-fixes 37 and 41)', () => {
     // `beforeEach(() => something())` returns something(); it must be `beforeEach(() => { something() })`.
     expect(offenders(tests, /\b(beforeEach|afterEach|beforeAll|afterAll)\(\s*(async\s*)?\(\)\s*=>\s*[^{\s]/)).toEqual([])

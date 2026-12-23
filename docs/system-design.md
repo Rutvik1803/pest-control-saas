@@ -351,6 +351,17 @@ Quote calculator:  choose service + area (1 to 20 lines) --(400 ms pause, cancel
 ```
 The same server maths prices a job when it is created, so a quote and the job made from it cannot disagree. A rate change affects only quotes made from then on. Owner and staff can quote; only the owner changes prices or sees technician pay; technicians see none of it.
 
+### Frontend: the team (owner only) ✅
+```
+More --> Team (owner only)   /more/team            GET /users     "Can sign in" (role, phone, technician's pay per job) | "Access switched off"
+   [Add a person]            /more/team/new        POST /users    name, phone, Office staff | Technician (+ pay per job), first password ["Suggest a password"]
+   one person                /more/team/:id        (found in the same GET /users list)
+        Pay per job (technicians)   PATCH /users/:id/pay            applies to jobs given from now on; jobs already made keep theirs
+        Password (staff, technicians) POST /users/:id/reset-password  asks first; signs them out everywhere; clears the field after
+        Access                       POST /users/:id/deactivate | /reactivate   asks first to switch off; you and owners cannot be switched off
+```
+Owner only: the screens are inside the owner-only part of the router, the More page shows the link to owners only, and the server answers 403 to staff and technicians and 404 for another business's people. Passwords are never kept: they live only in the box, are cleared after a successful reset, and are never in the address, the history or the list the server sends. "Suggest a password" makes three groups of four letters and digits that cannot be mistaken for each other (no 0/o, 1/l/i), using the browser's secure random numbers. After a change the team list, the "who does this job" choosers, the quote calculator and the payouts are refreshed.
+
 ### Frontend: warranty lookup ✅
 ```
 Home "N warranties ending soon" --> /more/warranties?view=ending      More --> Warranty lookup --> /more/warranties

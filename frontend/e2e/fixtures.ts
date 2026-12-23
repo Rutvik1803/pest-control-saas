@@ -92,6 +92,14 @@ export const SAMPLE_CUSTOMERS: FakeCustomer[] = [
   customer(3, { name: 'Ravi Desai', phone: '+919876500003', area: 'Navrangpura', whatsapp_opt_out: true }),
 ]
 
+export type FakeMember = { id: number; name: string; phone: string; role: Role; is_active: boolean; job_cut: string; created_at: string }
+export const SAMPLE_TEAM: FakeMember[] = [
+  { id: 1, name: 'Asha Patel', phone: '9000000001', role: 'owner', is_active: true, job_cut: '0.00', created_at: '2026-01-05T04:00:00Z' },
+  { id: 3, name: 'Imran Khan', phone: '9000000003', role: 'technician', is_active: true, job_cut: '500.00', created_at: '2026-02-10T04:00:00Z' },
+  { id: 2, name: 'Ravi Shah', phone: '9000000002', role: 'staff', is_active: true, job_cut: '0.00', created_at: '2026-03-01T04:00:00Z' },
+  { id: 5, name: 'Zubin Mistry', phone: '9000000005', role: 'technician', is_active: false, job_cut: '450.00', created_at: '2026-04-01T04:00:00Z' },
+]
+
 export const SAMPLE_WARRANTIES: FakeWarranty[] = [
   { customer: { id: 2, name: 'Mehul Shah', phone: '9876500002', area: 'Satellite', address: null }, job_id: 11, completed_at: '2026-01-10', service_name: 'Cockroach - drilling', area_sqft: '1200.00', warranty_months: 24, warranty_ends_on: '2028-01-10', days_left: 385, status: 'active' },
   { customer: { id: 2, name: 'Mehul Shah', phone: '9876500002', area: 'Satellite', address: null }, job_id: 12, completed_at: '2025-06-01', service_name: 'Termite - drilling', area_sqft: '900.00', warranty_months: 12, warranty_ends_on: '2027-01-05', days_left: 15, status: 'expiring' },
@@ -111,6 +119,7 @@ export type FakeSession = {
   jobPosts: Record<string, unknown>[]; jobsStatus: number; jobDetails: Map<number, unknown>
   jobPatches: Record<string, unknown>[]; jobActions: string[]; jobListQueries: string[]; jobsDelayMs: number; jobActionsStatus: number
   warrantyQueries: string[]; warrantiesDelayMs: number
+  team: FakeMember[]; teamStatus: number; teamDelayMs: number; teamActions: string[]; teamPosts: Record<string, unknown>[]; teamPasswords: string[]
   myJobs: FakeMyJob[]; myJobsStatus: number; myJobsDelayMs: number; myJobsCalls: number
   reminderSettings: FakeReminderSettings; settingsPatches: Record<string, unknown>[]; reminders: FakeReminder[]; reminderActions: string[]; remindersStatus: number; remindersDelayMs: number
   payTechs: { id: number; name: string; is_active: boolean }[]; payJobs: FakePayJob[]; payouts: FakePayout[]; payoutActions: string[]; payoutsStatus: number; payoutsDelayMs: number
@@ -127,7 +136,7 @@ export type FakeSession = {
 export const test = base.extend<{ role: Role | null; session: FakeSession; requests: string[] }>({
   role: ['owner', { option: true }],
   session: async ({ role }, use) => {
-    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, warrantyQueries: [], warrantiesDelayMs: 0, jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminderSettings: { ...DEFAULT_REMINDER_SETTINGS }, settingsPatches: [], reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
+    await use({ user: role ? USERS[role] : null, overview: { ...SAMPLE_OVERVIEW }, overviewStatus: 200, overviewDelayMs: 0, customers: SAMPLE_CUSTOMERS.map((c) => ({ ...c })), customersStatus: 200, customerSearches: [], customerPosts: [], customerPatches: [], warranties: SAMPLE_WARRANTIES.map((w) => ({ ...w })), jobs: SAMPLE_JOBS.map((j) => ({ ...j })), historyStatus: 200, services: SAMPLE_SERVICES.map((v) => ({ ...v })), servicePosts: [], servicePatches: [], quoteRequests: [], servicesStatus: 200, quoteStatus: 200, quoteDelayMs: 0, customersDelayMs: 0, jobPosts: [], jobsStatus: 200, jobDetails: new Map(), jobPatches: [], jobActions: [], jobListQueries: [], jobsDelayMs: 0, warrantyQueries: [], warrantiesDelayMs: 0, team: SAMPLE_TEAM.map((m) => ({ ...m })), teamStatus: 200, teamDelayMs: 0, teamActions: [], teamPosts: [], teamPasswords: [], jobActionsStatus: 200, myJobs: [], myJobsStatus: 200, myJobsDelayMs: 0, myJobsCalls: 0, reminderSettings: { ...DEFAULT_REMINDER_SETTINGS }, settingsPatches: [], reminders: [], reminderActions: [], remindersStatus: 200, remindersDelayMs: 0, payTechs: [{ id: 3, name: 'Imran Khan', is_active: true }, { id: 5, name: 'Zubin Mistry', is_active: true }], payJobs: [], payouts: [], payoutActions: [], payoutsStatus: 200, payoutsDelayMs: 0, receiptsOpened: [], invoices: [], billSearches: [], invoiceActions: [], invoicesDelayMs: 0, invoicesStatus: 200, billsOpened: [], myPhotos: [], reportsOpened: [], photoDeletes: [], photoDeleteDelayMs: 0, myUploads: [], myCompletes: [], myActionStatus: 200, myUploadDelayMs: 0, myUploadFailures: 0 })
   },
   requests: [async ({ page, session }, use) => {
     const seen: string[] = []
@@ -390,6 +399,63 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
         if (session.user.role === 'technician') return route.fulfill({ status: 403, json: { detail: 'Forbidden.' } })
         return route.fulfill({ json: [{ id: 3, name: 'Imran Khan' }, { id: 5, name: 'Zubin Mistry' }] }) // names only: the real list has no pay either
       }
+      const teamPath = /^\/api\/users(?:\/(\d+)\/(deactivate|reactivate|pay|reset-password))?$/.exec(path)
+      if (teamPath) {
+        if (!session.user) return route.fulfill({ status: 401, json: { detail: 'Not authenticated.' } })
+        if (session.user.role !== 'owner') return route.fulfill({ status: 403, json: { detail: 'Only the business owner can manage the team.' } })
+        if (session.teamDelayMs) await new Promise((r) => setTimeout(r, session.teamDelayMs))
+        if (session.teamStatus !== 200) return route.fulfill({ status: session.teamStatus, json: { detail: 'internal secret: pg_hba.conf' } })
+        // The same list as the real server (backend/app/security.py), so the fake refuses exactly what the real one refuses.
+        const COMMON = ['password12', 'password123', 'password1234', 'passw0rd123', '1234567890', '12345678901', '0123456789', 'qwertyuiop', 'qwerty12345', 'asdfghjkl1', 'iloveyou123', 'welcome123', 'admin12345', 'letmein1234', 'abcdefghij', 'abcd123456', 'changeme123', 'pestcontrol', 'pestcontrol1', 'pestcontrol123']
+        const problem = (password: string, phone: string) => {
+          if (new Set(password).size < 4) return 'That password is too simple. Mix more different characters.'
+          if (COMMON.includes(password.toLowerCase())) return 'That password is too common. Choose something harder to guess.'
+          const digits = phone.replace(/\D/g, '')
+          if (digits.length >= 7 && password.replace(/\D/g, '').includes(digits)) return 'The password must not contain your phone number.'
+          return null
+        }
+        const bad = (field: string, msg: string) => route.fulfill({ status: 422, json: { detail: [{ loc: ['body', field], msg, type: 'value_error' }] } })
+        if (!teamPath[1]) {
+          if (route.request().method() === 'GET') return route.fulfill({ json: [...session.team].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id) })
+          const body = route.request().postDataJSON() as { name: string; phone: string; password: string; role: string; job_cut: string }
+          session.teamPosts.push({ ...body, password: '(hidden)' }) // the test log never keeps a password
+          if (!body.name.trim()) return bad('name', 'Value error, Name cannot be blank.')
+          if (body.password.length < 10) return bad('password', 'String should have at least 10 characters')
+          if (!['staff', 'technician'].includes(body.role)) return bad('role', "Input should be 'staff' or 'technician'")
+          if (body.role !== 'technician' && Number(body.job_cut) !== 0) return bad('job_cut', 'Value error, Only technicians have a per-job pay.')
+          if (!/^\d+\.\d{2}$/.test(body.job_cut) || Number(body.job_cut) > 1_000_000) return bad('job_cut', 'Input should be a valid decimal')
+          const issue = problem(body.password, body.phone)
+          if (issue) return route.fulfill({ status: 422, json: { detail: issue } })
+          if (session.team.some((m) => m.phone === body.phone)) return route.fulfill({ status: 409, json: { detail: 'A user with this phone number already exists.' } })
+          const made: FakeMember = { id: 100 + session.team.length, name: body.name, phone: body.phone, role: body.role as Role, is_active: true, job_cut: body.job_cut, created_at: '2026-12-22T04:00:00Z' }
+          session.team.push(made)
+          return route.fulfill({ status: 201, json: made })
+        }
+        const target = session.team.find((m) => String(m.id) === teamPath[1])
+        if (!target) return route.fulfill({ status: 404, json: { detail: 'Team member not found.' } })
+        const action = teamPath[2]!
+        const body = (route.request().postDataJSON() ?? {}) as { job_cut?: string; new_password?: string }
+        session.teamActions.push(`${action} ${target.id}${action === 'pay' ? ` ${body.job_cut}` : ''}`)
+        if (action === 'deactivate') {
+          if (target.id === session.user.id || target.role === 'owner') return route.fulfill({ status: 400, json: { detail: 'You cannot deactivate yourself or an owner.' } })
+          target.is_active = false
+        } else if (action === 'reactivate') {
+          target.is_active = true
+        } else if (action === 'pay') {
+          if (target.role !== 'technician') return route.fulfill({ status: 400, json: { detail: 'Only technicians have a per-job pay.' } })
+          if (!/^\d+\.\d{2}$/.test(body.job_cut ?? '') || Number(body.job_cut) > 1_000_000) return bad('job_cut', 'Input should be a valid decimal')
+          target.job_cut = body.job_cut as string
+        } else {
+          if (target.role === 'owner') return route.fulfill({ status: 400, json: { detail: 'An owner changes their own password.' } })
+          const password = body.new_password ?? ''
+          if (password.length < 10) return bad('new_password', 'String should have at least 10 characters')
+          const issue = problem(password, target.phone)
+          if (issue) return route.fulfill({ status: 422, json: { detail: issue } })
+          session.teamPasswords.push(`${target.id}:${password.length}`) // only the length is kept
+          return route.fulfill({ json: { status: 'password reset' } })
+        }
+        return route.fulfill({ json: target })
+      }
       const priceLines = (lines: { service_id: number; area_sqft: string }[]) => {
         let total = 0n
         const out = []
@@ -608,6 +674,7 @@ export const test = base.extend<{ role: Role | null; session: FakeSession; reque
           session.warrantyQueries.push(params.toString())
           if (session.warrantiesDelayMs) await new Promise((r) => setTimeout(r, session.warrantiesDelayMs))
           const q = (params.get('q') ?? '').trim()
+          // eslint-disable-next-line no-control-regex
           if (q.length > 100 || /[\u0000-\u001f]/.test(q)) return route.fulfill({ status: 422, json: { detail: 'Invalid search.' } })
           const status = params.get('status') ?? 'all'
           const lower = q.toLowerCase()

@@ -28,6 +28,9 @@ import { SettingsPage } from '@/features/reminders/SettingsPage'
 import { TodayPage } from '@/features/today/TodayPage'
 import { VisitPage } from '@/features/today/VisitPage'
 import { WarrantyLookupPage } from '@/features/warranties/WarrantyLookupPage'
+import { MemberPage } from '@/features/team/MemberPage'
+import { NewMemberPage } from '@/features/team/NewMemberPage'
+import { TeamPage } from '@/features/team/TeamPage'
 import { More } from '@/pages/More'
 import { Placeholder } from '@/pages/Placeholder'
 
@@ -64,6 +67,9 @@ export default function App() {
               <Route path="money/payouts" element={<PayoutsPage />} />
               <Route path="money/payouts/technicians/:id" element={<TechnicianPayPage />} />
               <Route path="money/payouts/:id" element={<ReceiptPage />} />
+              <Route path="more/team" element={<TeamPage />} />
+              <Route path="more/team/new" element={<NewMemberPage />} />
+              <Route path="more/team/:id" element={<MemberPage />} />
               <Route path="prices/new" element={<NewServicePage />} />
               <Route path="prices/:id/edit" element={<EditServicePage />} />
             </Route>
