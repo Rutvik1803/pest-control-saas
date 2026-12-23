@@ -96,10 +96,10 @@ test.describe('reminder wording and timing', () => {
   })
 
   test('two very quick presses save once', async ({ page, session }) => {
-    session.remindersDelayMs = 500
+    session.remindersDelayMs = 2000
     await page.goto('/more/reminders/settings')
     await expect(confirmationBox(page)).toBeVisible()
-    session.remindersDelayMs = 500
+    session.remindersDelayMs = 2000
     await main(page).getByLabel('Days after the visit').fill('5')
     await save(page).dblclick()
     await expect(main(page).getByText(/^Saved\./)).toBeVisible()
@@ -127,7 +127,7 @@ test.describe('reminder wording and timing', () => {
   })
 
   test('fits the screen, has big tap targets and passes the accessibility scan, loading, filled and with an error', async ({ page, session }) => {
-    session.remindersDelayMs = 500
+    session.remindersDelayMs = 2000
     await page.goto('/more/reminders/settings')
     await expect(main(page).getByText('Loading…')).toBeVisible()
     expect(await scan(page)).toEqual([])

@@ -56,7 +56,7 @@ test.describe('when the customer replied', () => {
   })
 
   test('two very quick presses stop the messages once', async ({ page, session }) => {
-    session.remindersDelayMs = 500
+    session.remindersDelayMs = 2000
     await page.goto('/more/reminders')
     await cards(page).filter({ hasText: 'Customer 1' }).getByRole('button', { name: 'The customer said STOP' }).click()
     await main(page).getByRole('button', { name: 'Yes, stop the messages' }).dblclick()

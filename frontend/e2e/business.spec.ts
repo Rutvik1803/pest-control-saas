@@ -125,7 +125,7 @@ test.describe('business details', () => {
       )
       for (const b of boxes) expect(b.h, JSON.stringify(b)).toBeGreaterThanOrEqual(44)
     }
-    session.businessDelayMs = 400
+    session.businessDelayMs = 2000
     await page.goto('/more/business')
     await expect(main(page).getByText('Loading…')).toBeVisible()
     expect(await scan(page)).toEqual([])

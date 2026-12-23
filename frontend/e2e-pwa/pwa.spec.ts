@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { Page } from '@playwright/test'
@@ -70,6 +70,37 @@ test.describe('installable', () => {
   })
 })
 
+test.describe('the app is in pieces', () => {
+  const assets = join(import.meta.dirname, '..', 'dist', 'assets')
+
+  test('the start-up file is small, and the libraries are in their own file (so an update downloads only what changed)', async () => {
+    const html = readFileSync(join(import.meta.dirname, '..', 'dist', 'index.html'), 'utf8')
+    const entry = /<script[^>]+src="\/assets\/(index-[^"]+\.js)"/.exec(html)![1]!
+    expect(statSync(join(assets, entry)).size, 'the start-up file').toBeLessThan(120 * 1024)
+    const vendor = readdirSync(assets).filter((f) => /^vendor-.*\.js$/.test(f))
+    expect(vendor).toHaveLength(1)
+    expect(statSync(join(assets, vendor[0]!)).size).toBeGreaterThan(200 * 1024) // React and the other libraries
+    const screens = readdirSync(assets).filter((f) => /^(TeamPage|ActivityPage|BusinessPage|QuotePage|CustomerPage|JobPage)-.*\.js$/.test(f))
+    expect(screens.length).toBe(6) // each of these screens is its own piece
+  })
+
+  test('every piece is saved on the phone at install, so a screen never opened before still opens with no signal', async ({ page, context }) => {
+    await page.goto('/')
+    await controlled(page)
+    const kept = (await cachedPaths(page)).map((k) => k.split(' ')[1]!)
+    const built = readdirSync(assets).filter((f) => /\.(js|css)$/.test(f)).map((f) => `/assets/${f}`)
+    expect(built.length).toBeGreaterThan(30)
+    for (const file of built) expect(kept, file).toContain(file)
+    // A screen not opened so far in this session: the signal goes, then it is opened.
+    await context.setOffline(true)
+    await page.goto('/more/team')
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Team' })).toBeVisible()
+    await expect(main(page).getByRole('alert')).toHaveCount(0) // no "could not be loaded"
+    await page.goto('/more/activity')
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Activity log' })).toBeVisible()
+  })
+})
+
 test.describe('the service worker', () => {
   test('installs, takes over, and keeps the page and the built files, nothing else', async ({ page }) => {
     await page.goto('/')
@@ -91,7 +122,7 @@ test.describe('the service worker', () => {
       await expect(main(page)).toBeVisible()
     }
     const kept = await cachedPaths(page)
-    for (const entry of kept) expect(entry, entry).not.toContain('/api')
+    for (const entry of kept) expect(entry, entry).not.toMatch(/ \/api(\/|$)/) // (a built file may be NAMED api-abc.js: it is the path that must not be /api)
     for (const entry of kept) expect(entry, entry).toMatch(/\/(index\.html|assets\/[^/]+)$/)
     const everything = await page.evaluate(async () => {
       let text = ''

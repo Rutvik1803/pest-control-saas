@@ -17,6 +17,13 @@ describe('PageHeader', () => {
     expect(screen.getByRole('button', { name: 'Add job' })).toBeInTheDocument()
   })
 
+  it('lets the action\'s words wrap, so very large text cannot push the page sideways', () => {
+    render(<PageHeader title="Customers" action={<a href="/new">Add customer</a>} />)
+    const wrapper = screen.getByRole('link', { name: 'Add customer' }).parentElement!
+    expect(wrapper.className).toContain('max-w-full')
+    expect(wrapper.className).toContain('[&>*]:whitespace-normal')
+  })
+
   it('treats a title that looks like markup as plain text', () => {
     render(<PageHeader title={'<img src=x onerror=alert(1)>'} />)
     expect(screen.getByRole('heading')).toHaveTextContent('<img src=x onerror=alert(1)>')

@@ -143,7 +143,7 @@ test.describe('warranty lookup', () => {
     session.warranties = []
     await page.goto('/more/warranties')
     await expect(main(page)).toContainText('No warranties yet')
-    session.warrantiesDelayMs = 700
+    session.warrantiesDelayMs = 2000
     await chip(page, 'Ended').click()
     await expect(main(page).getByText('Loading…')).toBeVisible()
     await expect(main(page)).not.toContainText('No warranty has ended yet')
@@ -183,7 +183,7 @@ test.describe('warranty lookup', () => {
   })
 
   test('fits the screen, has big tap targets and passes the accessibility scan: loading, every view, a search with no match', async ({ page, session }) => {
-    session.warrantiesDelayMs = 500
+    session.warrantiesDelayMs = 2000
     await page.goto('/more/warranties')
     await expect(main(page).getByText('Loading…')).toBeVisible()
     expect(await scan(page)).toEqual([])

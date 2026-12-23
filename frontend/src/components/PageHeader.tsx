@@ -8,7 +8,8 @@ export function PageHeader({ title, description, action }: { title: string; desc
         <h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>
         {description ? <p className="mt-1 text-base break-words text-muted-foreground">{description}</p> : null}
       </div>
-      {action}
+      {/* With very large text a button's words are wider than the screen: let them wrap instead of pushing the page sideways. */}
+      {action ? <div className="max-w-full [&>*]:max-w-full [&>*]:whitespace-normal [&>*]:text-center">{action}</div> : null}
     </div>
   )
 }

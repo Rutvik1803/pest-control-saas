@@ -272,7 +272,7 @@ test.describe('on every screen size', () => {
       )
       for (const b of boxes) expect(b.h, JSON.stringify(b)).toBeGreaterThanOrEqual(44)
     }
-    session.teamDelayMs = 400
+    session.teamDelayMs = 2000
     await page.goto('/more/team')
     await expect(main(page).getByText('Loading the team…')).toBeVisible()
     expect(await scan(page)).toEqual([])

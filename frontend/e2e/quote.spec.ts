@@ -93,6 +93,48 @@ test.describe('the quote calculator', () => {
     expect(total.y).toBeGreaterThanOrEqual(0) // and the total is on the page, reachable by scrolling
   })
 
+  test('the total stays in sight on a phone while a long list of lines is edited, just above the bottom bar; at tablet size and up it is not repeated', async ({ page }) => {
+    const phone = (page.viewportSize()?.width ?? 0) < 768
+    await page.goto('/quote')
+    await quote(page, '1', '1200')
+    for (let line = 1; line < 6; line++) {
+      await main(page).getByRole('button', { name: 'Add another service' }).click()
+      await quote(page, '1', '1000', line)
+    }
+    await expect(price(page)).toContainText('Total to tell the customer')
+    const bar = page.getByTestId('sticky-total')
+    if (!phone) {
+      await expect(bar).toBeHidden()
+      return
+    }
+    // Back at the first line (the price box is far below it): the total is still on screen, above the bottom menu.
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    await expect(bar).toContainText('Total')
+    await expect(bar).toContainText(/₹[\d,]+\.\d\d/)
+    const barBox = (await bar.boundingBox())!
+    const menu = (await page.locator('nav[aria-label="Main"].fixed').boundingBox())!
+    expect(barBox.y + barBox.height).toBeLessThanOrEqual(menu.y + 1) // not behind the bottom bar
+    // The same number as the Price box, and the bar is not announced a second time.
+    const boxTotal = (await price(page).locator('p', { hasText: 'Total to tell the customer' }).innerText()).replace('Total to tell the customer', '').trim()
+    expect((await bar.innerText()).replace('Total', '').trim()).toBe(boxTotal)
+    await expect(bar).toHaveAttribute('aria-hidden', 'true')
+    // And at the very end of the page it does not hide the button to make a job.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    const job = (await main(page).getByRole('link', { name: 'Make a job from this quote' }).boundingBox())!
+    expect(job.y + job.height).toBeLessThanOrEqual((await bar.boundingBox())!.y + 1)
+  })
+
+  test('a very long service name does not push the calculator or the price off the screen', async ({ page, session }) => {
+    const long = 'Verylongunbrokenservicenamewithoutanyspacesthatwouldpushthepageoffthescreen'.repeat(2)
+    session.services = session.services.map((v) => (v.id === 1 ? { ...v, name: long } : v))
+    await page.goto('/quote')
+    await quote(page, '1', '1200')
+    await expect(price(page)).toContainText(long)
+    expect(await noSideways(page)).toBeLessThanOrEqual(0)
+    expect(await scan(page)).toEqual([])
+  })
+
   test('says so when the price list is empty, and shows a fixed sentence when the server fails', async ({ page, session }) => {
     session.services = []
     await page.goto('/quote')

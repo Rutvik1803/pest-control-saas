@@ -766,3 +766,8 @@
     }
   }
 }
+
+/* The app moves focus to a screen's heading after navigating, so it is read out. A heading is not something to press: no ring around it. */
+h1[tabindex='-1']:focus {
+  outline: none;
+}

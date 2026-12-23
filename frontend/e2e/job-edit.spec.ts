@@ -164,7 +164,7 @@ test.describe('what you can do on the job page', () => {
   })
 
   test('the cancel buttons cannot be pressed twice', async ({ page, session }) => {
-    session.jobsDelayMs = 500
+    session.jobsDelayMs = 2000
     await page.goto('/jobs/21')
     await main(page).getByRole('button', { name: 'Cancel this job' }).click()
     await main(page).getByRole('button', { name: 'Yes, cancel this job' }).dblclick()

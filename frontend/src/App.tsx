@@ -1,40 +1,49 @@
+import { lazy, type ComponentType } from 'react'
 import { Route, Routes } from 'react-router'
 
 import { RoleShell } from '@/app/RoleShell'
-import { AccountPage } from '@/features/auth/AccountPage'
-import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
 import { RequireAuth, RequireRole } from '@/features/auth/guards'
-import { BillPage } from '@/features/bills/BillPage'
-import { MoneyPage } from '@/features/bills/MoneyPage'
-import { PayoutsPage } from '@/features/payouts/PayoutsPage'
-import { ReceiptPage } from '@/features/payouts/ReceiptPage'
-import { TechnicianPayPage } from '@/features/payouts/TechnicianPayPage'
 import { LoginPage } from '@/features/auth/LoginPage'
-import { CustomerPage } from '@/features/customers/CustomerPage'
-import { CustomersPage } from '@/features/customers/CustomersPage'
-import { EditCustomerPage } from '@/features/customers/EditCustomerPage'
-import { NewCustomerPage } from '@/features/customers/NewCustomerPage'
-import { EditServicePage } from '@/features/prices/EditServicePage'
-import { NewServicePage } from '@/features/prices/NewServicePage'
-import { PriceListPage } from '@/features/prices/PriceListPage'
-import { QuotePage } from '@/features/quote/QuotePage'
-import { EditJobPage } from '@/features/jobs/EditJobPage'
-import { JobPage } from '@/features/jobs/JobPage'
-import { JobsPage } from '@/features/jobs/JobsPage'
-import { NewJobPage } from '@/features/jobs/NewJobPage'
-import { ActivityPage } from '@/features/activity/ActivityPage'
-import { BusinessPage } from '@/features/business/BusinessPage'
 import { OverviewPage } from '@/features/overview/OverviewPage'
-import { RemindersPage } from '@/features/reminders/RemindersPage'
-import { SettingsPage } from '@/features/reminders/SettingsPage'
 import { TodayPage } from '@/features/today/TodayPage'
-import { VisitPage } from '@/features/today/VisitPage'
-import { WarrantyLookupPage } from '@/features/warranties/WarrantyLookupPage'
-import { MemberPage } from '@/features/team/MemberPage'
-import { NewMemberPage } from '@/features/team/NewMemberPage'
-import { TeamPage } from '@/features/team/TeamPage'
 import { More } from '@/pages/More'
-import { Placeholder } from '@/pages/Placeholder'
+import { NotFound } from '@/pages/NotFound'
+
+/**
+ * Every screen except the ones people land on (sign-in, Home, a technician's Today) is its own piece, loaded the first time it is
+ * opened. The service worker saves all the pieces when the app is installed, so a screen not yet visited still opens offline.
+ */
+function screen<M extends Record<string, ComponentType>>(load: () => Promise<M>, name: keyof M & string) {
+  return lazy(async () => ({ default: (await load())[name] as ComponentType }))
+}
+const AccountPage = screen(() => import('@/features/auth/AccountPage'), 'AccountPage')
+const ActivityPage = screen(() => import('@/features/activity/ActivityPage'), 'ActivityPage')
+const BillPage = screen(() => import('@/features/bills/BillPage'), 'BillPage')
+const BusinessPage = screen(() => import('@/features/business/BusinessPage'), 'BusinessPage')
+const ChangePasswordPage = screen(() => import('@/features/auth/ChangePasswordPage'), 'ChangePasswordPage')
+const CustomerPage = screen(() => import('@/features/customers/CustomerPage'), 'CustomerPage')
+const CustomersPage = screen(() => import('@/features/customers/CustomersPage'), 'CustomersPage')
+const EditCustomerPage = screen(() => import('@/features/customers/EditCustomerPage'), 'EditCustomerPage')
+const EditJobPage = screen(() => import('@/features/jobs/EditJobPage'), 'EditJobPage')
+const EditServicePage = screen(() => import('@/features/prices/EditServicePage'), 'EditServicePage')
+const JobPage = screen(() => import('@/features/jobs/JobPage'), 'JobPage')
+const JobsPage = screen(() => import('@/features/jobs/JobsPage'), 'JobsPage')
+const MemberPage = screen(() => import('@/features/team/MemberPage'), 'MemberPage')
+const MoneyPage = screen(() => import('@/features/bills/MoneyPage'), 'MoneyPage')
+const NewCustomerPage = screen(() => import('@/features/customers/NewCustomerPage'), 'NewCustomerPage')
+const NewJobPage = screen(() => import('@/features/jobs/NewJobPage'), 'NewJobPage')
+const NewMemberPage = screen(() => import('@/features/team/NewMemberPage'), 'NewMemberPage')
+const NewServicePage = screen(() => import('@/features/prices/NewServicePage'), 'NewServicePage')
+const PayoutsPage = screen(() => import('@/features/payouts/PayoutsPage'), 'PayoutsPage')
+const PriceListPage = screen(() => import('@/features/prices/PriceListPage'), 'PriceListPage')
+const QuotePage = screen(() => import('@/features/quote/QuotePage'), 'QuotePage')
+const ReceiptPage = screen(() => import('@/features/payouts/ReceiptPage'), 'ReceiptPage')
+const RemindersPage = screen(() => import('@/features/reminders/RemindersPage'), 'RemindersPage')
+const SettingsPage = screen(() => import('@/features/reminders/SettingsPage'), 'SettingsPage')
+const TeamPage = screen(() => import('@/features/team/TeamPage'), 'TeamPage')
+const TechnicianPayPage = screen(() => import('@/features/payouts/TechnicianPayPage'), 'TechnicianPayPage')
+const VisitPage = screen(() => import('@/features/today/VisitPage'), 'VisitPage')
+const WarrantyLookupPage = screen(() => import('@/features/warranties/WarrantyLookupPage'), 'WarrantyLookupPage')
 
 export default function App() {
   return (
@@ -83,7 +92,7 @@ export default function App() {
             <Route path="today" element={<TodayPage />} />
             <Route path="today/:id" element={<VisitPage />} />
           </Route>
-          <Route path="*" element={<Placeholder title="Page not found" step="no step (this address does not exist)" />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Route>
     </Routes>

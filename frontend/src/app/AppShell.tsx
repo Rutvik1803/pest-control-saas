@@ -5,6 +5,8 @@ import { NavLink, Outlet } from 'react-router'
 import { cn } from '@/lib/utils'
 
 import type { NavItem } from './nav'
+import { RouteBoundary } from './RouteBoundary'
+import { useFocusOnNavigation } from './useFocusOnNavigation'
 
 const BRAND = 'Pest Control'
 
@@ -14,6 +16,7 @@ const BRAND = 'Pest Control'
  * Tablet and up: a side menu on the left, no bottom bar.
  */
 export function AppShell({ items, footer }: { items: NavItem[]; footer?: ReactNode }) {
+  useFocusOnNavigation()
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14rem_1fr]">
       <a
@@ -56,7 +59,9 @@ export function AppShell({ items, footer }: { items: NavItem[]; footer?: ReactNo
         </header>
 
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 p-4 pb-28 outline-none md:p-8 md:pb-8">
-          <Outlet />
+          <RouteBoundary>
+            <Outlet />
+          </RouteBoundary>
         </main>
       </div>
 

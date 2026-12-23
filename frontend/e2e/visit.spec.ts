@@ -98,7 +98,7 @@ test.describe('photos', () => {
   })
 
   test('says "Adding a photo…" in words while one is on its way, and cannot be started twice', async ({ page, session }) => {
-    session.myUploadDelayMs = 700
+    session.myUploadDelayMs = 2000
     await page.goto('/today/1')
     await photoBox(page).setInputFiles(jpeg())
     await expect(main(page).getByText('Adding a photo…')).toBeVisible()
@@ -194,7 +194,7 @@ test.describe('finishing a visit', () => {
   })
 
   test('two very quick presses finish it once', async ({ page, session }) => {
-    session.myJobsDelayMs = 500
+    session.myJobsDelayMs = 2000
     await page.goto('/today/1')
     await finishButton(page).click()
     await yes(page).dblclick()

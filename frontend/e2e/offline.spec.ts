@@ -68,6 +68,7 @@ test.describe('with no signal', () => {
 
   test('the bar fits the screen, has no accessibility problems and does not hide the page', async ({ page, context }) => {
     await page.goto('/customers')
+    await expect(main(page)).toContainText('Mehul Shah') // (the screen's own code has to arrive before the signal goes: a screen not yet downloaded cannot open)
     await context.setOffline(true)
     await expect(offlineBar(page)).toBeVisible()
     expect(await noSideways(page)).toBeLessThanOrEqual(0)

@@ -55,7 +55,7 @@ test.describe('making the bill', () => {
   })
 
   test('two very quick presses make one bill', async ({ page, session }) => {
-    session.invoicesDelayMs = 500
+    session.invoicesDelayMs = 2000
     await page.goto('/jobs/22')
     await main(page).getByRole('button', { name: 'Make the bill' }).dblclick()
     await expect(main(page).getByRole('heading', { level: 1, name: 'INV-00001' })).toBeVisible()
@@ -120,7 +120,7 @@ test.describe('the bill page and payment', () => {
   })
 
   test('two very quick presses record one payment', async ({ page, session }) => {
-    session.invoicesDelayMs = 500
+    session.invoicesDelayMs = 2000
     await page.goto('/money/bills/9')
     await main(page).getByRole('button', { name: 'Paid in cash' }).click()
     await main(page).getByRole('button', { name: 'Yes, record it' }).dblclick()
@@ -200,7 +200,7 @@ test.describe('the bill page and payment', () => {
   })
 
   test('fits the screen, has big tap targets and passes the accessibility scan: loading, unpaid, the question, paid', async ({ page, session }) => {
-    session.invoicesDelayMs = 500
+    session.invoicesDelayMs = 2000
     await page.goto('/money/bills/9')
     await expect(main(page).getByText('Loading the bill…')).toBeVisible()
     expect(await scan(page)).toEqual([])

@@ -30,6 +30,10 @@ const ONE_LINE: QuoteResult = {
   total: '4242.00', technician_cut: null, owner_keeps: null,
 }
 
+/** Amounts are looked for inside the Price box: on a phone the total is also repeated in the bar that stays on screen. */
+const priceBox = () => within(screen.getByRole('region', { name: 'Price' }))
+const inPrice = async (text: string) => within(await screen.findByRole('region', { name: 'Price' })).findByText(text)
+
 function show(role: Role) {
   vi.mocked(fetchMe).mockResolvedValue({ id: 1, name: 'Asha', role, business_id: 3 })
   return renderApp(
@@ -67,6 +71,7 @@ describe('the quote calculator', () => {
   it('starts by saying what to do, and asks the server nothing yet', async () => {
     show('owner')
     expect(await screen.findByText('Choose a service and type the square feet to see the price.')).toBeInTheDocument()
+    expect(screen.queryByTestId('sticky-total')).toBeNull() // no price yet, so nothing to keep on screen
     expect(mockQuote).not.toHaveBeenCalled()
     expect(document.title).toBe('Quote calculator · Pest Control')
   })
@@ -76,13 +81,27 @@ describe('the quote calculator', () => {
     show('staff')
     await fillFirst(user)
     await settle()
-    expect(await screen.findByText('₹4,242.00')).toBeInTheDocument() // the server's total, not 3,000
-    expect(screen.getByText('₹3,000.00')).toBeInTheDocument()
+    expect(await inPrice('₹4,242.00')).toBeInTheDocument() // the server's total, not 3,000
+    expect(priceBox().getByText('₹3,000.00')).toBeInTheDocument()
     expect(screen.getByText('1,200 sq ft × ₹2.50 · 24 months warranty')).toBeInTheDocument()
     expect(screen.getByText('Nothing is saved. This is only a price.')).toBeInTheDocument()
     expect(mockQuote).toHaveBeenCalledTimes(1)
     expect(mockQuote.mock.calls[0]![0]).toEqual({ lines: [{ service_id: 1, area_sqft: '1200.00' }] }) // exact text, no amounts sent
     expect(mockQuote.mock.calls[0]![1]).toBeInstanceOf(AbortSignal)
+  })
+
+  it('keeps the total on screen on a phone: a bar with the server\'s total, hidden from screen readers so it is not said twice', async () => {
+    const user = setup()
+    show('staff')
+    await fillFirst(user)
+    await settle()
+    await inPrice('₹4,242.00')
+    const bar = screen.getByTestId('sticky-total')
+    expect(bar).toHaveTextContent('Total₹4,242.00') // the same number as the Price box
+    expect(bar).toHaveAttribute('aria-hidden', 'true')
+    expect(bar.className).toContain('md:hidden') // not at tablet size and up, where the price sits beside the lines
+    expect(bar.className).toContain('sticky')
+    expect(screen.getAllByText('₹4,242.00')).toHaveLength(2) // the box and the bar: and nothing else
   })
 
   it('lists the price per square foot in the service choices', async () => {
@@ -99,7 +118,7 @@ describe('the quote calculator', () => {
     await user.type(area()[0]!, '2')
     await user.type(area()[0]!, '00')
     await settle()
-    await screen.findByText('₹4,242.00')
+    await inPrice('₹4,242.00')
     expect(mockQuote).toHaveBeenCalledTimes(1)
     expect(mockQuote.mock.calls[0]![0].lines[0]!.area_sqft).toBe('1200.00')
   })
@@ -128,7 +147,7 @@ describe('the quote calculator', () => {
     await user.selectOptions(service()[1]!, '2')
     await user.type(area()[1]!, '850.5')
     await settle()
-    await screen.findByText('₹4,242.00')
+    await inPrice('₹4,242.00')
     expect(mockQuote.mock.calls.at(-1)![0]).toEqual({ lines: [{ service_id: 1, area_sqft: '1200.00' }, { service_id: 2, area_sqft: '850.50' }] })
     await user.click(screen.getByRole('button', { name: 'Remove service 2' }))
     expect(screen.queryByRole('group', { name: 'Service 2' })).toBeNull()
@@ -149,17 +168,20 @@ describe('the quote calculator', () => {
     show('staff')
     await fillFirst(user)
     await settle()
-    await screen.findByText('₹4,242.00')
+    await inPrice('₹4,242.00')
     let release!: (q: QuoteResult) => void
     mockQuote.mockReturnValue(new Promise((resolve) => (release = resolve)))
     await user.type(area()[0]!, '0') // 12000: the price on screen is now out of date
     expect(screen.getByRole('region', { name: 'Price' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('sticky-total')).toHaveTextContent('Updating…') // the bar says so too, instead of showing the old total as current
+    expect(screen.getByTestId('sticky-total')).not.toHaveTextContent('Total')
     await settle()
     expect(screen.getByRole('region', { name: 'Price' })).toHaveAttribute('aria-busy', 'true') // still waiting for the new answer
     await act(async () => release({ ...ONE_LINE, total: '30000.00', lines: [{ ...ONE_LINE.lines[0]!, area_sqft: '12000.00', amount: '30000.00' }] }))
     expect(await screen.findByText('12,000 sq ft × ₹2.50 · 24 months warranty')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Price' })).toHaveTextContent('Total to tell the customer₹30,000.00')
     expect(screen.getByRole('region', { name: 'Price' })).toHaveAttribute('aria-busy', 'false')
+    expect(screen.getByTestId('sticky-total')).toHaveTextContent('Total₹30,000.00')
   })
 
   it('shows the server\'s message when it refuses (for example a service that was switched off)', async () => {
@@ -229,7 +251,7 @@ describe('making a job from the quote', () => {
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Service' }), '1')
     await user.type(area()[0]!, '1200')
     await settle()
-    await screen.findByText('₹4,242.00')
+    await inPrice('₹4,242.00')
     mockQuote.mockReturnValue(new Promise(() => undefined)) // the next price never arrives
     await user.type(area()[0]!, '0')
     expect(screen.queryByRole('link', { name: 'Make a job from this quote' })).toBeNull() // out of date: not offered
@@ -249,14 +271,14 @@ describe('technician pay', () => {
     show('owner')
     await fillFirst(user)
     await settle()
-    await screen.findByText('₹4,242.00')
+    await inPrice('₹4,242.00')
     expect(screen.queryByText('Technician pay')).toBeNull() // not until one is chosen
     await user.selectOptions(screen.getByRole('combobox', { name: 'Show technician pay (optional)' }), '7')
     await settle()
     expect(await screen.findByText('Technician pay')).toBeInTheDocument()
-    expect(screen.getByText('₹150.00')).toBeInTheDocument()
+    expect(priceBox().getByText('₹150.00')).toBeInTheDocument()
     expect(screen.getByText('You keep')).toBeInTheDocument()
-    expect(screen.getByText('₹4,092.00')).toBeInTheDocument()
+    expect(priceBox().getByText('₹4,092.00')).toBeInTheDocument()
     expect(mockQuote.mock.calls.at(-1)![0]).toEqual({ lines: [{ service_id: 1, area_sqft: '1200.00' }], technician_id: 7 })
   })
 
@@ -285,7 +307,7 @@ describe('technician pay', () => {
     show('staff')
     await fillFirst(user)
     await settle()
-    await screen.findByText('₹4,242.00')
+    await inPrice('₹4,242.00')
     expect(screen.queryByRole('combobox', { name: /technician/i })).toBeNull()
     expect(mockTechs).not.toHaveBeenCalled() // the team list is owner-only: staff never ask for it
     expect(mockQuote.mock.calls[0]![0]).not.toHaveProperty('technician_id')

@@ -162,7 +162,7 @@ export function JobPage() {
               </li>
             ))}
           </ul>
-          <p className="flex items-baseline justify-between gap-3 border-t pt-3">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-3">
             <span className="text-lg font-semibold">Total</span>
             <span className="text-2xl font-semibold tabular-nums">{formatRupees(job.total_amount)}</span>
           </p>

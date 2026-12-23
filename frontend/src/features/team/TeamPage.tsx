@@ -19,7 +19,7 @@ function MemberCard({ member, isMe }: { member: TeamMember; isMe: boolean }) {
   const href = telHref(member.phone)
   return (
     <li className="relative flex min-w-0 flex-col gap-1 rounded-xl border p-4 transition-colors hover:bg-accent/50">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="min-w-0 text-lg font-semibold break-words">
           {/* The whole card is the tap area for this link; the call link below sits above it so it still works. */}
           <Link to={`/more/team/${member.id}`} className="after:absolute after:inset-0 after:rounded-xl">
@@ -27,7 +27,7 @@ function MemberCard({ member, isMe }: { member: TeamMember; isMe: boolean }) {
             {isMe ? <span className="font-normal text-muted-foreground"> (you)</span> : null}
           </Link>
         </p>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+        <div className="flex min-w-0 flex-wrap justify-end gap-2">
           <Badge tone="info">{ROLE_LABEL[member.role]}</Badge>
           {member.is_active ? null : <Badge tone="warning">Access off</Badge>}
         </div>

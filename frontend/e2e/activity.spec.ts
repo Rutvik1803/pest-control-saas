@@ -98,7 +98,7 @@ test.describe('the activity log', () => {
     session.audit = []
     await page.goto('/more/activity')
     await expect(main(page)).toContainText('Nothing has been recorded yet.')
-    session.auditDelayMs = 700
+    session.auditDelayMs = 2000
     await action(page).selectOption('invoice_paid')
     await expect(main(page).getByText('Loading…')).toBeVisible()
     await expect(main(page)).not.toContainText('Nothing has been recorded yet')
@@ -135,7 +135,7 @@ test.describe('the activity log', () => {
       )
       for (const b of boxes) expect(b.h, JSON.stringify(b)).toBeGreaterThanOrEqual(44)
     }
-    session.auditDelayMs = 400
+    session.auditDelayMs = 2000
     await page.goto('/more/activity')
     await expect(main(page).getByText('Loading…')).toBeVisible()
     expect(await scan(page)).toEqual([])

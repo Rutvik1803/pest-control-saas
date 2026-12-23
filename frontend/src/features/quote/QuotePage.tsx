@@ -15,6 +15,7 @@ import { useState } from 'react'
 
 import { LineEditor } from './LineEditor'
 import { PriceCard } from './PriceCard'
+import { StickyTotal } from './StickyTotal'
 import { useLivePrice, useQuoteLines } from './useQuoteLines'
 
 export function QuotePage() {
@@ -68,7 +69,7 @@ export function QuotePage() {
             ) : null}
           </div>
 
-          <div aria-live="polite" className="flex flex-col gap-3">
+          <div aria-live="polite" className="flex min-w-0 flex-col gap-3">
             {quote.isError && wanted !== null ? (
               <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive-soft p-4">
                 <p className="text-base font-medium text-destructive">{quote.error.message}</p>
@@ -95,6 +96,7 @@ export function QuotePage() {
           </div>
         </div>
       )}
+      {services.data && services.data.length > 0 && showing && quote.data ? <StickyTotal total={quote.data.total} stale={stale} /> : null}
     </>
   )
 }

@@ -16,6 +16,9 @@
  * build time by a fingerprint of the build; that is what makes the browser notice that there is a new version.
  */
 const BUILD = '__BUILD_ID__'
+// Every built script and stylesheet, written in by the build. The app is split into pieces that load when a screen is first opened;
+// they are not named in the start page, so they are saved too, or a screen not yet visited would not open without a signal.
+const FILES = JSON.parse('__PRECACHE_LIST__')
 const CACHE = `app-${BUILD}`
 const SHELL = '/index.html'
 // Looked up ignoring "Vary": servers often say `Vary: Origin`, and a page's script request carries an Origin header that the request made
@@ -42,7 +45,7 @@ self.addEventListener('install', (event) => {
       if (!shell.ok) throw new Error('The app page could not be fetched')
       const html = await shell.clone().text()
       await cache.put(SHELL, shell)
-      for (const url of assetsIn(html)) {
+      for (const url of new Set([...assetsIn(html), ...FILES])) {
         const response = await fetch(url)
         if (!response.ok) throw new Error(`${url} could not be fetched`) // the install fails as a whole: the old version stays in charge
         await cache.put(url, response)

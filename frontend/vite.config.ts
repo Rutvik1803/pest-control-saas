@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import tailwindcss from '@tailwindcss/vite'
@@ -28,8 +28,11 @@ function stampServiceWorkerPlugin(): Plugin {
       const dist = path.resolve(import.meta.dirname, 'dist')
       const worker = readFileSync(path.join(dist, 'sw.js'), 'utf8')
       const page = readFileSync(path.join(dist, 'index.html'), 'utf8')
-      const buildId = createHash('sha256').update(page).update(worker).digest('hex').slice(0, 16)
-      writeFileSync(path.join(dist, 'sw.js'), stampServiceWorker(worker, buildId))
+      const files = readdirSync(path.join(dist, 'assets')).filter((name) => /\.(js|css)$/.test(name)).map((name) => `/assets/${name}`)
+      // The fingerprint covers the page, the worker and every built piece, so any change to the app changes the worker file.
+      const hash = createHash('sha256').update(page).update(worker)
+      for (const file of [...files].sort()) hash.update(readFileSync(path.join(dist, file)))
+      writeFileSync(path.join(dist, 'sw.js'), stampServiceWorker(worker, hash.digest('hex').slice(0, 16), files))
     },
   }
 }
@@ -38,6 +41,15 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), stampServiceWorkerPlugin()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
   // The backend only trusts one address, so fail loudly instead of silently moving to another port.
+  build: {
+    rolldownOptions: {
+      output: {
+        // The libraries (React, the router, forms, validation) go in their own file. Its name only changes when a library does, so
+        // an update to the app downloads the small file that changed and not the libraries again: this matters on a weak signal.
+        codeSplitting: { groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/]/ }] },
+      },
+    },
+  },
   server: { port: PORT, strictPort: true, proxy },
   preview: { port: 4173, strictPort: true, proxy },
   test: {

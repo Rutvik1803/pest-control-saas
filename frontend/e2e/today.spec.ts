@@ -94,7 +94,7 @@ test.describe("the technician's day", () => {
 
   test('fits the screen, has big tap targets and passes the accessibility scan, while loading and when loaded', async ({ page, session }) => {
     session.myJobs = [myJob(1, { notes: 'Gate code 1234' }), myJob(2, { status: 'completed', completion_notes: 'Done well' }), myJob(3)]
-    session.myJobsDelayMs = 600
+    session.myJobsDelayMs = 2000
     await page.goto('/today')
     await expect(main(page).getByText('Loading your visits…')).toBeVisible()
     expect(await scan(page)).toEqual([])

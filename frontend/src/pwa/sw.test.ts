@@ -18,7 +18,7 @@ const key = (x: string | Request) => new URL(typeof x === 'string' ? x : x.url, 
 
 type Fetches = Record<string, () => Response | Promise<Response>>
 
-function setup(version = 'a'.repeat(16), network: Fetches = {}, existingCaches: Record<string, string[]> = {}) {
+function setup(version = 'a'.repeat(16), network: Fetches = {}, existingCaches: Record<string, string[]> = {}, files: string[] = []) {
   const handlers: Record<string, (event: unknown) => void> = {}
   const stores = new Map<string, Map<string, Response>>()
   for (const [name, paths] of Object.entries(existingCaches)) stores.set(name, new Map(paths.map((p) => [p, new Response('old')])))
@@ -52,7 +52,7 @@ function setup(version = 'a'.repeat(16), network: Fetches = {}, existingCaches: 
     if (!answer) throw new TypeError('Failed to fetch') // no signal
     return answer()
   }
-  vm.runInNewContext(stampServiceWorker(SOURCE, version), { self, caches: cacheStorage, fetch: fakeFetch, URL, Response, Set, Promise, Error, TypeError })
+  vm.runInNewContext(stampServiceWorker(SOURCE, version, files), { self, caches: cacheStorage, fetch: fakeFetch, URL, Response, Set, Promise, Error, TypeError })
   const everyKey = () => [...stores.entries()].flatMap(([name, s]) => [...s.keys()].map((k) => `${name}${k}`))
   return {
     self, stores, fetched, everyKey,
@@ -90,6 +90,23 @@ describe('installing a version', () => {
     const sw = setup('b'.repeat(16), online)
     await sw.install()
     expect(sw.fetched[0]).toEqual({ url: '/index.html', init: { cache: 'no-store' } })
+  })
+  it('also saves the pieces of the app that are not named in the start page (screens that load when first opened), so they open offline', async () => {
+    const lazy = ['/assets/TeamPage-ccc333.js', '/assets/vendor-ddd444.js', '/assets/TeamPage-eee555.css']
+    const network = { ...online, '/assets/TeamPage-ccc333.js': OK('team'), '/assets/vendor-ddd444.js': OK('vendor'), '/assets/TeamPage-eee555.css': OK('teamcss') }
+    const sw = setup('b'.repeat(16), network, {}, lazy)
+    await sw.install()
+    expect(sw.everyKey().map((k) => k.slice(k.indexOf('/'))).sort()).toEqual(['/assets/TeamPage-ccc333.js', '/assets/TeamPage-eee555.css', '/assets/index-aaa111.js', '/assets/index-bbb222.css', '/assets/vendor-ddd444.js', '/index.html'])
+    // Nothing is fetched twice when a piece is both in the start page and in the list.
+    const again = setup('b'.repeat(16), online, {}, ['/assets/index-aaa111.js'])
+    await again.install()
+    expect(again.fetched.filter((f) => f.url === '/assets/index-aaa111.js')).toHaveLength(1)
+  })
+  it('a piece in the list that cannot be fetched fails the install, so a half-saved version never takes over', async () => {
+    const sw = setup('b'.repeat(16), { ...online, '/assets/missing-fff666.js': () => new Response('gone', { status: 404 }) }, {}, ['/assets/missing-fff666.js'])
+    await expect(sw.install()).rejects.toThrow(/could not be fetched/)
+    const noSignal = setup('b'.repeat(16), online, {}, ['/assets/missing-fff666.js']) // or the request itself fails
+    await expect(noSignal.install()).rejects.toThrow()
   })
   it('fails as a whole when one file cannot be fetched, so the old version stays in charge', async () => {
     const sw = setup('b'.repeat(16), { ...online, '/assets/index-bbb222.css': () => new Response('gone', { status: 404 }) })

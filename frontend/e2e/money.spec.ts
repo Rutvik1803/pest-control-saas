@@ -149,7 +149,7 @@ test.describe('the Money page', () => {
   })
 
   test('fits the screen, has big tap targets and passes the accessibility scan in every view, loading too', async ({ page, session }) => {
-    session.invoicesDelayMs = 500
+    session.invoicesDelayMs = 2000
     await page.goto('/money')
     await expect(main(page).getByText('Loading…')).toBeVisible()
     expect(await scan(page)).toEqual([])

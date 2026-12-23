@@ -27,7 +27,7 @@ export function PriceCard({ quote, showPay, stale }: { quote: QuoteResult; showP
           </li>
         ))}
       </ul>
-      <p className="flex items-baseline justify-between gap-3 border-t pt-3">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-3">
         <span className="text-lg font-semibold">Total to tell the customer</span>
         <span className="text-3xl font-semibold tabular-nums">{formatRupees(quote.total)}</span>
       </p>

@@ -155,7 +155,7 @@ test.describe('the jobs list', () => {
   })
 
   test('fits the screen, has big tap targets and passes the accessibility scan (while loading, too)', async ({ page, session }) => {
-    session.jobsDelayMs = 600
+    session.jobsDelayMs = 2000
     await page.goto('/jobs')
     await expect(main(page).getByText('Loading jobs…')).toBeVisible()
     expect(await scan(page)).toEqual([])

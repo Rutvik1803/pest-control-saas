@@ -120,7 +120,7 @@ test.describe('WhatsApp reminders', () => {
   })
 
   test('two very quick presses mark it sent once', async ({ page, session }) => {
-    session.remindersDelayMs = 500
+    session.remindersDelayMs = 2000
     await page.goto('/more/reminders')
     await cards(page).filter({ hasText: 'Customer 1' }).getByRole('button', { name: 'I sent it' }).dblclick()
     await expect(main(page).getByText('Marked as sent: Customer 1.')).toBeVisible()
@@ -167,7 +167,7 @@ test.describe('WhatsApp reminders', () => {
   })
 
   test('fits the screen, has big tap targets and passes the accessibility scan in every view, loading too', async ({ page, session }) => {
-    session.remindersDelayMs = 500
+    session.remindersDelayMs = 2000
     await page.goto('/more/reminders')
     await expect(main(page).getByText('Loading…')).toBeVisible()
     expect(await scan(page)).toEqual([])

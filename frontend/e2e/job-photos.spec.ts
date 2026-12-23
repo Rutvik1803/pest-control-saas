@@ -77,7 +77,7 @@ test.describe("a job's photos, for the office", () => {
 
   test('two very quick presses delete once', async ({ page, session }) => {
     session.myPhotos = [photo(900, 21)]
-    session.photoDeleteDelayMs = 500
+    session.photoDeleteDelayMs = 2000
     await page.goto('/jobs/21')
     await main(page).getByRole('button', { name: 'Delete photo 1' }).click()
     await main(page).getByRole('button', { name: 'Yes, delete it' }).dblclick()

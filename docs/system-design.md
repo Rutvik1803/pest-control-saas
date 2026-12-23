@@ -351,6 +351,22 @@ Quote calculator:  choose service + area (1 to 20 lines) --(400 ms pause, cancel
 ```
 The same server maths prices a job when it is created, so a quote and the job made from it cannot disagree. A rate change affects only quotes made from then on. Owner and staff can quote; only the owner changes prices or sees technician pay; technicians see none of it.
 
+### Frontend: the app in pieces, and moving between screens ✅
+```
+Build:   index-<hash>.js (start-up: sign-in, Home, a technician's Today, the frame, ~46 kB)
+         vendor-<hash>.js (React, router, forms, validation: ~468 kB; its name only changes when a library does)
+         <Screen>-<hash>.js  one piece per other screen, fetched the first time it is opened (+ small shared pieces)
+Worker:  the build writes the list of every .js and .css piece into sw.js; install saves them all, so a screen not yet opened still opens offline
+Frame:   <AppShell>  =  menu + <main>  +  <RouteBoundary> around the screen:
+           while a screen's code is fetched: "Opening…"      if it cannot be fetched: "This screen could not be loaded. Check your connection, then reload the app." [Reload the app]
+           if a screen breaks while drawing: "Something went wrong on this screen. ..." [Reload the app]       (no technical words; moving to another screen starts fresh)
+         useFocusOnNavigation: after the PATH changes, focus goes to the new screen's heading (read out; the next Tab goes into the screen); not on first load,
+           not for filters (query only), waits for a late heading, leaves focus alone if the person is already typing, falls back to the content area after 3 s
+Not found: its own screen ("Page not found", link Home / to the technician's visits) with its own title
+Phone calculator: a bar with the server's total stays on screen just above the bottom menu (hidden from screen readers, not shown at tablet size and up)
+Large text: buttons wrap their words (the shared Button no longer forces one line), the header's main action wraps, total rows wrap
+```
+
 ### Frontend: installable and offline-aware (PWA) ✅
 ```
 Build (npm run build):  public/{manifest.webmanifest, icons/*.png, icon.svg, sw.js}  -->  dist/      sw.js gets a fingerprint of the build written into it

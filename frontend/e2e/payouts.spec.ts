@@ -68,7 +68,7 @@ test.describe('paying a technician', () => {
   })
 
   test('two very quick presses pay once', async ({ page, session }) => {
-    session.payoutsDelayMs = 500
+    session.payoutsDelayMs = 2000
     await page.goto('/money/payouts/technicians/5')
     await main(page).getByRole('button', { name: 'Pay ₹175.50' }).click()
     await main(page).getByRole('button', { name: 'Yes, pay' }).dblclick()
@@ -209,7 +209,7 @@ test.describe('a payout receipt', () => {
   })
 
   test('two very quick presses void once', async ({ page, session }) => {
-    session.payoutsDelayMs = 500
+    session.payoutsDelayMs = 2000
     await page.goto('/money/payouts/70')
     await main(page).getByRole('button', { name: 'Void this receipt' }).click()
     await main(page).getByRole('button', { name: 'Yes, void it' }).dblclick()
