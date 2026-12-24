@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pestly: run your pest control business from your phone</title>
+  <meta name="description" content="Quotes, visits, bills, warranties, technician pay and WhatsApp reminders in one simple app, built for small pest control businesses. Simple monthly pricing." />
+  <meta name="theme-color" content="#064d26" />
+  <meta property="og:title" content="Pestly: run your pest control business from your phone" />
+  <meta property="og:description" content="Quotes, visits, bills, warranties, technician pay and WhatsApp reminders in one simple app for small pest control businesses." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23086733' d='M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E" />
+
+  <style>
+    :root {
+      --green: #086733;
+      --green-dark: #064d26;
+      --green-deep: #04391c;
+      --green-soft: #e4f1e8;
+      --cream: #f7f5ef;
+      --ink: #13201a;
+      --muted: #46564d;
+      --amber: #f4b82e;
+      --amber-dark: #d99a0b;
+      --line: #dbe3dc;
+      --white: #ffffff;
+      --radius: 18px;
+      --shadow: 0 18px 40px -18px rgba(6, 77, 38, 0.35);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--ink);
+      background: var(--cream);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    img { max-width: 100%; display: block; }
+    a { color: inherit; }
+    h1, h2, h3, p, ul { margin: 0; }
+    ul { padding: 0; list-style: none; }
+    .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+    .skip {
+      position: absolute; left: 12px; top: -60px; background: var(--white); color: var(--ink);
+      padding: 10px 14px; border-radius: 8px; z-index: 100; font-weight: 600;
+    }
+    .skip:focus { top: 12px; }
+    :focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; border-radius: 6px; }
+
+    /* icons */
+    .i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      min-height: 52px; padding: 12px 26px; border-radius: 999px; border: 2px solid transparent;
+      font: inherit; font-weight: 700; font-size: 1.05rem; text-decoration: none; cursor: pointer;
+      transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-amber { background: var(--amber); color: #2a1d00; box-shadow: 0 10px 24px -10px rgba(244, 184, 46, .8); }
+    .btn-amber:hover { background: #ffc944; }
+    .btn-ghost { border-color: rgba(255, 255, 255, .55); color: var(--white); }
+    .btn-ghost:hover { background: rgba(255, 255, 255, .12); }
+    .btn-green { background: var(--green); color: var(--white); }
+    .btn-green:hover { background: var(--green-dark); }
+    .btn-line { border-color: var(--green); color: var(--green); background: transparent; }
+    .btn-line:hover { background: var(--green-soft); }
+
+    /* nav */
+    .nav { position: sticky; top: 0; z-index: 50; background: rgba(247, 245, 239, .92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .nav .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 68px; gap: 16px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.3rem; color: var(--green); text-decoration: none; letter-spacing: -0.02em; }
+    .brand .i { width: 30px; height: 30px; fill: var(--green); stroke: var(--white); }
+    .nav-links { display: none; gap: 28px; }
+    .nav-links a { text-decoration: none; font-weight: 600; color: var(--muted); }
+    .nav-links a:hover { color: var(--green); }
+    .nav .btn { min-height: 44px; padding: 8px 20px; font-size: .98rem; }
+    @media (min-width: 820px) { .nav-links { display: flex; } }
+
+    /* hero */
+    .hero { background: radial-gradient(1200px 500px at 85% -10%, #0e8a47 0%, transparent 60%), linear-gradient(160deg, var(--green-dark), var(--green-deep)); color: var(--white); overflow: hidden; }
+    .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; padding-block: 56px 0; align-items: center; }
+    .eyebrow { display: inline-block; font-size: .85rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--amber); }
+    .hero h1 { font-size: clamp(2.2rem, 6.4vw, 3.9rem); line-height: 1.08; letter-spacing: -0.03em; margin: 14px 0 18px; font-weight: 800; }
+    .hero h1 em { font-style: normal; color: var(--amber); }
+    .hero .lead { font-size: clamp(1.08rem, 2.4vw, 1.3rem); color: #d6eadc; max-width: 34ch; }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 30px; font-size: .95rem; color: #c3dfcc; }
+    .chips li { display: inline-flex; align-items: center; gap: 8px; }
+    .chips .i { width: 18px; height: 18px; color: var(--amber); stroke-width: 2.4; }
+    .hero-phones { display: flex; justify-content: center; align-items: flex-end; padding-top: 8px; }
+    .hero-phones .phone { flex: 1 1 0; max-width: 210px; margin-inline: -2%; }
+    .hero-phones .phone:nth-child(1) { transform: translateY(26px) rotate(-4deg); }
+    .hero-phones .phone:nth-child(2) { z-index: 2; transform: translateY(0); }
+    .hero-phones .phone:nth-child(3) { transform: translateY(26px) rotate(4deg); }
+    .hero-phones .phone { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 0; }
+    @media (min-width: 900px) {
+      .hero .wrap { grid-template-columns: 1.05fr 1fr; padding-block-start: 80px; }
+    }
+
+    /* phone frame */
+    .phone { border: 8px solid #0b130f; border-radius: 34px; overflow: hidden; background: var(--white); box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .55); }
+    .phone img { width: 100%; height: auto; aspect-ratio: 780 / 1688; object-fit: cover; object-position: top; }
+
+    /* sections */
+    section { padding-block: clamp(56px, 8vw, 96px); }
+    .kicker { font-size: .85rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--green); }
+    .sec-head { max-width: 680px; margin-bottom: 44px; }
+    .sec-head.center { margin-inline: auto; text-align: center; }
+    h2 { font-size: clamp(1.8rem, 4.4vw, 2.7rem); line-height: 1.14; letter-spacing: -0.025em; margin-top: 10px; font-weight: 800; }
+    .sec-head p { margin-top: 14px; font-size: 1.12rem; color: var(--muted); }
+
+    /* problem strip */
+    .problem { background: var(--white); border-block: 1px solid var(--line); }
+    .pains { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+    .pain { display: flex; gap: 14px; align-items: flex-start; background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+    .pain .i { color: #b4231a; margin-top: 3px; stroke-width: 2.2; }
+    .pain strong { display: block; font-size: 1.05rem; }
+    .pain span { color: var(--muted); font-size: .98rem; }
+    .problem .after { margin-top: 30px; display: flex; gap: 14px; align-items: center; font-size: 1.2rem; font-weight: 700; color: var(--green); }
+    .problem .after .i { width: 30px; height: 30px; stroke-width: 2.4; }
+    @media (min-width: 720px) { .pains { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1000px) { .pains { grid-template-columns: repeat(3, 1fr); } }
+
+    /* feature rows */
+    .rows { display: grid; gap: clamp(56px, 8vw, 96px); }
+    .row { display: grid; gap: 32px; align-items: center; grid-template-columns: minmax(0, 1fr); }
+    .row .phone { width: min(260px, 70%); margin-inline: auto; }
+    .row h3 { font-size: clamp(1.5rem, 3.4vw, 2.1rem); line-height: 1.15; letter-spacing: -0.02em; margin: 10px 0 14px; font-weight: 800; }
+    .row p.big { font-size: 1.12rem; color: var(--muted); max-width: 46ch; }
+    .ticks { margin-top: 20px; display: grid; gap: 10px; }
+    .ticks li { display: flex; gap: 12px; align-items: flex-start; }
+    .ticks .i { color: var(--green); width: 22px; height: 22px; margin-top: 2px; stroke-width: 2.6; }
+    .row .art { position: relative; display: grid; place-items: center; padding: 28px; border-radius: 32px; background: linear-gradient(160deg, var(--green-soft), #d3e8d9); }
+    @media (min-width: 860px) {
+      .row { grid-template-columns: 1fr 1fr; gap: 64px; }
+      .row.rev .art { order: 2; }
+    }
+
+    /* cards grid */
+    .more { background: var(--white); border-block: 1px solid var(--line); }
+    .cards { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+    .card { background: var(--cream); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
+    .card .ic { width: 50px; height: 50px; border-radius: 14px; background: var(--green); color: var(--white); display: grid; place-items: center; margin-bottom: 16px; }
+    .card h3 { font-size: 1.2rem; margin-bottom: 8px; }
+    .card p { color: var(--muted); }
+    @media (min-width: 640px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 980px) { .cards { grid-template-columns: repeat(3, 1fr); } }
+
+    /* benefits */
+    .benefits .grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+    .benefit > div { min-width: 0; }
+    .benefit { display: flex; gap: 18px; padding: 24px; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); }
+    .benefit .num { font-size: 2.2rem; font-weight: 800; line-height: 1; color: var(--amber-dark); min-width: 2ch; }
+    .benefit h3 { font-size: 1.15rem; margin-bottom: 6px; }
+    .benefit p { color: var(--muted); }
+    @media (min-width: 760px) { .benefits .grid { grid-template-columns: repeat(2, 1fr); } }
+
+    /* how it works */
+    .how { background: var(--green-dark); color: var(--white); }
+    .how .kicker { color: var(--amber); }
+    .how .sec-head p { color: #cfe5d5; }
+    .steps { display: grid; gap: 22px; counter-reset: step; grid-template-columns: minmax(0, 1fr); }
+    .step { counter-increment: step; position: relative; padding: 28px 26px 26px; border-radius: var(--radius); background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .16); }
+    .step::before { content: counter(step); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--amber); color: #2a1d00; font-weight: 800; font-size: 1.2rem; margin-bottom: 16px; }
+    .step h3 { font-size: 1.25rem; margin-bottom: 8px; }
+    .step p { color: #cfe5d5; }
+    @media (min-width: 820px) { .steps { grid-template-columns: repeat(3, 1fr); } }
+
+    /* roles */
+    .roles { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+    .role { border-radius: var(--radius); padding: 26px; background: var(--white); border: 1px solid var(--line); }
+    .role h3 { font-size: 1.2rem; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--green); }
+    .role li { display: flex; gap: 10px; padding-block: 5px; color: var(--muted); }
+    .role li .i { color: var(--green); width: 20px; height: 20px; margin-top: 3px; stroke-width: 2.6; }
+    @media (min-width: 820px) { .roles { grid-template-columns: repeat(3, 1fr); } }
+
+    /* pricing */
+    .pricing { background: linear-gradient(180deg, var(--cream), #ecf3ed); }
+    .toggle { display: inline-flex; padding: 5px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); margin-top: 26px; }
+    .toggle button { border: 0; background: transparent; font: inherit; font-weight: 700; padding: 10px 22px; min-height: 44px; border-radius: 999px; cursor: pointer; color: var(--muted); }
+    .toggle button[aria-pressed="true"] { background: var(--green); color: var(--white); }
+    .toggle .save { font-size: .78rem; background: var(--amber); color: #2a1d00; padding: 2px 8px; border-radius: 999px; margin-left: 8px; }
+    .plans { display: grid; gap: 22px; margin-top: 40px; align-items: stretch; grid-template-columns: minmax(0, 1fr); }
+    .plan { position: relative; display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--line); border-radius: 24px; padding: 32px 28px; }
+    .plan.pop { border: 2px solid var(--green); box-shadow: var(--shadow); }
+    .plan .tag { position: absolute; top: -14px; left: 28px; background: var(--green); color: var(--white); font-size: .8rem; font-weight: 800; padding: 4px 14px; border-radius: 999px; letter-spacing: .04em; text-transform: uppercase; }
+    .plan h3 { font-size: 1.3rem; }
+    .plan .for { color: var(--muted); margin-top: 4px; min-height: 3.2em; }
+    .price { margin-block: 18px 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+    .price .amt { font-size: 3rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+    .price .per { color: var(--muted); font-weight: 600; }
+    .billed { color: var(--muted); font-size: .92rem; min-height: 1.5em; }
+    .plan ul { margin: 22px 0 28px; display: grid; gap: 11px; flex: 1; }
+    .plan li { display: flex; gap: 10px; align-items: flex-start; }
+    .plan li .i { color: var(--green); width: 20px; height: 20px; margin-top: 3px; stroke-width: 2.6; }
+    .plan .btn { width: 100%; }
+    .price-notes { margin-top: 34px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 30px; color: var(--muted); font-weight: 600; }
+    .price-notes li { display: inline-flex; gap: 8px; align-items: center; }
+    .price-notes .i { color: var(--green); width: 20px; height: 20px; stroke-width: 2.6; }
+    @media (min-width: 900px) { .plans { grid-template-columns: repeat(3, 1fr); } }
+
+    /* trust */
+    .trust { background: var(--green-deep); color: var(--white); }
+    .trust .kicker { color: var(--amber); }
+    .trust .sec-head p { color: #cfe5d5; }
+    .trust-grid { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+    .trust-item { padding: 24px; border-radius: var(--radius); background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .15); }
+    .trust-item .i { color: var(--amber); width: 30px; height: 30px; margin-bottom: 12px; }
+    .trust-item h3 { font-size: 1.15rem; margin-bottom: 6px; }
+    .trust-item p { color: #cfe5d5; }
+    @media (min-width: 720px) { .trust-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1000px) { .trust-grid { grid-template-columns: repeat(4, 1fr); } }
+
+    /* faq */
+    .faq-list { max-width: 820px; margin-inline: auto; display: grid; gap: 12px; }
+    details { background: var(--white); border: 1px solid var(--line); border-radius: 14px; }
+    summary { cursor: pointer; list-style: none; padding: 20px 56px 20px 22px; font-weight: 700; font-size: 1.08rem; position: relative; min-height: 56px; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; position: absolute; right: 22px; top: 50%; transform: translateY(-50%); font-size: 1.6rem; color: var(--green); font-weight: 600; }
+    details[open] summary::after { content: "\2212"; }
+    details p { padding: 0 22px 22px; color: var(--muted); max-width: 70ch; }
+
+    /* final cta */
+    .final { background: linear-gradient(160deg, var(--green), var(--green-deep)); color: var(--white); text-align: center; }
+    .final h2 { max-width: 20ch; margin-inline: auto; }
+    .final p { margin: 16px auto 30px; max-width: 46ch; color: #d6eadc; font-size: 1.15rem; }
+    .final .small { margin-top: 18px; font-size: .95rem; color: #b9d8c3; }
+
+    footer { background: var(--green-deep); color: #b9d8c3; padding-block: 36px; font-size: .95rem; border-top: 1px solid rgba(255, 255, 255, .12); }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 30px; justify-content: space-between; align-items: center; }
+    footer .brand { color: var(--white); }
+    footer .brand .i { fill: var(--amber); stroke: var(--green-deep); }
+    footer nav { display: flex; gap: 22px; flex-wrap: wrap; }
+    footer a { text-decoration: none; }
+    footer a:hover { color: var(--white); text-decoration: underline; }
+
+    /* sticky phone CTA */
+    .sticky-cta { position: fixed; inset: auto 0 0 0; z-index: 60; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(247, 245, 239, .96); border-top: 1px solid var(--line); backdrop-filter: blur(8px); transform: translateY(110%); transition: transform .25s ease; }
+    .sticky-cta.show { transform: none; }
+    .sticky-cta .btn { width: 100%; }
+    @media (min-width: 820px) { .sticky-cta { display: none; } }
+    @media (max-width: 819px) { body { padding-bottom: 76px; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .btn, .sticky-cta { transition: none; }
+      .btn:hover { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M17 14.2c2.4.2 4 2.1 4 4.8"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+    <symbol id="i-rupee" viewBox="0 0 24 24"><path d="M7 5h10M7 9h10M7 5c5 0 7 1.5 7 4s-2 4-7 4l7 6"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2z"/><path d="M4 7l11-3v3M16 13.5h.01"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+    <symbol id="i-whatsapp" viewBox="0 0 24 24"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1112 20.5a8.4 8.4 0 01-4-1z"/><path d="M9 8.5c0 3.5 2.5 6 6 6l1-1.5-2-1-1 .8a4 4 0 01-2-2l.8-1-1-2z"/></symbol>
+  </svg>
+
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="Pestly, back to the top">
+        <svg class="i" aria-hidden="true"><use href="#i-shield" /></svg>
+        Pestly
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">Questions</a>
+      </nav>
+      <a class="btn btn-green" href="#pricing" data-cta>Get a free demo</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top" style="padding-block:0">
+      <div class="wrap">
+        <div>
+          <span class="eyebrow">Made for small pest control businesses</span>
+          <h1>Run your pest control business <em>from your phone.</em></h1>
+          <p class="lead">Quotes, visits, bills, warranties, technician pay and WhatsApp reminders in one simple app. No computer, no notebook, no mess.</p>
+          <div class="hero-cta">
+            <a class="btn btn-amber" href="#pricing" data-cta>
+              <svg class="i" aria-hidden="true"><use href="#i-whatsapp" /></svg>
+              Get a free demo on WhatsApp
+            </a>
+            <a class="btn btn-ghost" href="#pricing">See pricing</a>
+          </div>
+          <ul class="chips" aria-label="Why owners like it">
+            <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Works on any phone, nothing to download from a store</li>
+            <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Your own WhatsApp, no per-message fees</li>
+            <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Your data stays yours</li>
+          </ul>
+        </div>
+        <div class="hero-phones" aria-hidden="false">
+          <div class="phone"><img src="images/home.png" width="780" height="1688" alt="The Home screen showing visits today and tomorrow, overdue jobs and finished jobs without a bill" /></div>
+          <div class="phone"><img src="images/quote.png" width="780" height="1688" alt="The quote calculator with two services and the total price always visible" /></div>
+          <div class="phone"><img src="images/reminders.png" width="780" height="1688" alt="WhatsApp reminders ready to send with one tap" /></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROBLEM -->
+    <section class="problem" aria-labelledby="problem-h">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="kicker">Sound familiar?</span>
+          <h2 id="problem-h">Most pest control businesses run on a notebook, a few WhatsApp chats and memory.</h2>
+        </div>
+        <ul class="pains">
+          <li class="pain"><svg class="i" aria-hidden="true"><use href="#i-x" /></svg><div><strong>"Is that house still under warranty?"</strong><span>You scroll old chats and flip through pages while the customer waits.</span></div></li>
+          <li class="pain"><svg class="i" aria-hidden="true"><use href="#i-x" /></svg><div><strong>Follow-up visits get forgotten</strong><span>A missed reminder is a missed repeat customer, and a bad review.</span></div></li>
+          <li class="pain"><svg class="i" aria-hidden="true"><use href="#i-x" /></svg><div><strong>Technicians call to ask the price</strong><span>Or worse, they quote on the spot without asking you.</span></div></li>
+          <li class="pain"><svg class="i" aria-hidden="true"><use href="#i-x" /></svg><div><strong>Finished jobs that never got billed</strong><span>Work done, money not collected, nobody noticed.</span></div></li>
+          <li class="pain"><svg class="i" aria-hidden="true"><use href="#i-x" /></svg><div><strong>Month-end pay arguments</strong><span>"I did 14 jobs." "No, it was 12." Nobody has the real list.</span></div></li>
+          <li class="pain"><svg class="i" aria-hidden="true"><use href="#i-x" /></svg><div><strong>Hand-written bills that look unprofessional</strong><span>Numbers that skip, customers who ask for a copy, and no record.</span></div></li>
+        </ul>
+        <p class="after"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Pestly puts all of that in one place, on the phone you already carry.</p>
+      </div>
+    </section>
+
+    <!-- FEATURES: big rows -->
+    <section id="features" aria-labelledby="features-h">
+      <div class="wrap">
+        <div class="sec-head center">
+          <span class="kicker">What you get</span>
+          <h2 id="features-h">Everything a small pest control business needs. Nothing it doesn't.</h2>
+          <p>Built with a working pest control business, so every screen answers a question an owner really asks.</p>
+        </div>
+
+        <div class="rows">
+          <article class="row">
+            <div class="art"><div class="phone"><img loading="lazy" src="images/home.png" width="780" height="1688" alt="Home screen: 4 visits today, 6 tomorrow, 2 overdue jobs, 3 visits not confirmed, 1 finished job without a bill" /></div></div>
+            <div>
+              <span class="kicker">Your day at a glance</span>
+              <h3>Open the app. Know exactly what needs you today.</h3>
+              <p class="big">One Home screen shows today's and tomorrow's visits, and flags what is slipping before it becomes a problem.</p>
+              <ul class="ticks">
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Overdue jobs, in red, so nothing is forgotten</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Tomorrow's visits that the customer has not confirmed yet</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Finished jobs that still have no bill, so you always get paid</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="row rev">
+            <div class="art"><div class="phone"><img loading="lazy" src="images/quote.png" width="780" height="1688" alt="Quote calculator: cockroach drilling at 1,200 sq ft and termite drilling at 300 sq ft, total 6,600 rupees" /></div></div>
+            <div>
+              <span class="kicker">Quote in seconds</span>
+              <h3>Price any job on the spot, and get it right every time.</h3>
+              <p class="big">Pick the service, type the square feet, and see the price. Your rates are set once, so every quote is the same no matter who gives it.</p>
+              <ul class="ticks">
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Several services in one quote, with the total always in sight</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Exact rupee amounts, no rounding surprises</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>You set your own services and rates</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="row">
+            <div class="art"><div class="phone"><img loading="lazy" src="images/today.png" width="780" height="1688" alt="A technician's day: only their own visits, with no prices and no pay shown" /></div></div>
+            <div>
+              <span class="kicker">For your technicians</span>
+              <h3>A simple phone view your technicians can use without training.</h3>
+              <p class="big">Each technician sees only their own visits for the day. They finish a visit and add a photo as proof. They never see prices or what anyone is paid.</p>
+              <ul class="ticks">
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Their visits only, in the order of the day</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Photo of the finished work attached to the visit</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>No prices, no pay, no other customers' details</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="row rev">
+            <div class="art"><div class="phone"><img loading="lazy" src="images/reminders.png" width="780" height="1688" alt="WhatsApp reminders list with a button that opens the message ready to send" /></div></div>
+            <div>
+              <span class="kicker">WhatsApp reminders</span>
+              <h3>Never miss a follow-up. Remind a customer in one tap.</h3>
+              <p class="big">Pestly lists who is due a reminder. Tap once, WhatsApp opens with the message already written, and you press send from your own number.</p>
+              <ul class="ticks">
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>You edit the wording and the timing</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Mark replies as confirmed, and record "STOP" so you never message someone who opted out</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Your own WhatsApp, so no per-message fees and no new number to explain</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="row">
+            <div class="art"><div class="phone"><img loading="lazy" src="images/warranties.png" width="780" height="1688" alt="Warranty lookup showing which houses are still covered and which warranties end soon" /></div></div>
+            <div>
+              <span class="kicker">Warranty lookup</span>
+              <h3>"Is this house still covered?" Answered in seconds.</h3>
+              <p class="big">Every treatment can carry a warranty. Search by customer and see straight away what is covered and what ends soon, so you can call before it lapses and earn the renewal.</p>
+              <ul class="ticks">
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Covered or not, with the end date</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>A list of warranties ending soon, ready to call</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Full history of every visit for each customer</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEATURES: cards -->
+    <section class="more" aria-labelledby="more-h">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="kicker">And the rest of the business</span>
+          <h2 id="more-h">The back office, done properly.</h2>
+        </div>
+        <div class="cards">
+          <div class="card"><div class="ic"><svg class="i" aria-hidden="true"><use href="#i-receipt" /></svg></div><h3>Bills and receipts</h3><p>Numbered bills and receipts that never skip a number. Record payments, including UPI, and see who still owes you.</p></div>
+          <div class="card"><div class="ic"><svg class="i" aria-hidden="true"><use href="#i-users" /></svg></div><h3>Customers in one place</h3><p>Phone numbers, addresses, visits, bills and warranties together. No more searching old chats.</p></div>
+          <div class="card"><div class="ic"><svg class="i" aria-hidden="true"><use href="#i-wallet" /></svg></div><h3>Technician pay, settled</h3><p>Set the pay per job for each technician. Pestly keeps the running total and gives a receipt for every payout. No month-end arguments.</p></div>
+          <div class="card"><div class="ic"><svg class="i" aria-hidden="true"><use href="#i-list" /></svg></div><h3>Who did what, and when</h3><p>An activity log records every important change, so you always know who touched a bill, a job or a setting.</p></div>
+          <div class="card"><div class="ic"><svg class="i" aria-hidden="true"><use href="#i-download" /></svg></div><h3>Installs like an app</h3><p>Open the link on your phone and add it to your home screen. It opens even with no signal, and updates itself when you say so.</p></div>
+          <div class="card"><div class="ic"><svg class="i" aria-hidden="true"><use href="#i-trash" /></svg></div><h3>Customer data, under control</h3><p>Export everything you hold about a customer, or erase it when they ask. Privacy done the right way.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BENEFITS -->
+    <section class="benefits" aria-labelledby="benefits-h">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="kicker">If you choose us</span>
+          <h2 id="benefits-h">What changes in your business.</h2>
+        </div>
+        <div class="grid">
+          <div class="benefit"><span class="num" aria-hidden="true">1</span><div><h3>You get paid for every job</h3><p>Finished jobs without a bill are flagged on your Home screen, so work never goes unpaid by accident.</p></div></div>
+          <div class="benefit"><span class="num" aria-hidden="true">2</span><div><h3>More repeat customers</h3><p>Timely reminders and warranty follow-ups bring people back before they call a competitor.</p></div></div>
+          <div class="benefit"><span class="num" aria-hidden="true">3</span><div><h3>Calm, fair pay for your team</h3><p>Every technician's jobs and pay are on record, so month-end takes minutes instead of arguments.</p></div></div>
+          <div class="benefit"><span class="num" aria-hidden="true">4</span><div><h3>A more professional look</h3><p>Numbered bills and receipts, quick exact quotes and on-time reminders make a small business feel established.</p></div></div>
+          <div class="benefit"><span class="num" aria-hidden="true">5</span><div><h3>Hours back every week</h3><p>No more rewriting the same details in a notebook, a chat and a bill. Enter it once.</p></div></div>
+          <div class="benefit"><span class="num" aria-hidden="true">6</span><div><h3>Peace of mind</h3><p>Your records are safe, private and never visible to any other business using Pestly.</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW IT WORKS -->
+    <section class="how" id="how" aria-labelledby="how-h">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="kicker">How it works</span>
+          <h2 id="how-h">Up and running in an afternoon.</h2>
+          <p>No computer, no installation, no IT person.</p>
+        </div>
+        <ol class="steps" style="list-style:none;padding:0;margin:0">
+          <li class="step"><h3>Set up your business</h3><p>Add your business name, your services and your rates. Your account is private to you.</p></li>
+          <li class="step"><h3>Add your team</h3><p>Give each technician their own login. Choose what each person is allowed to see and do.</p></li>
+          <li class="step"><h3>Start working</h3><p>Quote, schedule, finish, bill, remind. Everything is on your phone and your technicians' phones.</p></li>
+        </ol>
+
+        <div class="roles" style="margin-top:44px">
+          <div class="role" style="background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);color:#fff">
+            <h3 style="color:var(--amber)"><svg class="i" aria-hidden="true"><use href="#i-shield" /></svg>Owner</h3>
+            <ul>
+              <li style="color:#cfe5d5"><svg class="i" aria-hidden="true" style="color:var(--amber)"><use href="#i-check" /></svg>Sees everything: money, team, settings</li>
+              <li style="color:#cfe5d5"><svg class="i" aria-hidden="true" style="color:var(--amber)"><use href="#i-check" /></svg>Adds people, sets pay, turns access off</li>
+              <li style="color:#cfe5d5"><svg class="i" aria-hidden="true" style="color:var(--amber)"><use href="#i-check" /></svg>Full activity log</li>
+            </ul>
+          </div>
+          <div class="role" style="background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);color:#fff">
+            <h3 style="color:var(--amber)"><svg class="i" aria-hidden="true"><use href="#i-phone" /></svg>Office staff</h3>
+            <ul>
+              <li style="color:#cfe5d5"><svg class="i" aria-hidden="true" style="color:var(--amber)"><use href="#i-check" /></svg>Customers, quotes, jobs and bills</li>
+              <li style="color:#cfe5d5"><svg class="i" aria-hidden="true" style="color:var(--amber)"><use href="#i-check" /></svg>Sends WhatsApp reminders</li>
+              <li style="color:#cfe5d5"><svg class="i" aria-hidden="true" style="color:var(--amber)"><use href="#i-check" /></svg>Cannot see team pay or settings</li>
+            </ul>
+          </div>
+          <div class="role" style="background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);color:#fff">
+            <h3 style="color:var(--amber)"><svg class="i" aria-hidden="true"><use href="#i-camera" /></svg>Technician</h3>
+            <ul>
+              <li style="color:#cfe5d5"><svg class="i" aria-hidden="true" style="color:var(--amber)"><use href="#i-check" /></svg>Only their own visits</li>
+              <li style="color:#cfe5d5"><svg class="i" aria-hidden="true" style="color:var(--amber)"><use href="#i-check" /></svg>Finishes visits and adds photos</li>
+              <li style="color:#cfe5d5"><svg class="i" aria-hidden="true" style="color:var(--amber)"><use href="#i-check" /></svg>No prices, no pay, nothing extra</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRICING -->
+    <section class="pricing" id="pricing" aria-labelledby="pricing-h">
+      <div class="wrap">
+        <div class="sec-head center">
+          <span class="kicker">Pricing</span>
+          <h2 id="pricing-h">Simple monthly pricing. Every plan has every feature.</h2>
+          <p>Pay by the size of your team. No setup fee, no long contract, cancel any time.</p>
+          <div class="toggle" role="group" aria-label="Billing period">
+            <button type="button" data-period="monthly" aria-pressed="true">Monthly</button>
+            <button type="button" data-period="yearly" aria-pressed="false">Yearly <span class="save">2 months free</span></button>
+          </div>
+        </div>
+
+        <div class="plans">
+          <article class="plan">
+            <h3>Solo</h3>
+            <p class="for">For an owner working alone or with one technician.</p>
+            <p class="price"><span class="amt" data-monthly="₹499" data-yearly="₹4,990">₹499</span><span class="per" data-monthly="/ month" data-yearly="/ year">/ month</span></p>
+            <p class="billed" data-monthly="Billed monthly" data-yearly="That is about ₹416 a month">Billed monthly</p>
+            <ul>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Owner plus 1 technician</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Unlimited customers, quotes and bills</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>WhatsApp reminders and warranty lookup</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Help getting started</li>
+            </ul>
+            <a class="btn btn-line" href="#" data-cta data-plan="Solo">Start free trial</a>
+          </article>
+
+          <article class="plan pop">
+            <span class="tag">Most popular</span>
+            <h3>Team</h3>
+            <p class="for">For a growing business with a small crew.</p>
+            <p class="price"><span class="amt" data-monthly="₹999" data-yearly="₹9,990">₹999</span><span class="per" data-monthly="/ month" data-yearly="/ year">/ month</span></p>
+            <p class="billed" data-monthly="Billed monthly" data-yearly="That is about ₹832 a month">Billed monthly</p>
+            <ul>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Owner, office staff and up to 5 technicians</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Technician pay and payout receipts</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Activity log of every change</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Help getting started</li>
+            </ul>
+            <a class="btn btn-green" href="#" data-cta data-plan="Team">Start free trial</a>
+          </article>
+
+          <article class="plan">
+            <h3>Growing</h3>
+            <p class="for">For an established business with many visits a day.</p>
+            <p class="price"><span class="amt" data-monthly="₹1,799" data-yearly="₹17,990">₹1,799</span><span class="per" data-monthly="/ month" data-yearly="/ year">/ month</span></p>
+            <p class="billed" data-monthly="Billed monthly" data-yearly="That is about ₹1,499 a month">Billed monthly</p>
+            <ul>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Owner, office staff and up to 15 technicians</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Everything in Team</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Priority support on WhatsApp</li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Help getting started</li>
+            </ul>
+            <a class="btn btn-line" href="#" data-cta data-plan="Growing">Start free trial</a>
+          </article>
+        </div>
+
+        <ul class="price-notes">
+          <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>14 days free, no card needed</li>
+          <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>No setup fee</li>
+          <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Cancel any time</li>
+          <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Your data can be exported</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- TRUST -->
+    <section class="trust" aria-labelledby="trust-h">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="kicker">Your customers are your business</span>
+          <h2 id="trust-h">Built to keep your data private and your records honest.</h2>
+          <p>We treat security as part of the product, and we test it, rather than just saying it.</p>
+        </div>
+        <div class="trust-grid">
+          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-lock" /></svg><h3>Walled off from everyone else</h3><p>Every business is kept apart, and the database itself enforces it. No other business can ever see yours.</p></div>
+          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-shield" /></svg><h3>Safe sign-in</h3><p>Passwords are stored in scrambled form, never as plain text. You can turn any team member's access off in one tap.</p></div>
+          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-list" /></svg><h3>Everything is on record</h3><p>Bills and receipts are numbered without gaps, and the activity log shows who did what and when.</p></div>
+          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><h3>Tested, not just promised</h3><p>More than 4,000 automated checks run on every change, including attempts to break in on purpose.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" aria-labelledby="faq-h">
+      <div class="wrap">
+        <div class="sec-head center">
+          <span class="kicker">Questions</span>
+          <h2 id="faq-h">Straight answers.</h2>
+        </div>
+        <div class="faq-list">
+          <details>
+            <summary>Do I need to install anything from the Play Store or App Store?</summary>
+            <p>No. Open the link in your phone's browser and choose "Add to Home screen". It then sits on your phone like any other app, with its own icon. It works on Android and iPhone.</p>
+          </details>
+          <details>
+            <summary>Does it work without internet?</summary>
+            <p>The app opens even with no signal, and it tells you plainly that you are offline. To see or save jobs, bills and customers you need a connection, so your records are always the one true copy and never get out of step.</p>
+          </details>
+          <details>
+            <summary>Does it send WhatsApp messages by itself?</summary>
+            <p>No, and that is on purpose. Pestly shows who is due a reminder and opens WhatsApp with the message already written. You press send from your own number. That means no per-message charges, no new number for customers to trust, and no risk of your number being blocked for bulk messaging.</p>
+          </details>
+          <details>
+            <summary>Can my technicians see my prices or what other people are paid?</summary>
+            <p>No. A technician sees only their own visits. Prices, bills, pay and other customers are hidden from them completely, not just tucked out of sight.</p>
+          </details>
+          <details>
+            <summary>Does it make GST invoices?</summary>
+            <p>Not yet. Bills and receipts are numbered, kept safely, and show your business details, but GST invoicing is not included at the moment. If you are GST-registered, tell us when you ask for the demo so we can plan around your needs.</p>
+          </details>
+          <details>
+            <summary>Which languages does it support?</summary>
+            <p>The app is in English today. It uses simple words and large buttons so that it is easy for people who are not comfortable with long English text.</p>
+          </details>
+          <details>
+            <summary>Is my customers' data safe? Who can see it?</summary>
+            <p>Only the people you add to your own team, and only what their role allows. Other businesses on Pestly can never see yours. Every important change is logged, and you can export or erase any customer's data on request.</p>
+          </details>
+          <details>
+            <summary>What if I have more technicians than my plan allows?</summary>
+            <p>Message us and we will move you to the next plan. Your data and settings stay exactly as they are.</p>
+          </details>
+          <details>
+            <summary>Can I cancel any time?</summary>
+            <p>Yes. There is no long contract. You can export your customers' data before you leave.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- FINAL CTA -->
+    <section class="final" aria-labelledby="final-h">
+      <div class="wrap">
+        <h2 id="final-h">See it working with your own services and rates.</h2>
+        <p>Message us on WhatsApp for a free demo. We will show you the app, set up a trial for your business and answer anything you ask.</p>
+        <a class="btn btn-amber" href="#" data-cta>
+          <svg class="i" aria-hidden="true"><use href="#i-whatsapp" /></svg>
+          Get a free demo on WhatsApp
+        </a>
+        <p class="small">14 days free. No card. No contract.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><svg class="i" aria-hidden="true"><use href="#i-shield" /></svg>Pestly</a>
+      <nav aria-label="Footer">
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">Questions</a>
+        <a href="#" data-cta>Contact</a>
+      </nav>
+      <span>© <span id="year">2026</span> Pestly. Made in India for pest control businesses.</span>
+    </div>
+  </footer>
+
+  <aside class="sticky-cta" id="stickyCta" aria-label="Free demo">
+    <a class="btn btn-green" href="#" data-cta>
+      <svg class="i" aria-hidden="true"><use href="#i-whatsapp" /></svg>
+      Get a free demo
+    </a>
+  </aside>
+
+  <script>
+    // ----- EDIT THESE before publishing -----
+    // WhatsApp number in international format, digits only (91 then the 10-digit number).
+    var CONTACT = { whatsapp: "910000000000" };
+    // ----------------------------------------
+
+    (function () {
+      var base = "https://wa.me/" + CONTACT.whatsapp + "?text=";
+      document.querySelectorAll("[data-cta]").forEach(function (a) {
+        var plan = a.getAttribute("data-plan");
+        var msg = plan
+          ? "Hi, I run a pest control business and I'd like a free trial of the " + plan + " plan."
+          : "Hi, I run a pest control business and I'd like a free demo of Pestly.";
+        a.href = base + encodeURIComponent(msg);
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      });
+
+      document.getElementById("year").textContent = new Date().getFullYear();
+
+      // pricing toggle
+      var buttons = document.querySelectorAll(".toggle button");
+      buttons.forEach(function (b) {
+        b.addEventListener("click", function () {
+          var period = b.getAttribute("data-period");
+          buttons.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+          document.querySelectorAll(".plans [data-" + period + "]").forEach(function (el) {
+            el.textContent = el.getAttribute("data-" + period);
+          });
+        });
+      });
+
+      // sticky bar on phones: show after the hero, hide while the pricing or final CTA is on screen
+      var bar = document.getElementById("stickyCta");
+      var hero = document.getElementById("top");
+      var hidden = new Set();
+      function update(heroGone) { bar.classList.toggle("show", heroGone && hidden.size === 0); }
+      var heroGone = false;
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver(function (e) { heroGone = !e[0].isIntersecting; update(heroGone); }).observe(hero);
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (en) { en.isIntersecting ? hidden.add(en.target) : hidden.delete(en.target); });
+          update(heroGone);
+        });
+        io.observe(document.getElementById("pricing"));
+        io.observe(document.querySelector(".final"));
+      }
+    })();
+  </script>
+</body>
+</html>
