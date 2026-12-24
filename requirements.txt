@@ -1,0 +1,4 @@
+# Vercel installs the API's libraries from this file (the one at the top of the project). It only points at the
+# backend's own lists, so there is one place to change them. Pinned exactly, like the Docker image.
+-r backend/requirements-prod.txt
+-c backend/constraints.txt

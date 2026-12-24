@@ -1,10 +1,14 @@
+from typing import Literal
+
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     """All configuration comes from environment variables (or backend/.env). No secrets in code."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: a start-up error must never print the values it was given (they include secret keys).
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     environment: str = "development"
     # Only our own frontend may call the API from a browser. Never use "*".
@@ -21,6 +25,17 @@ class Settings(BaseSettings):
     max_image_pixels: int = 40_000_000
     # Where uploaded photos are kept (a private folder; never served directly). Use a persistent volume in production.
     upload_dir: str = "uploads"
+    # Where photo files live: "disk" (the private folder above) or "s3" (a PRIVATE bucket on any S3-compatible service,
+    # for example Cloudflare R2). Use "s3" wherever the disk does not last, such as a serverless host.
+    storage_backend: Literal["disk", "s3"] = "disk"
+    s3_bucket: str | None = None
+    s3_endpoint_url: str | None = None  # e.g. https://<account id>.r2.cloudflarestorage.com ; empty for AWS itself
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: SecretStr | None = None  # a secret: never printed, never logged
+    s3_region: str = "auto"  # Cloudflare R2 uses "auto"; AWS needs the real region name
+    # Ask the service to refuse writing over an existing file (the S3 "If-None-Match" header). Turn off for a service that
+    # does not understand it: Backblaze B2 answers by dropping the connection (checked against the real service).
+    s3_conditional_write: bool = True
 
     # Per visitor address, per minute. 0 turns a limit off. Login is limited much harder than the rest.
     rate_limit_login_per_minute: int = 20
@@ -36,6 +51,10 @@ class Settings(BaseSettings):
     db_connect_timeout_seconds: int = 5
     # Longest a single query may run. A runaway query (for example a huge search) is cancelled.
     db_statement_timeout_ms: int = 15000
+    # true when DATABASE_URL goes through a connection pooler (for example Neon's "-pooler" address, used by serverless
+    # hosts). A pooler in transaction mode refuses connection start-up options and shares connections between visitors, so
+    # the app then (1) sets the query time limit inside every transaction instead and (2) turns off prepared statements.
+    db_pooler_mode: bool = False
 
     # 'Today' for jobs and warranties is today in this time zone (an IANA name).
     business_timezone: str = "Asia/Kolkata"
@@ -45,6 +64,16 @@ class Settings(BaseSettings):
     # After this many wrong passwords in a row the account locks for lockout_minutes.
     max_failed_logins: int = 5
     lockout_minutes: int = 15
+
+
+    @model_validator(mode="after")
+    def _storage_is_complete(self) -> "Settings":
+        """Fail at start-up, with a clear message, rather than on the first photo upload."""
+        if self.storage_backend == "s3":
+            missing = [name for name in ("s3_bucket", "s3_access_key_id", "s3_secret_access_key") if not getattr(self, name)]
+            if missing:
+                raise ValueError("STORAGE_BACKEND=s3 needs these settings too: " + ", ".join(m.upper() for m in missing))
+        return self
 
 
 settings = Settings()

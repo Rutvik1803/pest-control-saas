@@ -25,6 +25,10 @@ Secrets go in the platform's secret store, never in git or the image.
 | `CORS_ORIGINS` | your frontend's address | A JSON list, e.g. `["https://app.example.com"]`. **If it's wrong, every login returns 403.** |
 | `BUSINESS_TIMEZONE` | default `Asia/Kolkata` | What "today" means for jobs, warranties, and reminders. |
 | `UPLOAD_DIR` | photo folder | The image sets `/data/uploads`. Mount a persistent volume there. |
+| `STORAGE_BACKEND` | `disk` (default) or `s3` | `s3` keeps photos in a private bucket on any S3-compatible service; needed where the disk does not last. Needs the next five settings. |
+| `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | the bucket and a key limited to it | The bucket must be **private**. The secret is never printed. For Cloudflare R2, `S3_REGION` is `auto`. |
+| `S3_CONDITIONAL_WRITE` | `true` (default) or `false` | Asks the storage service to refuse writing over an existing file. Set `false` for Backblaze B2, which drops the connection on that header (checked against the real service). |
+| `DB_POOLER_MODE` | `true` behind a connection pooler | For a serverless host and a pooled database address (for example Neon's "-pooler"). Sets the query time limit inside each transaction, and turns prepared statements off. Migrations still use the direct address. |
 | `TRUST_PROXY_HEADERS` | `true` behind a proxy | Only if your proxy **overwrites** `X-Forwarded-For` itself. Otherwise leave it `false`. |
 | `RATE_LIMIT_LOGIN_PER_MINUTE`, `RATE_LIMIT_PER_MINUTE` | defaults 20 and 600 per address | In memory, per process. Fine for one copy of the app. |
 | `MAX_REQUEST_BYTES`, `MAX_PHOTO_BYTES`, `MAX_PHOTOS_PER_JOB` | defaults 1 MB, 8 MB, 12 | |

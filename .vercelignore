@@ -1,0 +1,18 @@
+# Files Vercel does not need to receive when it is deployed from this computer (a deploy from GitHub never sees them).
+.git
+.github
+.venv
+**/.venv
+**/node_modules
+**/__pycache__
+backend/tests
+backend/scripts
+backend/backups
+backend/uploads
+backend/sample-output
+docs/images
+landing
+.env
+.env.*
+*.dump
+*.sql.gz
