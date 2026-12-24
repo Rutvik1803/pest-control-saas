@@ -3,6 +3,9 @@
   "installCommand": "cd frontend && npm ci",
   "buildCommand": "cd frontend && npm run build",
   "outputDirectory": "frontend/dist",
+  "regions": [
+    "sin1"
+  ],
   "functions": {
     "api/index.py": {
       "excludeFiles": "{frontend,docs,landing,.github,backend/tests,backend/scripts,backend/backups,backend/uploads,backend/sample-output,backend/migrations,backend/.venv}/**"

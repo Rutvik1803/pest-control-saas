@@ -69,6 +69,10 @@ def test_the_function_file_and_its_requirements_exist_and_use_the_backends_pins(
     assert "pytest" not in prod and "bandit" not in prod  # test tools never ship
 
 
+def test_the_functions_run_next_to_the_database():
+    assert CONFIG["regions"] == ["sin1"]  # Singapore, beside Neon (ap-southeast-1): the API and its database should be close
+
+
 def test_the_function_does_not_carry_the_tests_the_frontend_or_the_docs():
     excluded = CONFIG["functions"]["api/index.py"]["excludeFiles"]
     for part in ("frontend", "docs", "backend/tests", "backend/backups", "backend/uploads", "backend/.venv", ".github"):
