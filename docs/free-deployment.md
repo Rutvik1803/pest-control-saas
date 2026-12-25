@@ -46,8 +46,8 @@ Why one address: the login cookie and the backend's "foreign site" check only wo
 | 3 | Create the Neon project; set the database addresses on your Mac | You | **done 2026-12-24** |
 | 4 | Run migrations on Neon and the live-server checks against it | Claude | **done 2026-12-24** |
 | 5 | Create the private photo bucket and a one-bucket key (Backblaze B2: Cloudflare R2 asked for a card) | You, then Claude tested it | **done 2026-12-24** |
-| 6 | Connect the repo to Vercel, add the environment variables, deploy | You | in progress |
-| 7 | Fix what the first deploy shows | Claude | not started |
+| 6 | Connect the repo to Vercel, add the environment variables, deploy | You | **deployed 2026-12-25** (one setting to correct: `CORS_ORIGINS`) |
+| 7 | Fix what the first deploy shows | Claude | **done 2026-12-25** (`CORS_ORIGINS` corrected and redeployed, rechecked) |
 | 8 | Create the friend's owner account, try it on a real phone | You | not started |
 
 ---
@@ -167,7 +167,7 @@ All of this is on your Mac only. Nothing was sent anywhere and no account was ne
 | `DB_POOLER_MODE` | `true` |
 | `DB_CONNECT_TIMEOUT_SECONDS` | `10` |
 | `REQUEST_TIMEOUT_SECONDS` | `8` |
-| `CORS_ORIGINS` | `["https://pest-control-saas.vercel.app"]` (exactly the site's address, as a JSON list; fix it if Vercel gives a different one) |
+| `CORS_ORIGINS` | `["https://<your project's real address>"]`, exactly, as a JSON list. **Do not guess it:** Vercel names are first come first served, so `pest-control-saas.vercel.app` already belonged to someone else's project and ours became `pest-control-saas-lac.vercel.app` |
 | `STORAGE_BACKEND` | `s3` |
 | `S3_BUCKET` | `pest-photos-control` |
 | `S3_ENDPOINT_URL` | `https://s3.eu-central-003.backblazeb2.com` |
@@ -196,8 +196,27 @@ source ~/photos.env; printf %s "$S3_SECRET_ACCESS_KEY" | pbcopy
 - **Failed:** `PYTHON_REQUIREMENTS_PARSE_ERROR: could not parse requirements.txt: Error parsing included file`. Vercel's reader could not follow the `-r backend/requirements-prod.txt` and `-c backend/constraints.txt` lines. Fix: the root `requirements.txt` is now a **plain list of 41 exactly pinned packages** (no includes, extras or comments), written by `backend/scripts/vercel_requirements.py` from what the backend really installs. A test fails if the file drifts or turns back into something Vercel cannot read (planted-bug round 6/6). Proof it is complete: only that file was installed into a brand-new empty environment and the Vercel entry loaded from it.
 - Still to see on the next deploy: that Vercel accepts Python 3.13 (`.python-version`) and the function size.
 
-### Steps 7 to 8
-*Not started.* Details are written here when each step is done.
+**Second deploy (commit `33d0652`): succeeded.** Vercel used **Python 3.13** (from `.python-version`), installed the 41 packages with `uv`, built in 26 s and deployed. The frontend build is under a second.
+
+**The address:** `https://pest-control-saas-lac.vercel.app` (Vercel's own choice, because the plain name was already taken by a stranger's site).
+
+### Step 7. Live checks on the real site (Claude), 2026-12-25
+
+| Check | Result |
+|---|---|
+| `/api/health` | 200 `{"status":"ok"}`; the API's own headers pass through (`no-store`, `default-src 'none'`, nosniff, DENY, HSTS) |
+| `/api/ready` (opens the database through the Neon pooler) | **200 ready**; first call 1.7 s (Neon waking up), then 0.3 s |
+| Where the function runs | **`sin1` (Singapore)**, from the `x-vercel-id`: beside the database, as set in `vercel.json` |
+| Page headers on `/login`, assets, `sw.js`, manifest, a deep address | The Content-Security-Policy is **identical to the one proven in a real browser**; HSTS, nosniff, DENY, no-referrer; assets `immutable`; `sw.js` and the manifest `no-cache`; `/customers/12` serves the app. (`/login` is `max-age=0, must-revalidate`, the same effect as `no-cache`) |
+| Visitor asks for the customer list | 401 |
+| API docs and the API description in production | 404 and 404 |
+| Login from a foreign website | 403 |
+| Login from the real site | first 403 (`CORS_ORIGINS` held my wrong guessed address, which allowed the stranger's site and refused ours); **after the fix and a redeploy: 401 `Invalid phone or password`** (the site check passes). Only our own address gets a permission header, with credentials; the stranger's address and a foreign site get none |
+
+**Fixed by you:** `CORS_ORIGINS` set to `["https://pest-control-saas-lac.vercel.app"]` and redeployed; rechecked as in the row above.
+
+### Step 8 (next)
+*Not started.* Create the friend's owner account, then try the app on a real phone.
 
 ---
 
