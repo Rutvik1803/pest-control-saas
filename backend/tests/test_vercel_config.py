@@ -61,12 +61,36 @@ def test_the_build_installs_exactly_what_the_lockfile_says_and_serves_the_built_
     assert (ROOT / "frontend" / "package-lock.json").exists()
 
 
-def test_the_function_file_and_its_requirements_exist_and_use_the_backends_pins():
+def _generator():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("vercel_requirements", ROOT / "backend" / "scripts" / "vercel_requirements.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_function_file_exists():
     assert (ROOT / "api" / "index.py").exists() and "api/index.py" in CONFIG["functions"]
-    requirements = (ROOT / "requirements.txt").read_text()
-    assert "-r backend/requirements-prod.txt" in requirements and "-c backend/constraints.txt" in requirements
-    prod = (ROOT / "backend" / "requirements-prod.txt").read_text()
-    assert "pytest" not in prod and "bandit" not in prod  # test tools never ship
+
+
+def test_the_requirements_vercel_installs_are_plain_exact_and_in_step_with_the_backend():
+    """Vercel's reader failed on `-r` and `-c` lines (first deploy), so the file is a plain list of `name==version`."""
+    text = (ROOT / "requirements.txt").read_text()
+    for line in text.splitlines():
+        assert re.fullmatch(r"[A-Za-z0-9._-]+==[A-Za-z0-9._+!]+", line), f"not a plain pinned line: {line!r}"  # no -r, -c, extras, comments
+    generator = _generator()
+    assert text == generator.render(), "requirements.txt is out of step: run  cd backend && .venv/bin/python scripts/vercel_requirements.py"
+    # every version is the one the tests ran against (constraints.txt), and no test tool ships
+    pins = {generator.canonicalize_name(n): v for n, v in (line.split("==") for line in (ROOT / "backend" / "constraints.txt").read_text().splitlines()
+                                                         if "==" in line and not line.startswith("#"))}
+    for line in text.splitlines():
+        name, version = line.split("==")
+        assert pins[generator.canonicalize_name(name)] == version, name
+    names = {line.split("==")[0] for line in text.splitlines()}
+    assert not names & {"pytest", "bandit", "pip-audit", "httpx", "pluggy", "iniconfig"}
+    for direct in generator.direct_requirements():  # everything the backend names directly is there
+        assert generator.canonicalize_name(direct.name) in names, direct.name
 
 
 def test_the_functions_run_next_to_the_database():

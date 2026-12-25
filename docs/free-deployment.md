@@ -46,7 +46,7 @@ Why one address: the login cookie and the backend's "foreign site" check only wo
 | 3 | Create the Neon project; set the database addresses on your Mac | You | **done 2026-12-24** |
 | 4 | Run migrations on Neon and the live-server checks against it | Claude | **done 2026-12-24** |
 | 5 | Create the private photo bucket and a one-bucket key (Backblaze B2: Cloudflare R2 asked for a card) | You, then Claude tested it | **done 2026-12-24** |
-| 6 | Connect the repo to Vercel, add the environment variables, deploy | You | not started |
+| 6 | Connect the repo to Vercel, add the environment variables, deploy | You | in progress |
 | 7 | Fix what the first deploy shows | Claude | not started |
 | 8 | Create the friend's owner account, try it on a real phone | You | not started |
 
@@ -80,7 +80,7 @@ All of this is on your Mac only. Nothing was sent anywhere and no account was ne
 | Pooler mode for the database | `backend/app/db.py`, `config.py` | `DB_POOLER_MODE=true`: the query time limit is set inside each transaction (not as a connection option), prepared statements off. Needed for Neon's pooled address |
 | The way into the backend for Vercel | `api/index.py`, `backend/app/serverless.py` | Removes a leading `/api` from the path and hands everything to the normal backend |
 | Vercel settings | `vercel.json` | Build (`npm ci`, `npm run build`, serve `frontend/dist`), `/api/*` to the function, every other address to the app, the proven security headers, cache rules, what the function must not carry |
-| Python libraries for Vercel | `requirements.txt`, `.python-version` (3.13), `.vercelignore` | Points at the backend's pinned lists. New library: `boto3` (five pinned files added to `constraints.txt`) |
+| Python libraries for Vercel | `requirements.txt`, `.python-version` (3.13), `.vercelignore` | A plain list of every package the server needs, each pinned exactly (41 packages; see the first-deploy note in step 6). New library: `boto3` (five pinned files added to `constraints.txt`) |
 | The new settings written down | `backend/.env.example` | The cloud and pooler settings, commented out |
 
 **How it was checked**
@@ -152,8 +152,52 @@ All of this is on your Mac only. Nothing was sent anywhere and no account was ne
 2. **A plain delete on B2 only hides the file.** After one delete, two old versions and a "hidden" marker were still stored. For an erased customer that is not erasure. Delete now removes **every version and marker by its id** (tested to leave nothing, also in the erase test). A second line of defence you can add in Backblaze: bucket **Lifecycle Settings: "Keep only the last version of the file"**.
 3. **A change I made on a guess was not needed and was removed:** I first set boto3's checksum option, a known fix for some services. A direct probe showed B2 works without it, so it went again.
 
-### Steps 6 to 8
-*Not started (step 6 is the Vercel project, which you do).* Details are written here when each step is done.
+### Step 6. The Vercel project (you): in progress
+
+**Pushed first:** everything Vercel needs is on GitHub `main` (`vercel.json` also pins the functions to Singapore, `sin1`).
+
+1. Vercel dashboard, **Add New, Project**, import `pest-control-saas` (it can only see that repository).
+2. **Framework Preset: Other.** Root Directory `./`. Leave install, build and output alone: `vercel.json` sets them (`cd frontend && npm ci`, `cd frontend && npm run build`, `frontend/dist`).
+3. **Environment Variables** (Production only), on the same page:
+
+| Name | Value |
+|---|---|
+| `ENVIRONMENT` | `production` |
+| `DATABASE_URL` | the pooled `app_user` address in the `postgresql+psycopg://` form (copy to the clipboard with the command below, tick **Sensitive**) |
+| `DB_POOLER_MODE` | `true` |
+| `DB_CONNECT_TIMEOUT_SECONDS` | `10` |
+| `REQUEST_TIMEOUT_SECONDS` | `8` |
+| `CORS_ORIGINS` | `["https://pest-control-saas.vercel.app"]` (exactly the site's address, as a JSON list; fix it if Vercel gives a different one) |
+| `STORAGE_BACKEND` | `s3` |
+| `S3_BUCKET` | `pest-photos-control` |
+| `S3_ENDPOINT_URL` | `https://s3.eu-central-003.backblazeb2.com` |
+| `S3_REGION` | `eu-central-003` |
+| `S3_CONDITIONAL_WRITE` | `false` |
+| `S3_ACCESS_KEY_ID` | from `~/photos.env` (clipboard command below, **Sensitive**) |
+| `S3_SECRET_ACCESS_KEY` | from `~/photos.env` (clipboard command below, **Sensitive**) |
+
+Do **not** add `MIGRATION_DATABASE_URL` (the owner login stays on your Mac) and leave `TRUST_PROXY_HEADERS` out.
+
+**Copying a secret without showing it or pasting it in chat** (Terminal; then paste into Vercel; clear the clipboard afterwards with `pbcopy < /dev/null`):
+```
+source ~/neon.env;   printf %s "$NEON_APP_POOLED" | sed 's#^postgresql://#postgresql+psycopg://#' | pbcopy
+source ~/photos.env; printf %s "$S3_ACCESS_KEY_ID" | pbcopy
+source ~/photos.env; printf %s "$S3_SECRET_ACCESS_KEY" | pbcopy
+```
+4. Before deploying, check **Settings, General, Node.js Version**: the frontend needs 24 or newer. If only older versions are offered, stop and tell Claude.
+5. **Deploy.** If the build fails, copy the error text (not any secret) to Claude.
+6. Tell Claude the production address Vercel shows (it is not secret).
+
+*Possible first-deploy problems, all expected:* Vercel not offering Node 24 or Python 3.13; a limit on the size of the function; the address differing from `CORS_ORIGINS`.
+
+**First deploy, 2026-12-24 (commit `fe27dd5`): the frontend built, the API setup failed.**
+- Vercel first guessed the preset **Services** (it found the backend, the frontend and our `api/` folder) and said the repo "needs a vercel.json to configure its services". Fix: set **Application Preset to Other**.
+- **Good:** `npm ci` and the frontend build worked on Vercel (so **Node 24 is accepted**; build in under a second, entry file 46 kB plus the 468 kB vendor file).
+- **Failed:** `PYTHON_REQUIREMENTS_PARSE_ERROR: could not parse requirements.txt: Error parsing included file`. Vercel's reader could not follow the `-r backend/requirements-prod.txt` and `-c backend/constraints.txt` lines. Fix: the root `requirements.txt` is now a **plain list of 41 exactly pinned packages** (no includes, extras or comments), written by `backend/scripts/vercel_requirements.py` from what the backend really installs. A test fails if the file drifts or turns back into something Vercel cannot read (planted-bug round 6/6). Proof it is complete: only that file was installed into a brand-new empty environment and the Vercel entry loaded from it.
+- Still to see on the next deploy: that Vercel accepts Python 3.13 (`.python-version`) and the function size.
+
+### Steps 7 to 8
+*Not started.* Details are written here when each step is done.
 
 ---
 
