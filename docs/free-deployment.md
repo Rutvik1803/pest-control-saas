@@ -215,8 +215,22 @@ source ~/photos.env; printf %s "$S3_SECRET_ACCESS_KEY" | pbcopy
 
 **Fixed by you:** `CORS_ORIGINS` set to `["https://pest-control-saas-lac.vercel.app"]` and redeployed; rechecked as in the row above.
 
-### Step 8 (next)
-*Not started.* Create the friend's owner account, then try the app on a real phone.
+### A test account on the live site (2026-12-25)
+
+A clearly labelled **test business** was made on the live site so the app can be explored without touching a real business: **"Test Pest Control (demo data)", business id 61**, with an owner, office staff and two technicians, all made-up data (8 customers, 4 services, 9 jobs, 3 finished visits, 1 photo, 2 bills with 1 paid, a UPI payment, a warranty ending soon). It was filled **through the live site's own API**, signing in as each person, so it exercised the real production stack, including the photo going to the Backblaze bucket.
+
+- **Logins:** in `~/test-logins.txt` (permissions `600`, outside the repo): site address, one random password for all four, and the four phone numbers (`9000012001` owner, `...02` staff, `...03` and `...04` technicians). It is **not** the friend's account.
+- **Checked on the live site:** the owner signs in (cookie is `__Host-session`, Secure, HttpOnly, SameSite=Lax), Home shows today 1 / tomorrow 3 / unpaid 11,800 / 2 reminders / 1 warranty ending, the photo comes back through the app from the real bucket, a technician sees only own visits and gets 403 on the customer list and on team pay.
+- **Removing it later:** delete business 61 (all its rows) and its photo folder `61/` in the bucket (every version). The project's own `scripts/test_account.py` refuses anything but a local database on purpose, so a one-off cleanup is written when needed. Claude does it on request.
+
+### Step 8. The friend's owner account: created 2026-12-25
+
+- **Business "Pro Safe Pest Solutions", business id 62**, one owner login, made with the same steps as `backend/app/create_owner.py` (one transaction, argon2id hash). The owner's name was first a placeholder and was then set to the real name with one database update (restricted to this business's single owner row).
+- **The password** is random (14 characters, no look-alike letters) and written only to `~/prosafe-login.txt` (permissions `600`, outside the repo). Give it to the owner privately and ask them to change it after the first sign-in (Account page). The phone number is not written in this repository.
+- **Checked on the live site:** the owner signs in; the business name is right; Home is empty; the owner sees **none** of the test business's customers, jobs or team (row-level security working in production); the team is only the owner; no services yet (the owner sets their own price list); a wrong password gets 401.
+- **The live database now holds two businesses:** 61 (the made-up test business) and 62 (the friend's).
+
+**Still to do before real customers are entered** ([before-going-live.md](before-going-live.md) section 3): turn on and **restore-test a backup**; **reset the Neon owner password** and **replace the Backblaze key** (both were pasted in chat); decide on the Vercel Hobby plan terms; the privacy notice.
 
 ---
 

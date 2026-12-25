@@ -483,6 +483,7 @@ PDF generator, file storage for photos, hosting provider, background-job tool. W
 | 2026-12-24 | The "never overwrite" write condition is a setting (`S3_CONDITIONAL_WRITE`), on by default, off for B2 | B2 drops the connection on the header. Random 128-bit keys and a new key per upload keep files from colliding without it |
 | 2026-12-24 | An opt-in test (`RUN_LIVE_STORAGE_TEST=1`) runs against the real bucket, including asking the service whether the bucket is private | A fake bucket cannot show what the real service refuses or keeps. It is skipped in CI so nothing touches a real bucket by accident |
 | 2026-12-25 | The root `requirements.txt` for Vercel is a plain, fully pinned list generated from what the backend installs (`backend/scripts/vercel_requirements.py`), guarded by a test | Vercel's reader could not follow `-r`/`-c` lines. One generator and one test keep it in step with the backend's real needs |
+| 2026-12-25 | The server-made printable pages (bill, receipt, report) get a plain "Back" link to their own app screen, not a button that runs script | An installed app has no browser back button, and these pages are served under a no-script policy that we do not loosen |
 
 ## Bugs we hit and what they taught
 

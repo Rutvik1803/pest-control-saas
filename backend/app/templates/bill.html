@@ -23,10 +23,15 @@
   .unpaid { color: #b42318; border-color: #b42318; }
   .terms { white-space: pre-line; font-size: 13px; }
   footer { margin-top: 28px; padding-top: 10px; border-top: 1px solid #ddd; font-size: 12px; color: #777; text-align: center; }
+  .back { max-width: 780px; margin: 12px auto 0; padding: 0 12px; }
+  .back a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: #fff; color: #086733; font-size: 16px; font-weight: 600; text-decoration: none; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .back a:focus-visible { outline: 3px solid #086733; outline-offset: 2px; }
+  @media print { .back { display: none; } }
   @media print { body { background: #fff; } .page { box-shadow: none; margin: 0; max-width: none; padding: 0; } }
 </style>
 </head>
 <body>
+<nav class="back" aria-label="Back to the app"><a href="/money/bills/{{ invoice.id|int }}">&larr; Back to the bill</a></nav>
 <div class="page">
   <header>
     <div>

@@ -30,6 +30,9 @@ Do these first. None of the features below matter if these are not done.
 ### 1.1 GST invoices (Known gap, Ask first, M)
 Bills are numbered but are not GST invoices. The customer is not registered yet, so it was deferred on purpose. Once a business registers, they need GSTIN on the bill, GST split into CGST/SGST or IGST, and HSN/SAC codes. Ask a chartered accountant what a pest control invoice must show before building. Do not guess tax rules.
 
+### 1.1b Make the installed app complete on a phone (Found in real use, S to M)
+Found when the owner put the app on an iPhone's home screen (see problem 63 in [problems-and-fixes.md](problems-and-fixes.md)). The printable bill, receipt and report now have a way back. Still open: **(a)** opening a photo "full size" shows a plain image with no way back (build an in-app photo viewer with a Close button); **(b)** an installed app has **no browser Share or Print menu**, yet the screens tell the owner to "use your browser's Print or Share option", so sending a bill to a customer is awkward. A real **Share** button (the phone's share sheet, so the bill can go straight to WhatsApp) would solve it and overlaps with 1.2. Also check every other place that opens a new tab (WhatsApp links leave the app, which is fine, but should be tried on a real phone).
+
 ### 1.2 A real bill file to send (Known gap, S to M)
 Today the owner uses the browser's Print to PDF. Customers expect a file or a link on WhatsApp. Two ways: a generated PDF, or a private, hard-to-guess, expiring link. If it is a link, the security note in [security.md](security.md) applies: it must be unguessable and revocable, and show only that bill.
 
