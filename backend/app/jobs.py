@@ -31,6 +31,7 @@ from app.quotes import BigId, QuoteLineIn, price_lines
 from app.reminder_rules import create_followup_reminder, create_warranty_reminder, skip_pending, sync_confirmation
 from app.timeutil import today_local
 from app.validation import SafeText
+from app.push import Outbox, Outgoing
 
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(require_same_origin)])
 my_router = APIRouter(prefix="/my/jobs", tags=["my jobs (technician)"], dependencies=[Depends(require_same_origin)])
@@ -264,7 +265,8 @@ def _complete(conn: Connection, me: CurrentUser, request: Request, job_id: int, 
     ),
     responses={**OFFICE, **NOT_FOUND, 422: {"model": ErrorOut, "description": "Invalid numbers, a date in the past, or a total too large."}},
 )
-def create_job(body: NewJobIn, request: Request, me: CurrentUser = Depends(office), conn: Connection = TenantDb):
+def create_job(body: NewJobIn, request: Request, me: CurrentUser = Depends(office), outbox: Outbox = Outgoing, conn: Connection = TenantDb):
+    # `outbox` must stay BEFORE `conn`: it is sent only after the save has committed (see app/push.py).
     check_schedulable(body.scheduled_date)
     customer = conn.execute(
         text("SELECT id, anonymized_at FROM customers WHERE id = :id AND business_id = :b"),
@@ -295,6 +297,7 @@ def create_job(body: NewJobIn, request: Request, me: CurrentUser = Depends(offic
         )
     if status == "scheduled":
         sync_confirmation(conn, me.business_id, job_id, body.scheduled_date, me.id, date_changed=False)
+        outbox.job_assigned(me.business_id, body.technician_id)  # tell the technician, after this is saved
     audit(conn, me.business_id, me.id, "job_created", client_ip(request), "job", job_id, {"status": status})
     return load_job(conn, me, job_id)
 
@@ -373,6 +376,7 @@ def change_job(
     body: JobChange,
     request: Request,
     me: CurrentUser = Depends(office),
+    outbox: Outbox = Outgoing,  # must stay BEFORE `conn`: sent only after the save has committed (see app/push.py)
     conn: Connection = TenantDb,
 ):
     job = conn.execute(
@@ -410,6 +414,8 @@ def change_job(
     )
     became_scheduled = job["status"] == "quoted" and status == "scheduled"
     date_changed = "scheduled_date" in sent and new_day != job["scheduled_date"]
+    if status == "scheduled" and new_tech is not None and (became_scheduled or new_tech != job["technician_id"]):
+        outbox.job_assigned(me.business_id, new_tech)  # a new technician, or the job just became scheduled: tell them
     if status == "scheduled" and (became_scheduled or date_changed):
         sync_confirmation(conn, me.business_id, job_id, new_day, me.id, date_changed=date_changed)
     audit(conn, me.business_id, me.id, "job_updated", client_ip(request), "job", job_id, {"status": status})

@@ -54,6 +54,10 @@ Version 0.1.0. Full spec: [openapi.json](openapi.json). Try it live at http://12
 | POST | `/payouts/{payout_id}/void` | Void a payout recorded by mistake | yes | technician payouts | 200, 401, 403, 404, 409, 422 |
 | GET | `/photos/{photo_id}` | Download a photo | yes | job photos | 200, 401, 403, 404, 422 |
 | DELETE | `/photos/{photo_id}` | Delete a photo | yes | job photos | 204, 401, 403, 404, 422 |
+| GET | `/push/config` | Can this server send notifications, and the key a device needs | yes | push notifications | 200, 401 |
+| POST | `/push/subscriptions` | Turn notifications on for this device | yes | push notifications | 201, 401, 409, 422 |
+| POST | `/push/test` | Send a test notification to my own devices | yes | push notifications | 200, 401, 409 |
+| POST | `/push/unsubscribe` | Turn notifications off for this device | yes | push notifications | 204, 401, 422 |
 | POST | `/quotes/calculate` | Calculate the price | yes | quotes | 200, 401, 403, 404, 422 |
 | GET | `/ready` | Is the server ready? (checks the database) | no | system | 200 |
 | GET | `/reminders` | Today's reminders | yes | whatsapp reminders | 200, 401, 403, 422 |

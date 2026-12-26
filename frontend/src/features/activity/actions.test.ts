@@ -12,6 +12,14 @@ const entry = (action: string, over: Partial<AuditEntry> = {}): AuditEntry => ({
 })
 const say = (action: string, over: Partial<AuditEntry> = {}) => describeEntry(entry(action, over)).sentence
 
+describe('notifications in the log', () => {
+  it('say who turned notifications on or off for a phone, in plain words, with no address or keys', () => {
+    expect(say('push_enabled')).toBe('Asha Patel turned on notifications for a phone.')
+    expect(say('push_disabled')).toBe('Asha Patel turned off notifications for a phone.')
+    expect(isKnownAction('push_enabled') && isKnownAction('push_disabled')).toBe(true) // so the filter offers them
+  })
+})
+
 describe('the list of actions', () => {
   it('has no action twice, and a label for each', () => {
     expect(new Set(KNOWN_ACTIONS).size).toBe(KNOWN_ACTIONS.length)

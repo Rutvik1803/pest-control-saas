@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     # the app then (1) sets the query time limit inside every transaction instead and (2) turns off prepared statements.
     db_pooler_mode: bool = False
 
+    # Push notifications to a phone (the web "VAPID" standard). All three together, or none: without them the feature is simply off
+    # and nothing else changes. The private key is a secret; make the pair with  python scripts/make_vapid_keys.py
+    vapid_public_key: str | None = None    # shown to the browser so it can subscribe (not secret)
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str | None = None       # who is sending: an https:// address or a mailto: address
+
     # 'Today' for jobs and warranties is today in this time zone (an IANA name).
     business_timezone: str = "Asia/Kolkata"
 
@@ -65,6 +71,26 @@ class Settings(BaseSettings):
     max_failed_logins: int = 5
     lockout_minutes: int = 15
 
+
+    @property
+    def push_enabled(self) -> bool:
+        return bool(self.vapid_public_key and self.vapid_private_key and self.vapid_subject)
+
+    @model_validator(mode="after")
+    def _push_is_complete_and_matched(self) -> "Settings":
+        """Half-set or mismatched keys would only show up as notifications that silently never arrive, so refuse to start."""
+        given = [bool(self.vapid_public_key), bool(self.vapid_private_key), bool(self.vapid_subject)]
+        if any(given) and not all(given):
+            raise ValueError("Push notifications need VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT together (or none of them).")
+        if all(given):
+            from app.vapid import public_key_of, subject_is_valid
+
+            if not subject_is_valid(self.vapid_subject):
+                raise ValueError("VAPID_SUBJECT must be a mailto: address or a bare https://host name (no path), e.g. https://example.org")
+
+            if public_key_of(self.vapid_private_key.get_secret_value()) != self.vapid_public_key:
+                raise ValueError("VAPID_PUBLIC_KEY does not belong to VAPID_PRIVATE_KEY (they must be made together).")
+        return self
 
     @model_validator(mode="after")
     def _storage_is_complete(self) -> "Settings":

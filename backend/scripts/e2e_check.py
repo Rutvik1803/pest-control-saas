@@ -103,7 +103,7 @@ def main():
               and r.headers.get("x-frame-options") == "DENY" and r.headers.get("referrer-policy") == "no-referrer")
         check("dev: /docs reachable", c.get("/docs").status_code == 200)
         paths = set(j(c.get("/openapi.json"))["paths"])
-        check("openapi lists all 57 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
+        check("openapi lists all 61 paths", paths == {"/health", "/auth/login", "/auth/logout", "/auth/me", "/users",
                                                     "/users/{user_id}/deactivate", "/users/{user_id}/reactivate",
                                                     "/customers", "/customers/{customer_id}", "/services", "/services/{service_id}",
                                                     "/quotes/calculate", "/users/{user_id}/pay", "/jobs", "/jobs/{job_id}",
@@ -121,7 +121,8 @@ def main():
                                                     "/jobs/{job_id}/unconfirm", "/auth/change-password", "/users/{user_id}/reset-password",
                                                     "/warranties", "/overview", "/audit", "/jobs/{job_id}/photos", "/my/jobs/{job_id}/photos",
                                                     "/photos/{photo_id}", "/jobs/{job_id}/report", "/customers/{customer_id}/export",
-                                                    "/customers/{customer_id}/erase", "/ready", "/technicians"}, str(paths))
+                                                    "/customers/{customer_id}/erase", "/ready", "/technicians",
+                                                    "/push/config", "/push/subscriptions", "/push/unsubscribe", "/push/test"}, str(paths))
         check("no 'Server' header: the software is not announced", "server" not in r.headers, r.headers.get("server", ""))
         for header, expected in (("cache-control", "no-store"), ("content-security-policy", "default-src 'none'; frame-ancestors 'none'")):
             check(f"JSON answers carry {header}: {expected}", r.headers.get(header) == expected, r.headers.get(header, ""))

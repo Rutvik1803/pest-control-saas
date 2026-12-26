@@ -94,6 +94,9 @@ One tap WhatsApp message after a finished job, using the same click-to-send styl
 ### 3.6 Customer-facing page (Idea, L, Ask first)
 A link where a customer sees their warranty, next visit and bills, without signing in as staff. This opens a new kind of user and a new set of risks (the link, what it shows). Do only after 1.2 is done carefully.
 
+### 3.6b More notifications (the first is built, 2026-12-25; the rest are Ideas)
+**Built:** a technician is told when a job is assigned to them (problem 64). **Next, in this order:** "your visit was changed or cancelled" to the technician (the same outbox, a different message); a morning "you have 3 visits today" (needs a scheduled job; on the free Vercel plan a daily one is realistic); for the owner and office: "a visit was finished", "a bill was paid", and a morning summary of overdue visits and unpaid bills. Each is small now that the table, sender, outbox, screen and service worker exist. Keep the rule: a lock screen message never names a customer.
+
 ### 3.7 Automatic WhatsApp sending (Known gap, L, Ask first)
 Today a person taps Send. Automatic needs the paid WhatsApp Business Platform: customers' numbers and messages would pass through that provider, templates need approval, and "STOP" must be applied automatically. A real privacy and cost decision. Do it only if owners say the tapping is the problem.
 

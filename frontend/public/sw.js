@@ -59,6 +59,73 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting()
 })
 
+/*
+ * Push notifications ("a job was assigned to you"). A message comes from OUR server, encrypted for this phone and signed with our key,
+ * as small JSON: { title, body, url }. It is shown as a notification; tapping it opens the app at `url`.
+ *
+ * Rules kept here:
+ *  - A notification is ALWAYS shown, even if the message is odd or empty (a phone that receives pushes without showing anything gets its
+ *    permission taken away, notably on iPhone). So a missing title falls back to the app's name.
+ *  - Only text is used, and it is cut to a sensible length. Nothing in a message is ever run or fetched.
+ *  - `url` can only be an address inside this app ("/today"), never another site ("//evil.example", "https://...").
+ *  - Nothing here touches /api, keeps data, or asks the server for anything (see the top of this file).
+ */
+const APP_NAME = 'Pest Control'
+
+/** An address inside this app, or "/" for anything else. */
+function appPath(value) {
+  if (typeof value !== 'string' || value.length > 200) return '/'
+  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return '/'
+  for (let i = 0; i < value.length; i += 1) if (value.charCodeAt(i) < 32) return '/' // no control characters (a new line, a NUL)
+  return value
+}
+
+function text(value, limit) {
+  return typeof value === 'string' ? value.slice(0, limit) : ''
+}
+
+self.addEventListener('push', (event) => {
+  let message = {}
+  try {
+    message = event.data ? event.data.json() : {}
+  } catch {
+    message = {}
+  }
+  if (message === null || typeof message !== 'object') message = {}
+  const kind = text(message.kind, 40) || 'general'
+  event.waitUntil(
+    self.registration.showNotification(text(message.title, 80) || APP_NAME, {
+      body: text(message.body, 160),
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: kind, // two of the same kind replace each other instead of piling up...
+      renotify: true, // ...but still make the phone alert again
+      data: { url: appPath(message.url) },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const url = appPath(event.notification.data && event.notification.data.url)
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      for (const client of windows) {
+        if (new URL(client.url).origin !== self.location.origin) continue
+        try {
+          await client.focus()
+          if (typeof client.navigate === 'function') await client.navigate(url)
+          return
+        } catch {
+          // this window cannot be reused: open a new one below
+        }
+      }
+      await self.clients.openWindow(url)
+    })(),
+  )
+})
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {

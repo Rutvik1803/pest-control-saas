@@ -4,12 +4,14 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 import { ApiError } from '@/api/client'
 import App from '@/App'
+import { switchOffThisPhone } from '@/features/notifications/signOutCleanup'
 import { renderApp } from '@/test/renderApp'
 
 import { fetchMe, logout, type SessionUser } from './api'
 import { SESSION_KEY } from './sessionContext'
 
 vi.mock('./api', () => ({ fetchMe: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }))
+vi.mock('@/features/notifications/signOutCleanup', () => ({ switchOffThisPhone: vi.fn(async () => undefined) }))
 // The screens inside the app are not under test here, so their data calls just wait.
 vi.mock('@/features/overview/api', () => ({ fetchOverview: vi.fn(() => new Promise(() => undefined)) }))
 vi.mock('@/features/customers/api', () => ({ listCustomers: vi.fn(() => new Promise(() => undefined)), createCustomer: vi.fn(), PAGE_SIZE: 50 }))
@@ -23,6 +25,7 @@ vi.mock('@/api/client', async (original) => {
 
 const mockFetchMe = vi.mocked(fetchMe)
 const mockLogout = vi.mocked(logout)
+const mockSwitchOff = vi.mocked(switchOffThisPhone)
 const owner: SessionUser = { id: 1, name: 'Asha Patel', role: 'owner', business_id: 3 }
 const staff: SessionUser = { id: 2, name: 'Ravi Shah', role: 'staff', business_id: 3 }
 const tech: SessionUser = { id: 3, name: 'Imran Khan', role: 'technician', business_id: 3 }
@@ -35,6 +38,8 @@ beforeEach(() => {
   sessionLost = undefined
   mockFetchMe.mockReset()
   mockLogout.mockReset()
+  mockSwitchOff.mockReset()
+  mockSwitchOff.mockResolvedValue(undefined)
 })
 
 describe('route guards', () => {
@@ -126,6 +131,19 @@ describe('signing out', () => {
     expect(where()).toHaveTextContent('/login')
     expect(JSON.parse(where().dataset['state']!)).toBeNull() // a deliberate sign-out is not "your session ended"
     expect(screen.queryByText(/session ended/i)).toBeNull()
+  })
+
+  it("first switches this phone's notifications off, then ends the session, so the next person on the phone gets none of this person's messages", async () => {
+    const order: string[] = []
+    mockFetchMe.mockResolvedValue(tech)
+    mockSwitchOff.mockImplementation(async () => void order.push('notifications off'))
+    mockLogout.mockImplementation(async () => void order.push('session ended'))
+    const user = userEvent.setup()
+    renderApp(<App />, '/account')
+    await screen.findByRole('heading', { name: 'Account' })
+    await user.click(page().getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(order).toEqual(['notifications off', 'session ended']) // the server can only be told while still signed in
   })
 
   it('if the server cannot be told, it stays signed in and says so (the server session still exists)', async () => {

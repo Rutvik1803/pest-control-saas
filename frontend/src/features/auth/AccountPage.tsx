@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
+import { NotificationsCard } from '@/features/notifications/NotificationsCard'
 import { usePageTitle } from '@/lib/usePageTitle'
 
 import { useSignedInUser } from './sessionContext'
@@ -18,6 +19,7 @@ export function AccountPage() {
         <p className="text-lg font-semibold">{user.name}</p>
         <p className="text-base text-muted-foreground">{ROLE_LABEL[user.role]}</p>
       </section>
+      <NotificationsCard role={user.role} />
       <div className="flex max-w-sm flex-col gap-3">
         <Button asChild variant="outline" size="lg">
           <Link to="/account/password">Change password</Link>

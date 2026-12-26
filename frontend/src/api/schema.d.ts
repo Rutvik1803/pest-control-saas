@@ -815,6 +815,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/push/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Can this server send notifications, and the key a device needs
+         * @description Any signed-in person. The public key is not a secret; it is what the browser needs to subscribe.
+         */
+        get: operations["push_config_push_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn notifications on for this device
+         * @description Any signed-in person. Stores this device's push address for you. If the same device was used by someone else of the same business it moves to you. You keep at most 5 devices (the oldest is dropped).
+         */
+        post: operations["subscribe_push_subscriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test notification to my own devices
+         * @description Any signed-in person. Sends only to the devices you turned on, so you can see that it works.
+         */
+        post: operations["send_test_push_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/push/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn notifications off for this device
+         * @description Any signed-in person, for their own device only. Turning off a device that is not yours, or not known, answers the same way.
+         */
+        post: operations["unsubscribe_push_unsubscribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quotes/calculate": {
         parameters: {
             query?: never;
@@ -1966,6 +2046,32 @@ export interface components {
             /** Width */
             width: number | null;
         };
+        /** PushConfigOut */
+        PushConfigOut: {
+            /**
+             * Enabled
+             * @description False when the server has no push keys set; then the screen says so.
+             */
+            enabled: boolean;
+            /**
+             * Public Key
+             * @description What the browser needs to subscribe. Not a secret.
+             */
+            public_key: string | null;
+        };
+        /** PushKeys */
+        PushKeys: {
+            /**
+             * Auth
+             * @description The device's shared secret (base64url).
+             */
+            auth: string;
+            /**
+             * P256Dh
+             * @description The device's public key (base64url).
+             */
+            p256dh: string;
+        };
         /** QuoteIn */
         QuoteIn: {
             /**
@@ -2223,6 +2329,15 @@ export interface components {
             /** Warranty Months */
             warranty_months?: number | null;
         };
+        /** SubscribeIn */
+        SubscribeIn: {
+            /**
+             * Endpoint
+             * @description The push address the browser gave this device.
+             */
+            endpoint: string;
+            keys: components["schemas"]["PushKeys"];
+        };
         /** TeamMemberOut */
         TeamMemberOut: {
             /**
@@ -2277,6 +2392,19 @@ export interface components {
              * @description What you owe this technician now.
              */
             unpaid_total: string;
+        };
+        /** TestOut */
+        TestOut: {
+            /**
+             * Sent
+             * @description How many of your devices were reached.
+             */
+            sent: number;
+        };
+        /** UnsubscribeIn */
+        UnsubscribeIn: {
+            /** Endpoint */
+            endpoint: string;
         };
         /** UserOut */
         UserOut: {
@@ -5120,6 +5248,164 @@ export interface operations {
             };
             /** @description No such photo. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    push_config_push_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushConfigOut"];
+                };
+            };
+            /** @description Not logged in, or the session has ended. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    subscribe_push_subscriptions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscribeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+            /** @description Not logged in, or the session has ended. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description The server has no push keys set, or you have no device subscribed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not an address of a known push service. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    send_test_push_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Not logged in, or the session has ended. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description The server has no push keys set, or you have no device subscribed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    unsubscribe_push_unsubscribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnsubscribeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in, or the session has ended. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

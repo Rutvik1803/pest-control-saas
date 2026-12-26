@@ -223,6 +223,33 @@ A clearly labelled **test business** was made on the live site so the app can be
 - **Checked on the live site:** the owner signs in (cookie is `__Host-session`, Secure, HttpOnly, SameSite=Lax), Home shows today 1 / tomorrow 3 / unpaid 11,800 / 2 reminders / 1 warranty ending, the photo comes back through the app from the real bucket, a technician sees only own visits and gets 403 on the customer list and on team pay.
 - **Removing it later:** delete business 61 (all its rows) and its photo folder `61/` in the bucket (every version). The project's own `scripts/test_account.py` refuses anything but a local database on purpose, so a one-off cleanup is written when needed. Claude does it on request.
 
+### Notifications on the live site (built 2026-12-25, not yet switched on live)
+
+What it is: a technician's phone gets a message when a job is assigned to them (problem 64 in [problems-and-fixes.md](problems-and-fixes.md), design in [system-design.md](system-design.md)). The code is written and tested; it needs three things on the live site, in this order. **Do not deploy the code first**: the new code expects the new table.
+
+1. **Make the key pair (you, once, in Terminal).** It writes `~/vapid.env` (permissions `600`, outside the repo) and never prints the secret:
+   ```
+   cd ~/Personal/pest-control/backend && source .venv/bin/activate && python scripts/make_vapid_keys.py --subject https://pest-control-saas-lac.vercel.app
+   ```
+   It refuses to overwrite an existing file, because a new pair would make every phone that subscribed with the old one stop receiving messages until it subscribes again. Keep this file safe: if it is lost, make a new pair and turn notifications on again on each phone.
+2. **Add the table to the live database (Claude, after the OK).** Migration `0010` adds `push_subscriptions` (additive, harmless to the running version). Then the schema is compared with the local one, as in step 4.
+3. **Give Vercel the three settings** (Settings, Environment Variables, Production). Copy each secret without showing it (clipboard commands as in step 6):
+
+   | Variable | Value |
+   |---|---|
+   | `VAPID_PUBLIC_KEY` | from `~/vapid.env` (not secret) |
+   | `VAPID_PRIVATE_KEY` | from `~/vapid.env`, tick **Sensitive** |
+   | `VAPID_SUBJECT` | `https://pest-control-saas-lac.vercel.app` (a bare address: no path, no slash at the end) |
+
+   ```
+   source ~/vapid.env; printf %s "$VAPID_PUBLIC_KEY" | pbcopy
+   source ~/vapid.env; printf %s "$VAPID_PRIVATE_KEY" | pbcopy
+   ```
+4. **Deploy the code** (commit and push; Vercel redeploys). Check `/api/push/config` as a signed-in person: `enabled` should be `true`.
+5. **On the iPhone:** fully close the app and open it again (tap "Update now" if shown). Sign in as the **technician** (test login `9000012003`), open **Account**, tap **Turn on notifications**, allow it, then **Send a test notification**. The notification should appear within seconds. Then, on a computer, sign in as the **owner** and make a job for that technician for today or tomorrow: the phone should show "New job assigned", and tapping it opens the Today screen.
+
+*iPhone rules (as remembered, verify if it does not work):* it only works for the app opened from the Home Screen, on iOS 16.4 or newer, and the "Allow" question must come from a tap. If the screen says it is blocked, the phone's Settings, Notifications, Pest Control is where to change it.
+
 ### Step 8. The friend's owner account: created 2026-12-25
 
 - **Business "Pro Safe Pest Solutions", business id 62**, one owner login, made with the same steps as `backend/app/create_owner.py` (one transaction, argon2id hash). The owner's name was first a placeholder and was then set to the real name with one database update (restricted to this business's single owner row).

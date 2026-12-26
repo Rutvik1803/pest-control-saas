@@ -10,6 +10,7 @@ export const ACTION_GROUPS: { group: string; actions: [string, string][] }[] = [
   { group: 'Jobs and photos', actions: [['job_created', 'Quote or job made'], ['job_updated', 'Job changed'], ['job_completed', 'Job finished'], ['job_cancelled', 'Job cancelled'], ['job_confirmed', 'Visit confirmed'], ['job_unconfirmed', 'Confirmation undone'], ['photo_added', 'Photo added'], ['photo_deleted', 'Photo deleted']] },
   { group: 'Money', actions: [['invoice_created', 'Bill made'], ['invoice_paid', 'Payment recorded'], ['invoice_payment_undone', 'Payment undone'], ['technician_paid', 'Technician paid'], ['payout_voided', 'Payout cancelled'], ['job_pay_corrected', 'Job pay corrected']] },
   { group: 'WhatsApp reminders', actions: [['reminder_sent', 'Reminder sent'], ['reminder_skipped', 'Reminder skipped'], ['reminder_reopened', 'Reminder put back']] },
+  { group: 'Notifications', actions: [['push_enabled', 'Notifications turned on for a phone'], ['push_disabled', 'Notifications turned off for a phone']] },
   { group: 'Settings and prices', actions: [['business_updated', 'Business details changed'], ['reminder_settings_updated', 'Reminder wording or timing changed'], ['service_created', 'Service added'], ['service_updated', 'Service changed'], ['service_rate_changed', 'Price changed']] },
 ]
 
@@ -79,6 +80,8 @@ export function describeEntry(entry: AuditEntry): { sentence: string; link: { to
       case 'job_cancelled': return `${who} cancelled a job.`
       case 'job_confirmed': return `${who} recorded that the customer confirmed the visit.`
       case 'job_unconfirmed': return `${who} undid a visit confirmation.`
+      case 'push_enabled': return `${who} turned on notifications for a phone.`
+      case 'push_disabled': return `${who} turned off notifications for a phone.`
       case 'photo_added': return `${who} added a photo to a job.`
       case 'photo_deleted': return `${who} deleted a photo from a job.`
       case 'invoice_created': return `${who} made bill ${text(d, 'number') || ''}`.trimEnd() + '.'

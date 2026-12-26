@@ -22,6 +22,7 @@ from app.passwords import router as password_router
 from app.passwords import team_router as password_team_router
 from app.payouts import router as payouts_router
 from app.photos import router as photos_router
+from app.push import router as push_router
 from app.privacy import router as privacy_router
 from app.quotes import router as quotes_router
 from app.reminders import router as reminders_router
@@ -157,6 +158,7 @@ app.include_router(privacy_router)
 app.include_router(warranties_router)
 app.include_router(overview_router)
 app.include_router(audit_router)
+app.include_router(push_router)
 
 
 @app.get("/health", tags=["system"], summary="Is the server alive?")

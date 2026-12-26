@@ -2139,6 +2139,57 @@
         "title": "PhotoOut",
         "type": "object"
       },
+      "PushConfigOut": {
+        "properties": {
+          "enabled": {
+            "description": "False when the server has no push keys set; then the screen says so.",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the browser needs to subscribe. Not a secret.",
+            "title": "Public Key"
+          }
+        },
+        "required": [
+          "enabled",
+          "public_key"
+        ],
+        "title": "PushConfigOut",
+        "type": "object"
+      },
+      "PushKeys": {
+        "properties": {
+          "auth": {
+            "description": "The device's shared secret (base64url).",
+            "maxLength": 100,
+            "minLength": 10,
+            "title": "Auth",
+            "type": "string"
+          },
+          "p256dh": {
+            "description": "The device's public key (base64url).",
+            "maxLength": 200,
+            "minLength": 20,
+            "title": "P256Dh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "title": "PushKeys",
+        "type": "object"
+      },
       "QuoteIn": {
         "properties": {
           "lines": {
@@ -2797,6 +2848,26 @@
         "title": "ServiceUpdate",
         "type": "object"
       },
+      "SubscribeIn": {
+        "properties": {
+          "endpoint": {
+            "description": "The push address the browser gave this device.",
+            "maxLength": 2048,
+            "minLength": 20,
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/PushKeys"
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "title": "SubscribeIn",
+        "type": "object"
+      },
       "TeamMemberOut": {
         "properties": {
           "created_at": {
@@ -2912,6 +2983,35 @@
           "unpaid_jobs_with_no_pay_set"
         ],
         "title": "TechnicianSummary",
+        "type": "object"
+      },
+      "TestOut": {
+        "properties": {
+          "sent": {
+            "description": "How many of your devices were reached.",
+            "title": "Sent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sent"
+        ],
+        "title": "TestOut",
+        "type": "object"
+      },
+      "UnsubscribeIn": {
+        "properties": {
+          "endpoint": {
+            "maxLength": 2048,
+            "minLength": 20,
+            "title": "Endpoint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "title": "UnsubscribeIn",
         "type": "object"
       },
       "UserOut": {
@@ -7379,6 +7479,207 @@
         "summary": "Download a photo",
         "tags": [
           "job photos"
+        ]
+      }
+    },
+    "/push/config": {
+      "get": {
+        "description": "Any signed-in person. The public key is not a secret; it is what the browser needs to subscribe.",
+        "operationId": "push_config_push_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushConfigOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Can this server send notifications, and the key a device needs",
+        "tags": [
+          "push notifications"
+        ]
+      }
+    },
+    "/push/subscriptions": {
+      "post": {
+        "description": "Any signed-in person. Stores this device's push address for you. If the same device was used by someone else of the same business it moves to you. You keep at most 5 devices (the oldest is dropped).",
+        "operationId": "subscribe_push_subscriptions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscribeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The server has no push keys set, or you have no device subscribed."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not an address of a known push service."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Turn notifications on for this device",
+        "tags": [
+          "push notifications"
+        ]
+      }
+    },
+    "/push/test": {
+      "post": {
+        "description": "Any signed-in person. Sends only to the devices you turned on, so you can see that it works.",
+        "operationId": "send_test_push_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "The server has no push keys set, or you have no device subscribed."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Send a test notification to my own devices",
+        "tags": [
+          "push notifications"
+        ]
+      }
+    },
+    "/push/unsubscribe": {
+      "post": {
+        "description": "Any signed-in person, for their own device only. Turning off a device that is not yours, or not known, answers the same way.",
+        "operationId": "unsubscribe_push_unsubscribe_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsubscribeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not logged in, or the session has ended."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Turn notifications off for this device",
+        "tags": [
+          "push notifications"
         ]
       }
     },

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { ApiError, setSessionLostHandler } from '@/api/client'
+import { switchOffThisPhone } from '@/features/notifications/signOutCleanup'
 
 import { fetchMe, logout, type SessionUser } from './api'
 import { SESSION_KEY, SessionContext, type SessionState } from './sessionContext'
@@ -57,6 +58,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   )
 
   const signOut = useCallback(async () => {
+    await switchOffThisPhone() // first, while still signed in: the next person on this phone must not get this person's messages
     await logout() // if this fails the server session still exists, so we stay signed in and tell the person
     endSession('signedOut')
   }, [endSession])
