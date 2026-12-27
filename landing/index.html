@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pestly: run your pest control business from your phone</title>
-  <meta name="description" content="Quotes, visits, bills, warranties, technician pay and WhatsApp reminders in one simple app, built for small pest control businesses. Simple monthly pricing." />
+  <meta name="description" content="Quotes, visits, bills, warranties, technician pay and WhatsApp reminders in one simple app, built for small pest control businesses." />
   <meta name="theme-color" content="#064d26" />
   <meta property="og:title" content="Pestly: run your pest control business from your phone" />
   <meta property="og:description" content="Quotes, visits, bills, warranties, technician pay and WhatsApp reminders in one simple app for small pest control businesses." />
@@ -178,31 +178,6 @@
     .role li .i { color: var(--green); width: 20px; height: 20px; margin-top: 3px; stroke-width: 2.6; }
     @media (min-width: 820px) { .roles { grid-template-columns: repeat(3, 1fr); } }
 
-    /* pricing */
-    .pricing { background: linear-gradient(180deg, var(--cream), #ecf3ed); }
-    .toggle { display: inline-flex; padding: 5px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); margin-top: 26px; }
-    .toggle button { border: 0; background: transparent; font: inherit; font-weight: 700; padding: 10px 22px; min-height: 44px; border-radius: 999px; cursor: pointer; color: var(--muted); }
-    .toggle button[aria-pressed="true"] { background: var(--green); color: var(--white); }
-    .toggle .save { font-size: .78rem; background: var(--amber); color: #2a1d00; padding: 2px 8px; border-radius: 999px; margin-left: 8px; }
-    .plans { display: grid; gap: 22px; margin-top: 40px; align-items: stretch; grid-template-columns: minmax(0, 1fr); }
-    .plan { position: relative; display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--line); border-radius: 24px; padding: 32px 28px; }
-    .plan.pop { border: 2px solid var(--green); box-shadow: var(--shadow); }
-    .plan .tag { position: absolute; top: -14px; left: 28px; background: var(--green); color: var(--white); font-size: .8rem; font-weight: 800; padding: 4px 14px; border-radius: 999px; letter-spacing: .04em; text-transform: uppercase; }
-    .plan h3 { font-size: 1.3rem; }
-    .plan .for { color: var(--muted); margin-top: 4px; min-height: 3.2em; }
-    .price { margin-block: 18px 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
-    .price .amt { font-size: 3rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
-    .price .per { color: var(--muted); font-weight: 600; }
-    .billed { color: var(--muted); font-size: .92rem; min-height: 1.5em; }
-    .plan ul { margin: 22px 0 28px; display: grid; gap: 11px; flex: 1; }
-    .plan li { display: flex; gap: 10px; align-items: flex-start; }
-    .plan li .i { color: var(--green); width: 20px; height: 20px; margin-top: 3px; stroke-width: 2.6; }
-    .plan .btn { width: 100%; }
-    .price-notes { margin-top: 34px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 30px; color: var(--muted); font-weight: 600; }
-    .price-notes li { display: inline-flex; gap: 8px; align-items: center; }
-    .price-notes .i { color: var(--green); width: 20px; height: 20px; stroke-width: 2.6; }
-    @media (min-width: 900px) { .plans { grid-template-columns: repeat(3, 1fr); } }
-
     /* trust */
     .trust { background: var(--green-deep); color: var(--white); }
     .trust .kicker { color: var(--amber); }
@@ -216,6 +191,7 @@
     @media (min-width: 1000px) { .trust-grid { grid-template-columns: repeat(4, 1fr); } }
 
     /* faq */
+    .faq-section { background: var(--white); border-block: 1px solid var(--line); }
     .faq-list { max-width: 820px; margin-inline: auto; display: grid; gap: 12px; }
     details { background: var(--white); border: 1px solid var(--line); border-radius: 14px; }
     summary { cursor: pointer; list-style: none; padding: 20px 56px 20px 22px; font-weight: 700; font-size: 1.08rem; position: relative; min-height: 56px; }
@@ -285,10 +261,9 @@
       <nav class="nav-links" aria-label="Main">
         <a href="#features">Features</a>
         <a href="#how">How it works</a>
-        <a href="#pricing">Pricing</a>
         <a href="#faq">Questions</a>
       </nav>
-      <a class="btn btn-green" href="#pricing" data-cta>Get a free demo</a>
+      <a class="btn btn-green" href="#demo" data-cta>Get a free demo</a>
     </div>
   </header>
 
@@ -301,11 +276,11 @@
           <h1>Run your pest control business <em>from your phone.</em></h1>
           <p class="lead">Quotes, visits, bills, warranties, technician pay and WhatsApp reminders in one simple app. No computer, no notebook, no mess.</p>
           <div class="hero-cta">
-            <a class="btn btn-amber" href="#pricing" data-cta>
+            <a class="btn btn-amber" href="#demo" data-cta>
               <svg class="i" aria-hidden="true"><use href="#i-whatsapp" /></svg>
               Get a free demo on WhatsApp
             </a>
-            <a class="btn btn-ghost" href="#pricing">See pricing</a>
+            <a class="btn btn-ghost" href="#features">See what it does</a>
           </div>
           <ul class="chips" aria-label="Why owners like it">
             <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Works on any phone, nothing to download from a store</li>
@@ -441,6 +416,23 @@
       </div>
     </section>
 
+    <!-- TRUST -->
+    <section class="trust" aria-labelledby="trust-h">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="kicker">Your customers are your business</span>
+          <h2 id="trust-h">Built to keep your data private and your records honest.</h2>
+          <p>We treat security as part of the product, and we test it, rather than just saying it.</p>
+        </div>
+        <div class="trust-grid">
+          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-lock" /></svg><h3>Walled off from everyone else</h3><p>Every business is kept apart, and the database itself enforces it. No other business can ever see yours.</p></div>
+          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-shield" /></svg><h3>Safe sign-in</h3><p>Passwords are stored in scrambled form, never as plain text. You can turn any team member's access off in one tap.</p></div>
+          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-list" /></svg><h3>Everything is on record</h3><p>Bills and receipts are numbered without gaps, and the activity log shows who did what and when.</p></div>
+          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><h3>Tested, not just promised</h3><p>More than 4,000 automated checks run on every change, including attempts to break in on purpose.</p></div>
+        </div>
+      </div>
+    </section>
+
     <!-- BENEFITS -->
     <section class="benefits" aria-labelledby="benefits-h">
       <div class="wrap">
@@ -502,92 +494,8 @@
       </div>
     </section>
 
-    <!-- PRICING -->
-    <section class="pricing" id="pricing" aria-labelledby="pricing-h">
-      <div class="wrap">
-        <div class="sec-head center">
-          <span class="kicker">Pricing</span>
-          <h2 id="pricing-h">Simple monthly pricing. Every plan has every feature.</h2>
-          <p>Pay by the size of your team. No setup fee, no long contract, cancel any time.</p>
-          <div class="toggle" role="group" aria-label="Billing period">
-            <button type="button" data-period="monthly" aria-pressed="true">Monthly</button>
-            <button type="button" data-period="yearly" aria-pressed="false">Yearly <span class="save">2 months free</span></button>
-          </div>
-        </div>
-
-        <div class="plans">
-          <article class="plan">
-            <h3>Solo</h3>
-            <p class="for">For an owner working alone or with one technician.</p>
-            <p class="price"><span class="amt" data-monthly="₹499" data-yearly="₹4,990">₹499</span><span class="per" data-monthly="/ month" data-yearly="/ year">/ month</span></p>
-            <p class="billed" data-monthly="Billed monthly" data-yearly="That is about ₹416 a month">Billed monthly</p>
-            <ul>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Owner plus 1 technician</li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Unlimited customers, quotes and bills</li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>WhatsApp reminders and warranty lookup</li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Help getting started</li>
-            </ul>
-            <a class="btn btn-line" href="#" data-cta data-plan="Solo">Start free trial</a>
-          </article>
-
-          <article class="plan pop">
-            <span class="tag">Most popular</span>
-            <h3>Team</h3>
-            <p class="for">For a growing business with a small crew.</p>
-            <p class="price"><span class="amt" data-monthly="₹999" data-yearly="₹9,990">₹999</span><span class="per" data-monthly="/ month" data-yearly="/ year">/ month</span></p>
-            <p class="billed" data-monthly="Billed monthly" data-yearly="That is about ₹832 a month">Billed monthly</p>
-            <ul>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Owner, office staff and up to 5 technicians</li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Technician pay and payout receipts</li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Activity log of every change</li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Help getting started</li>
-            </ul>
-            <a class="btn btn-green" href="#" data-cta data-plan="Team">Start free trial</a>
-          </article>
-
-          <article class="plan">
-            <h3>Growing</h3>
-            <p class="for">For an established business with many visits a day.</p>
-            <p class="price"><span class="amt" data-monthly="₹1,799" data-yearly="₹17,990">₹1,799</span><span class="per" data-monthly="/ month" data-yearly="/ year">/ month</span></p>
-            <p class="billed" data-monthly="Billed monthly" data-yearly="That is about ₹1,499 a month">Billed monthly</p>
-            <ul>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Owner, office staff and up to 15 technicians</li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Everything in Team</li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Priority support on WhatsApp</li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Help getting started</li>
-            </ul>
-            <a class="btn btn-line" href="#" data-cta data-plan="Growing">Start free trial</a>
-          </article>
-        </div>
-
-        <ul class="price-notes">
-          <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>14 days free, no card needed</li>
-          <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>No setup fee</li>
-          <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Cancel any time</li>
-          <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Your data can be exported</li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- TRUST -->
-    <section class="trust" aria-labelledby="trust-h">
-      <div class="wrap">
-        <div class="sec-head">
-          <span class="kicker">Your customers are your business</span>
-          <h2 id="trust-h">Built to keep your data private and your records honest.</h2>
-          <p>We treat security as part of the product, and we test it, rather than just saying it.</p>
-        </div>
-        <div class="trust-grid">
-          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-lock" /></svg><h3>Walled off from everyone else</h3><p>Every business is kept apart, and the database itself enforces it. No other business can ever see yours.</p></div>
-          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-shield" /></svg><h3>Safe sign-in</h3><p>Passwords are stored in scrambled form, never as plain text. You can turn any team member's access off in one tap.</p></div>
-          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-list" /></svg><h3>Everything is on record</h3><p>Bills and receipts are numbered without gaps, and the activity log shows who did what and when.</p></div>
-          <div class="trust-item"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><h3>Tested, not just promised</h3><p>More than 4,000 automated checks run on every change, including attempts to break in on purpose.</p></div>
-        </div>
-      </div>
-    </section>
-
     <!-- FAQ -->
-    <section id="faq" aria-labelledby="faq-h">
+    <section id="faq" class="faq-section" aria-labelledby="faq-h">
       <div class="wrap">
         <div class="sec-head center">
           <span class="kicker">Questions</span>
@@ -622,28 +530,19 @@
             <summary>Is my customers' data safe? Who can see it?</summary>
             <p>Only the people you add to your own team, and only what their role allows. Other businesses on Pestly can never see yours. Every important change is logged, and you can export or erase any customer's data on request.</p>
           </details>
-          <details>
-            <summary>What if I have more technicians than my plan allows?</summary>
-            <p>Message us and we will move you to the next plan. Your data and settings stay exactly as they are.</p>
-          </details>
-          <details>
-            <summary>Can I cancel any time?</summary>
-            <p>Yes. There is no long contract. You can export your customers' data before you leave.</p>
-          </details>
         </div>
       </div>
     </section>
 
     <!-- FINAL CTA -->
-    <section class="final" aria-labelledby="final-h">
+    <section class="final" id="demo" aria-labelledby="final-h">
       <div class="wrap">
         <h2 id="final-h">See it working with your own services and rates.</h2>
-        <p>Message us on WhatsApp for a free demo. We will show you the app, set up a trial for your business and answer anything you ask.</p>
+        <p>Message us on WhatsApp for a free demo. We will show you the app and answer anything you ask.</p>
         <a class="btn btn-amber" href="#" data-cta>
           <svg class="i" aria-hidden="true"><use href="#i-whatsapp" /></svg>
           Get a free demo on WhatsApp
         </a>
-        <p class="small">14 days free. No card. No contract.</p>
       </div>
     </section>
   </main>
@@ -653,7 +552,6 @@
       <a class="brand" href="#top"><svg class="i" aria-hidden="true"><use href="#i-shield" /></svg>Pestly</a>
       <nav aria-label="Footer">
         <a href="#features">Features</a>
-        <a href="#pricing">Pricing</a>
         <a href="#faq">Questions</a>
         <a href="#" data-cta>Contact</a>
       </nav>
@@ -677,10 +575,7 @@
     (function () {
       var base = "https://wa.me/" + CONTACT.whatsapp + "?text=";
       document.querySelectorAll("[data-cta]").forEach(function (a) {
-        var plan = a.getAttribute("data-plan");
-        var msg = plan
-          ? "Hi, I run a pest control business and I'd like a free trial of the " + plan + " plan."
-          : "Hi, I run a pest control business and I'd like a free demo of Pestly.";
+        var msg = "Hi, I run a pest control business and I'd like a free demo of Pestly.";
         a.href = base + encodeURIComponent(msg);
         a.target = "_blank";
         a.rel = "noopener noreferrer";
@@ -688,19 +583,7 @@
 
       document.getElementById("year").textContent = new Date().getFullYear();
 
-      // pricing toggle
-      var buttons = document.querySelectorAll(".toggle button");
-      buttons.forEach(function (b) {
-        b.addEventListener("click", function () {
-          var period = b.getAttribute("data-period");
-          buttons.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-          document.querySelectorAll(".plans [data-" + period + "]").forEach(function (el) {
-            el.textContent = el.getAttribute("data-" + period);
-          });
-        });
-      });
-
-      // sticky bar on phones: show after the hero, hide while the pricing or final CTA is on screen
+      // sticky bar on phones: show after the hero, hide while the final call to action is on screen
       var bar = document.getElementById("stickyCta");
       var hero = document.getElementById("top");
       var hidden = new Set();
@@ -712,7 +595,6 @@
           entries.forEach(function (en) { en.isIntersecting ? hidden.add(en.target) : hidden.delete(en.target); });
           update(heroGone);
         });
-        io.observe(document.getElementById("pricing"));
         io.observe(document.querySelector(".final"));
       }
     })();

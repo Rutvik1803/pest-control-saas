@@ -6,17 +6,12 @@ Open it by double-clicking `index.html`. It has no build step and no outside req
 
 ## Decide and edit before publishing
 
-Everything below is a **proposal**, not a fact about the product. Change it freely.
-
 | What | Where in `index.html` | Current value |
 |---|---|---|
-| WhatsApp number every button opens | `CONTACT.whatsapp` in the script at the bottom | `910000000000` (placeholder, **buttons do not work until set**) |
+| WhatsApp number every demo button opens | `CONTACT.whatsapp` in the script at the bottom | `910000000000` (placeholder, **buttons do not work until set**) |
 | Product name | search `Pestly` (title, nav, footer, copy) | `Pestly` (working name, not checked for clashes) |
-| Prices and team sizes | the three `.plan` blocks, including the `data-yearly` values | Solo ₹499, Team ₹999, Growing ₹1,799 a month; yearly = 10 months |
-| Free trial, no setup fee, cancel any time | pricing notes, FAQ, final call to action | 14 days free, no card |
-| Support promises | "Help getting started", "Priority support on WhatsApp" | proposals |
 
-The plan limits (1 / 5 / 15 technicians) are not enforced by the app yet.
+**Pricing was removed on 2026-12-27**, so the page is a showcase: what the app does, how it works, how data is kept private, and questions. There are no prices, plans, free trial or cancellation promises on it, and the "Pricing" menu links are gone. Pricing has to be decided with real owners first (see [docs/roadmap.md](../docs/roadmap.md)). The old pricing section (three plans with a monthly and yearly toggle) is in git history if it is ever wanted again: look at the landing page before the commit that removed it.
 
 ## Things the page says that are true of the app today
 

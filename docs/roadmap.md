@@ -20,7 +20,7 @@ Do these first. None of the features below matter if these are not done.
 - Deploy: HTTPS, `ENVIRONMENT=production`, `CORS_ORIGINS`, a paid backed-up database, photo volume.
 - Backups on, and one restore actually tried.
 - A privacy notice (India's DPDP Act 2023) written with a qualified person.
-- Publish the landing page ([../landing/README.md](../landing/README.md)): set the real WhatsApp number, confirm the name and prices, add privacy and terms pages.
+- Publish the landing page ([../landing/README.md](../landing/README.md)): set the real WhatsApp number, confirm the name, add privacy and terms pages (the page shows no prices: they were removed on 2026-12-27).
 - Sit with customer #1 for a full week of real use and write down every complaint. **That list should outrank everything below.**
 
 ---
@@ -61,7 +61,7 @@ These are what turn "one customer" into "a product".
 Today a new business is created by an administrator command (`python -m app.create_owner`). To sell widely: a sign-up page, phone verification, a short setup guide (business name, services and rates, first technician), and a sample-data option. Without this, you must create every account by hand.
 
 ### 2.2 Subscription billing (Idea, L)
-The landing page shows prices, but nothing in the app charges anyone or enforces limits. Needs: a payment provider (Razorpay or similar; never store card details ourselves), plan limits (technicians per plan), a free trial that ends, "payment failed" handling, and GST on our own invoices. Until then, collect the first customers' fees by hand (UPI) and keep a list.
+The landing page no longer shows prices (removed 2026-12-27), and nothing in the app charges anyone or enforces limits. Needs: a payment provider (Razorpay or similar; never store card details ourselves), plan limits (technicians per plan), a free trial that ends, "payment failed" handling, and GST on our own invoices. Until then, collect the first customers' fees by hand (UPI) and keep a list.
 
 ### 2.3 An admin screen for you, the operator (Idea, M)
 See every business, whether it is active, when it signed up, and when it last used the app. Without it you are blind and support is guesswork. Must never show a customer's private data without a clear reason. Any access must be logged.
@@ -135,7 +135,7 @@ Build each one with a way to measure whether it is right (a small test set of re
 - Put the landing page on a real domain; add a contact form or keep WhatsApp as the only door.
 - Record a 60-second phone demo video; owners trust a video more than a paragraph.
 - After customer #1 has used it for a month, ask for a real quote or testimonial **with permission**, and a short before/after story. Do not publish made-up reviews.
-- Test the price with 5 to 10 owners before fixing it. The landing page numbers are guesses.
+- Test the price with 5 to 10 owners before putting any price on the landing page again. The earlier numbers were guesses, and the page now shows none.
 - A simple tracker (a sheet is enough): who asked for a demo, who started a trial, who paid, who left and why.
 
 ---
