@@ -223,6 +223,10 @@ A clearly labelled **test business** was made on the live site so the app can be
 - **Checked on the live site:** the owner signs in (cookie is `__Host-session`, Secure, HttpOnly, SameSite=Lax), Home shows today 1 / tomorrow 3 / unpaid 11,800 / 2 reminders / 1 warranty ending, the photo comes back through the app from the real bucket, a technician sees only own visits and gets 403 on the customer list and on team pay.
 - **Removing it later:** delete business 61 (all its rows) and its photo folder `61/` in the bucket (every version). The project's own `scripts/test_account.py` refuses anything but a local database on purpose, so a one-off cleanup is written when needed. Claude does it on request.
 
+### The landing page (PestMate), a second Vercel project (prepared 2026-12-27)
+
+The showcase page in `landing/` (no prices) is deployed as its **own** Vercel project from the same repository, with Root Directory `landing`, so it never mixes with the app's strict policy. Steps, the name, what is still missing (the real WhatsApp number, a privacy page) and how to edit it safely are in [../landing/README.md](../landing/README.md). The first deploy (2026-12-29) failed because the app's install command (`cd frontend && npm ci`) ran in the landing folder; `landing/vercel.json` now states no install, no build, and serves the folder as it is. `landing/vercel.json` sends a policy built from the page's own inline code by hash; a test and `backend/scripts/update_landing_policy.py` keep them in step, and the page was opened in real Chrome with exactly those headers (nothing blocked; a control with a wrong hash proved the browser enforces it).
+
 ### Notifications on the live site (built 2026-12-25, not yet switched on live)
 
 What it is: a technician's phone gets a message when a job is assigned to them (problem 64 in [problems-and-fixes.md](problems-and-fixes.md), design in [system-design.md](system-design.md)). The code is written and tested; it needs three things on the live site, in this order. **Do not deploy the code first**: the new code expects the new table.

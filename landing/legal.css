@@ -1,0 +1,29 @@
+/* The look of the Privacy and Terms pages: plain, readable, in the same colours as the home page. No scripts and no inline styles are used. */
+:root { --green: #086733; --green-dark: #064d26; --cream: #f7f5ef; --ink: #13201a; --muted: #46564d; --line: #dbe3dc; --white: #ffffff; }
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--cream); line-height: 1.7; -webkit-font-smoothing: antialiased; }
+a { color: var(--green); text-underline-offset: 3px; }
+a:hover { color: var(--green-dark); }
+:focus-visible { outline: 3px solid #d99a0b; outline-offset: 3px; border-radius: 4px; }
+.skip { position: absolute; left: 12px; top: -60px; background: var(--white); color: var(--ink); padding: 10px 14px; border-radius: 8px; z-index: 10; font-weight: 600; }
+.skip:focus { top: 12px; }
+.wrap { width: min(760px, 100% - 40px); margin-inline: auto; }
+.bar { background: var(--white); border-bottom: 1px solid var(--line); }
+.bar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; flex-wrap: wrap; }
+.brand { font-weight: 800; font-size: 1.25rem; color: var(--green); text-decoration: none; letter-spacing: -0.02em; }
+.back { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--green); font-weight: 700; text-decoration: none; }
+.back:hover { background: #e4f1e8; }
+main { padding-block: 40px 56px; }
+h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 6px; }
+h2 { font-size: 1.3rem; margin: 34px 0 8px; letter-spacing: -0.01em; }
+p, ul { margin: 0 0 14px; }
+ul { padding-left: 22px; }
+li { margin-bottom: 6px; }
+.updated { color: var(--muted); margin-bottom: 26px; }
+.short { background: var(--white); border: 1px solid var(--line); border-left: 6px solid var(--green); border-radius: 12px; padding: 18px 22px; margin-bottom: 8px; }
+.short p { margin: 0; font-size: 1.1rem; font-weight: 600; }
+footer { background: #04391c; color: #cfe5d5; padding-block: 28px; font-size: .95rem; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; justify-content: space-between; align-items: center; }
+footer a { color: #ffffff; }
+footer nav { display: flex; gap: 22px; flex-wrap: wrap; }
