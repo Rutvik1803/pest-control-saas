@@ -92,6 +92,12 @@ def test_what_the_privacy_page_promises_is_what_the_home_page_really_does():
     assert not re.search(r"(google-analytics|googletagmanager|gtag\(|plausible|segment\.|hotjar|facebook\.net|fbq\()", HTML.lower())
 
 
+def test_the_demo_buttons_open_a_real_looking_whatsapp_number_not_the_placeholder():
+    number = re.search(r'whatsapp:\s*"(\d+)"', HTML).group(1)
+    assert number != "910000000000", "the placeholder number is still there: the demo buttons would open a chat with nobody"
+    assert re.fullmatch(r"91[6-9]\d{9}", number), number  # 91, then an Indian mobile number of ten digits starting 6 to 9
+
+
 def test_every_picture_the_page_names_exists():
     for name in set(re.findall(r'src="images/([^"]+)"', HTML)):
         assert (LANDING / "images" / name).exists(), name

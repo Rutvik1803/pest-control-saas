@@ -12,7 +12,7 @@ Open it by double-clicking `index.html`. It has no build step and no outside req
 
 | What | Where | Now |
 |---|---|---|
-| WhatsApp number every demo button opens | `CONTACT.whatsapp` in the script at the bottom of `index.html` | `910000000000` (placeholder: **the buttons do not work until it is set**) |
+| WhatsApp number every demo button opens | `CONTACT.whatsapp` in the script at the bottom of `index.html` | set on 2026-12-29 (the owner's own number; it is public on the page, so anyone can message it) |
 | What the demo buttons should do | `index.html` | open WhatsApp to the number above. **If this page is only a portfolio showcase, decide whether strangers should be invited to message you for a demo at all** (see the note below) |
 | Privacy notice and terms | [privacy.html](privacy.html), [terms.html](terms.html), linked in the footer | written 2026-12-27 in plain words to match what the page does. They are a sensible showcase notice, not legal advice: have a qualified person review them before this page is used to sign up real customers |
 | Vercel's Hobby plan | vercel.com | meant for personal, non-commercial use, as remembered. A portfolio piece fits; a page that solicits paying customers is more clearly commercial |
